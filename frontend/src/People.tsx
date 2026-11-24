@@ -84,6 +84,8 @@ export { seedOf } from './figureStyle'
 const tone = (c: string, k: number) => `#${new THREE.Color(c).multiplyScalar(k).getHexString()}`
 
 const INK = '#1f1d2b'
+/** An eye as it shows through a pair of glasses: INK with the pale blue of the lens over it. */
+const EYE_GLASS = '#66737f'
 /** A lab coat's white. */
 const COAT = '#f4f4f0'
 
@@ -270,8 +272,14 @@ function head(y: number, look: Look, st: Style) {
     parts.push([[cx, y + 0.1, -0.04], [0.05, 0.12, 0.05], '#f28bb0'], [[cx, y + 0.1, -0.04], [0.05, 0.05, 0.12], '#f28bb0'], [[cx - 0.005, y + 0.1, -0.04], [0.05, 0.06, 0.06], '#ffcf5a'])
   }
   if (look.extra === 'glasses') {
-    parts.push([[-0.075, y + 0.02, -0.17], [0.11, 0.09, 0.01], '#2a2a33'], [[0.075, y + 0.02, -0.17], [0.11, 0.09, 0.01], '#2a2a33'])
-    parts.push([[-0.075, y + 0.02, -0.176], [0.07, 0.05, 0.01], '#cfe3ef'], [[0.075, y + 0.02, -0.176], [0.07, 0.05, 0.01], '#cfe3ef'])
+    // a square lens over each eye, joined by a bridge, with the eye drawn again in front of it, tinted as the glass
+    // tints it. Boxes only, so the head stays one batch.
+    const LENS = '#cfe3ef'
+    for (const k of [-1, 1]) {
+      parts.push([[k * 0.075, y + 0.02, -0.172], [0.105, 0.1, 0.01], LENS])
+      parts.push([[k * 0.07, y + 0.02, -0.178], [0.05, 0.06, 0.01], EYE_GLASS])
+    }
+    parts.push([[0, y + 0.02, -0.172], [0.03, 0.02, 0.01], LENS])
   }
   if (look.extra === 'sunglasses') {
     parts.push([[-0.075, y + 0.02, -0.172], [0.12, 0.08, 0.012], '#16161c'], [[0.075, y + 0.02, -0.172], [0.12, 0.08, 0.012], '#16161c'])

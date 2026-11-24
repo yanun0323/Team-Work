@@ -11,7 +11,7 @@ const INK = '#407bcf'
 const MARGIN = 0.75
 
 /** Small features too narrow to outline: solid blue on the face, and cut out of blue hair in the white behind. */
-const FEATURE = new Set<FacePart>(['eye', 'mouth', 'shades', 'shine'])
+const FEATURE = new Set<FacePart>(['eye', 'eyeGlass', 'mouth', 'shades', 'shine'])
 
 /** Which shape a part belongs to: dashes run only between different shapes, and hair is solid blue. */
 const SHAPE: Partial<Record<FacePart, string>> = {

@@ -30,6 +30,31 @@ describe('faceUrl', () => {
     const unseeded = { ...look, style: undefined }
     expect(faceUrl(unseeded, 'Ada')).toBe(faceUrl({ ...look, style: seedOf('Ada') }, 'Bea'))
   })
+
+  it('wears glasses as pale lenses with the eye in the middle of them, unlike sunglasses', () => {
+    const inGlasses = facePixels('glasses', styleOf(7, 2))
+    const inShades = facePixels('sunglasses', styleOf(7, 2))
+    // the lenses are their own pale colour, so the two are not the same picture
+    expect(inGlasses.some(([, , , , p]) => p === 'lens')).toBe(true)
+    expect(svgOf(faceUrl({ ...look, extra: 'glasses' }, 'Ada'))).not.toBe(svgOf(faceUrl({ ...look, extra: 'sunglasses' }, 'Ada')))
+    // every eye sits within a lens, so glasses never hide the face's eyes behind a dark band
+    const lenses = inGlasses.filter(([, , , , p]) => p === 'lens')
+    for (const [x, y] of inShades.filter(([, , , , p]) => p === 'shades').flatMap(([x, y, w, h]) =>
+      Array.from({ length: w * h }, (_, i) => [x + (i % w), y + Math.floor(i / w)]))) {
+      expect(lenses.some(([lx, ly, lw, lh]) => x >= lx && x < lx + lw && y >= ly && y < ly + lh)).toBe(true)
+    }
+    // and the eyes are drawn again over the glass, tinted by it, so they are neither hidden nor plain black:
+    // one cell of glass all round, above and below as much as at the sides
+    const tinted = inGlasses.filter(([, , , , p]) => p === 'eyeGlass')
+    expect(tinted).toHaveLength(2)
+    for (const [x, y, w, h] of tinted) {
+      for (let j = y - 1; j <= y + h; j++) {
+        for (let i = x; i < x + w; i++) expect(lenses.some(([lx, ly, lw, lh]) => i >= lx && i < lx + lw && j >= ly && j < ly + lh)).toBe(true)
+      }
+    }
+    const svg = svgOf(faceUrl({ ...look, extra: 'glasses' }, 'Ada'))
+    expect(svg).toContain('fill="#66737f"')
+  })
 })
 
 describe('PixelFace', () => {

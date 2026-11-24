@@ -3,7 +3,7 @@ import { seedOf, shade, styleFor, type Hair, type Style } from '../../figureStyl
 
 /** What a rectangle of the face is, so each drawing of a face can colour it its own way. */
 export type FacePart =
-  | 'skin' | 'shine' | 'stubble' | 'hair' | 'curl' | 'mustache' | 'beardLip' | 'eye' | 'mouth' | 'shades'
+  | 'skin' | 'shine' | 'stubble' | 'hair' | 'curl' | 'mustache' | 'beardLip' | 'eye' | 'eyeGlass' | 'mouth' | 'lens' | 'shades'
   | 'cap' | 'beanie' | 'beanieBand' | 'bow' | 'bowKnot' | 'headset'
   | 'tie' | 'straw' | 'strawBand' | 'beret' | 'bandana' | 'headband' | 'clip' | 'flower' | 'flowerMid'
 
@@ -73,10 +73,12 @@ export function facePixels(extra: Look['extra'], style: Style): FacePixel[] {
   if (style.facial === 'beard') r(3, 7, 4, 1, 'beardLip')
   r(4, 8, 2, 1, 'mouth')
   if (extra === 'glasses') {
-    r(1, 3, 8, 1, 'eye')
-    r(1, 4, 1, 2, 'eye')
-    r(8, 4, 1, 2, 'eye')
-    r(4, 4, 2, 1, 'eye')
+    // a square lens over each eye, joined by a bridge, the eye in its middle so one cell of glass shows above and
+    // below it. Pale against the skin, and the dark eye inside is what makes it read as glasses, not a patch.
+    for (const x of [1, 6]) r(x, 3, 3, 4, 'lens')
+    r(4, 4, 2, 2, 'lens')
+    r(2, 4, 2, 2, 'eyeGlass')
+    r(6, 4, 2, 2, 'eyeGlass')
   }
   if (extra === 'sunglasses') {
     r(1, 4, 3, 2, 'shades')
@@ -153,7 +155,10 @@ function faceSvg(look: Look, st: Style) {
     mustache: look.hair,
     beardLip: shade(look.hair, 0.8),
     eye: '#1d1d24',
+    // the eye as it shows through a lens: itself, pale and blue with the glass over it
+    eyeGlass: '#66737f',
     mouth: '#b8735a',
+    lens: '#cfe3ef',
     shades: '#16161c',
     cap: look.shirt,
     beanie: st.accent,
