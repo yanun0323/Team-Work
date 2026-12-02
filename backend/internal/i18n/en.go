@@ -630,4 +630,7 @@ var en = map[string]string{
 	"Hook 要求停止：%s": "A hook asked to stop: %s",
 	"Hook：Stop hook 已要求繼續 %d 次，這次讓工作停下": "Hook: Stop hooks asked to go on %d times; the work stops this time",
 	"（Hook 擋下了這則訊息：%s）":                 "(A hook blocked this message: %s)",
+
+	"模型判斷內容可能涉及資安風險而拒絕回覆。這常是誤判，再送一次或換個模型通常就能繼續":   "The model judged this could involve a security risk and declined to reply. This is often a false alarm; sending again or switching models usually gets past it",
+	"模型判斷內容可能涉及生物安全風險而拒絕回覆。這常是誤判，再送一次或換個模型通常就能繼續": "The model judged this could involve a biosafety risk and declined to reply. This is often a false alarm; sending again or switching models usually gets past it",
 }

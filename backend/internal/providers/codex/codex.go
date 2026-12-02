@@ -826,6 +826,9 @@ func Read(ctx context.Context, body io.Reader, onText func(string), origin strin
 			if code == "context_length_exceeded" {
 				return model.ModelReply{Usage: reply.Usage}, overflowed()
 			}
+			if refused := refusedForRisk(code); refused != nil {
+				return model.ModelReply{Usage: reply.Usage}, refused
+			}
 			return model.ModelReply{Usage: reply.Usage}, say.Failed(code, kind)
 		}
 	}
@@ -850,6 +853,20 @@ type replyError struct {
 	Type string `json:"type"`
 }
 
+// refusedForRisk is OpenAI's safety check stopping a reply over the risk it names, nil for any other code. It often
+// stops ordinary work, such as reviewing access checks, and letting it pass is not ours to do, so the message says
+// what usually gets past it: sending again or another model. It is not retried on its own, as OpenAI may restrict an
+// account whose requests it keeps flagging.
+func refusedForRisk(code string) *model.Error {
+	switch code {
+	case "cyber_policy":
+		return rejected("模型判斷內容可能涉及資安風險而拒絕回覆。這常是誤判，再送一次或換個模型通常就能繼續")
+	case "bio_policy":
+		return rejected("模型判斷內容可能涉及生物安全風險而拒絕回覆。這常是誤判，再送一次或換個模型通常就能繼續")
+	}
+	return nil
+}
+
 func orUnknown(code string) string {
 	if code == "" {
 		return i18n.T("沒有說明原因")
@@ -868,6 +885,9 @@ func statusError(res *http.Response) *model.Error {
 		} `json:"error"`
 	}
 	_ = json.Unmarshal(raw, &body)
+	if refused := refusedForRisk(body.Error.Code); refused != nil {
+		return refused
+	}
 	kind := body.Error.Code + " " + body.Error.Type
 	switch {
 	case strings.Contains(kind, "context_length_exceeded"):

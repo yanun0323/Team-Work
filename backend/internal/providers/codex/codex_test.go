@@ -369,6 +369,11 @@ func TestFailuresSayWhatToDoAndKeepServerTextOut(t *testing.T) {
 		// an error event holds its code inside, as OpenAI sends it
 		{200, `data: {"type":"error","error":{"type":"insufficient_quota","code":"credit_balance_exhausted","message":"secret text"}}` + "\n", model.CodeInvalid, "credit_balance_exhausted"},
 		{200, `data: {"type":"error","error":{"type":"server_error","message":"secret text"}}` + "\n", model.CodeInvalid, "server_error"},
+		// a safety check's refusal says in plain words what happened and what usually gets past it
+		{200, `data: {"type":"response.failed","response":{"error":{"code":"cyber_policy","message":"secret text"}}}` + "\n", model.CodeInvalid, "資安風險"},
+		{200, `data: {"type":"error","error":{"type":"invalid_request","code":"cyber_policy","message":"secret text"}}` + "\n", model.CodeInvalid, "再送一次"},
+		{400, `{"error":{"code":"cyber_policy","message":"secret text"}}`, model.CodeInvalid, "資安風險"},
+		{200, `data: {"type":"response.failed","response":{"error":{"code":"bio_policy","message":"secret text"}}}` + "\n", model.CodeInvalid, "生物安全風險"},
 		{200, `data: {"type":"response.output_text.delta","delta":"he"}` + "\n", model.CodeUnavailable, "中斷"},
 	}
 	for _, tc := range cases {
