@@ -53,33 +53,33 @@ nodes:
       ko: 보안 리뷰
     prompt:
       en: |-
-        Review the changes the task names as an attacker would: input validation, permissions, injection, path traversal, leaked secrets, unsafe defaults and new dependencies. Check only the project and the local environment. Do not test outside systems. Do not change any file in this step.
+        Review the security of the changes the task names, following input from where it enters to where it ends up: input validation, permissions, injection, path traversal, leaked secrets, unsafe defaults and new dependencies. Check only the project and the local environment. Do not test outside systems. Do not change any file in this step.
 
-        For each problem, give the location, how to attack it, the actual impact, the fix and the severity, and separate what is confirmed from what is only possible. For secrets, report the location only, never the value.
+        For each problem, give the location, what input or steps trigger it, the actual impact, the fix and the severity, and separate what is confirmed from what is only possible. For secrets, report the location only, never the value.
 
         In your handoff, give the scope checked and the list of problems. Copy the acceptance criteria word for word for the next step.
       zh: |-
-        從攻擊者的角度審查任務指定的改動：輸入驗證、權限、注入、路徑穿越、機密外洩、不安全的預設值，以及新增的相依套件。只檢查專案和本機環境，不要對外部系統測試。這一步不修改任何檔案。
+        審查任務指定改動的安全性，追蹤輸入從哪裡進來、最後到哪裡：輸入驗證、權限、注入、路徑穿越、機密外洩、不安全的預設值，以及新增的相依套件。只檢查專案和本機環境，不要對外部系統測試。這一步不修改任何檔案。
 
-        每個問題都寫下位置、攻擊方式、實際影響、修法和嚴重程度，並分清楚已確認和只是可能。回報機密時只寫位置，不寫內容。
+        每個問題都寫下位置、觸發它的輸入或步驟、實際影響、修法和嚴重程度，並分清楚已確認和只是可能。回報機密時只寫位置，不寫內容。
 
         交接時列出檢查範圍和問題清單，並把驗收條件原文帶給下一步。
       zh-Hans: |-
-        从攻击者的角度审查任务指定的改动：输入验证、权限、注入、路径穿越、机密外泄、不安全的默认值，以及添加的依赖。只检查项目和本机环境，不要对外部系统测试。这一步不修改任何文件。
+        审查任务指定改动的安全性，追踪输入从哪里进来、最后到哪里：输入验证、权限、注入、路径穿越、机密外泄、不安全的默认值，以及添加的依赖。只检查项目和本机环境，不要对外部系统测试。这一步不修改任何文件。
 
-        每个问题都写下位置、攻击方式、实际影响、修法和严重程度，并分清楚已确认和只是可能。回报机密时只写位置，不写内容。
+        每个问题都写下位置、触发它的输入或步骤、实际影响、修法和严重程度，并分清楚已确认和只是可能。回报机密时只写位置，不写内容。
 
         交接时列出检查范围和问题清单，并把验收条件原文带给下一步。
       ja: |-
-        タスクが指定する変更を攻撃者の目でレビューする：入力の検証、権限、インジェクション、パストラバーサル、秘密情報の漏えい、安全でない初期値、新しい依存関係。確認するのはプロジェクトとローカル環境だけで、外部のシステムはテストしない。このステップではファイルを一切変更しない。
+        タスクが指定する変更の安全性を、入力がどこから入りどこへ届くかをたどってレビューする：入力の検証、権限、インジェクション、パストラバーサル、秘密情報の漏えい、安全でない初期値、新しい依存関係。確認するのはプロジェクトとローカル環境だけで、外部のシステムはテストしない。このステップではファイルを一切変更しない。
 
-        問題ごとに、場所、攻撃の方法、実際の影響、修正方法、重大度を書き、確認済みのことと可能性にすぎないことを分ける。秘密情報は場所だけを報告し、値は決して書かない。
+        問題ごとに、場所、起きる入力や手順、実際の影響、修正方法、重大度を書き、確認済みのことと可能性にすぎないことを分ける。秘密情報は場所だけを報告し、値は決して書かない。
 
         引き継ぎには、確認した範囲と問題のリストを書く。受け入れ条件は次のステップのために原文どおり写す。
       ko: |-
-        작업이 지정한 변경을 공격자의 눈으로 리뷰하세요. 입력 검증, 권한, 인젝션, 경로 탐색, 비밀 정보 유출, 안전하지 않은 기본값, 새 의존성. 프로젝트와 로컬 환경만 확인하고 외부 시스템은 테스트하지 마세요. 이 단계에서는 어떤 파일도 바꾸지 마세요.
+        작업이 지정한 변경의 보안을, 입력이 어디로 들어와 어디에 도달하는지 따라가며 리뷰하세요. 입력 검증, 권한, 인젝션, 경로 탐색, 비밀 정보 유출, 안전하지 않은 기본값, 새 의존성. 프로젝트와 로컬 환경만 확인하고 외부 시스템은 테스트하지 마세요. 이 단계에서는 어떤 파일도 바꾸지 마세요.
 
-        문제마다 위치, 공격 방법, 실제 영향, 해결책, 심각도를 적고, 확인된 것과 가능성일 뿐인 것을 구분하세요. 비밀 정보는 위치만 보고하고 값은 절대 적지 마세요.
+        문제마다 위치, 문제를 일으키는 입력이나 단계, 실제 영향, 해결책, 심각도를 적고, 확인된 것과 가능성일 뿐인 것을 구분하세요. 비밀 정보는 위치만 보고하고 값은 절대 적지 마세요.
 
         인계에는 확인한 범위와 문제 목록을 적으세요. 인수 기준은 다음 단계를 위해 원문 그대로 옮겨 적으세요.
   - id: fix
