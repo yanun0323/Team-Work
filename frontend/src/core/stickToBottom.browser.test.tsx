@@ -16,7 +16,7 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-type Rows = { above: number[]; lines: number[]; below: number; loading: boolean }
+type Rows = { above: number[]; lines: number[]; below: number; loading: boolean; height?: number }
 let set: (f: (r: Rows) => Rows) => void = () => {}
 let pin: (smooth?: boolean) => void = () => {}
 
@@ -26,7 +26,7 @@ function List({ first }: { first: Rows }) {
   const [ref, p] = useStickToBottom<HTMLOListElement>(rows)
   pin = p
   return (
-    <ol ref={ref} style={{ height: 400, overflowY: 'auto', margin: 0, padding: '6px 4px', listStyle: 'none' }}>
+    <ol ref={ref} style={{ height: rows.height ?? 400, overflowY: 'auto', margin: 0, padding: '6px 4px', listStyle: 'none' }}>
       {rows.loading && <li data-scroll-skip style={{ height: 30 }}>loading</li>}
       {[...rows.above, ...rows.lines].map((h) => <li key={h} data-row={h} style={{ height: 100 }}>{h}</li>)}
       {rows.below > 0 && <li data-row="below" style={{ height: rows.below }} />}
@@ -47,6 +47,8 @@ const frames = () => act(async () => { await new Promise((r) => requestAnimation
 const change = async (f: (r: Rows) => Rows) => { await act(async () => set(f)); await frames() }
 const el = () => box!.querySelector('ol')!
 const gap = () => el().scrollHeight - el().scrollTop - el().clientHeight
+// the blank space between the last row and the bottom of the list's window, its padding aside
+const blank = () => el().getBoundingClientRect().top + el().clientHeight - 6 - el().lastElementChild!.getBoundingClientRect().bottom
 const at = (row: string | number) => box!.querySelector(`[data-row="${row}"]`)!.getBoundingClientRect().top - el().getBoundingClientRect().top
 const fire = (type: string, init: object) => el().dispatchEvent(Object.assign(new Event(type, { bubbles: true }), init))
 async function scroll(by: number) {
@@ -140,6 +142,28 @@ it('holds the reader in place when what is below them goes away', async () => {
   fire('wheel', { deltaY: 100 })
   await scroll(10000)
   expect(Math.abs(at('below') + 600 - (el().clientHeight - 6))).toBeLessThan(1)
+})
+
+it('lets go of the blank space under the last row once nothing comes to fill it, and follows again', async () => {
+  await mount(20, 600)
+  fire('wheel', { deltaY: -100 })
+  await scroll(-100)
+  await change((r) => ({ ...r, below: 0 }))
+  expect(blank()).toBeGreaterThan(300)
+  await act(async () => { await new Promise((r) => setTimeout(r, 700)) })
+  await frames()
+  expect(Math.abs(blank())).toBeLessThan(1)
+  await change((r) => ({ ...r, below: 50 }))
+  expect(gap()).toBeLessThan(1)
+})
+
+it('shows no blank space under the last row when the list grows taller', async () => {
+  await mount()
+  fire('wheel', { deltaY: -50 })
+  await scroll(-50)
+  // the queue of messages below it empties, say
+  await change((r) => ({ ...r, height: 700 }))
+  expect(Math.abs(blank())).toBeLessThan(1)
 })
 
 it('holds the reader in place as rows come in above, under a row that stays first', async () => {

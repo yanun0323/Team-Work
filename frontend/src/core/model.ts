@@ -326,12 +326,16 @@ export { inEdges, nodeOf, outEdges }
 /** Keys that scroll a list up. */
 const UP_KEYS = new Set(['ArrowUp', 'PageUp', 'Home'])
 
+/** How long, in ms, blank space under a list's last row waits for rows to fill it before the list closes it up. */
+const ROOM_WAIT = 400
+
 /**
  * The one place a chat-like list is scrolled. Pinned to the bottom, it follows what arrives there. Let go, the rows
  * the reader sees stay where they are on screen whatever changes around them: rows coming or going above, a reply
  * ending below, a picture loading. The reader scrolling up, by however little, lets go at once; scrolling back down to
  * the bottom takes hold again. pin() goes back to the bottom and stays there, as when the user sends a message after
- * scrolling up to read; pin(true) glides there.
+ * scrolling up to read; pin(true) glides there. Blank space left under the last row lasts only while rows may come back
+ * to fill it: after a short wait the list shows its end and follows again, and the list growing taller makes none.
  *
  * The browser's own scroll anchoring is off: WebKit and Chromium differ in it, and it moved the list under this one.
  * Rows marked data-scroll-skip, such as a "loading" line or the button for earlier messages, are never held in place.
@@ -357,6 +361,10 @@ export function useStickToBottom<E extends HTMLElement>(dep: unknown): [RefObjec
     // there is held in place; with none left, as when the rows on screen were all replaced, scrollTop stays as it was
     let seen: { row: Element; at: number }[] = []
     let seenTop = el.scrollTop
+    // the list's height when the rows were last seen, to tell it growing taller
+    let seenHeight = el.clientHeight
+    // the wait for rows to fill the blank space under the last row
+    let roomWait = 0
     // dragging the scroll bar, which is the list's own
     let held = false
     let finger = 0
@@ -374,6 +382,7 @@ export function useStickToBottom<E extends HTMLElement>(dep: unknown): [RefObjec
       const top = el.getBoundingClientRect().top
       seen = []
       seenTop = el.scrollTop
+      seenHeight = el.clientHeight
       let above: { row: Element; at: number } | undefined
       for (const row of el.children) {
         if (row instanceof HTMLElement && row.dataset.scrollSkip !== undefined) continue
@@ -392,13 +401,21 @@ export function useStickToBottom<E extends HTMLElement>(dep: unknown): [RefObjec
         write(el.scrollHeight)
       } else {
         const kept = seen.find((s) => s.row.parentElement === el)
-        const want = kept ? el.scrollTop + kept.row.getBoundingClientRect().top - el.getBoundingClientRect().top - kept.at : seenTop
+        let want = kept ? el.scrollTop + kept.row.getBoundingClientRect().top - el.getBoundingClientRect().top - kept.at : seenTop
+        // taller, the list shows more of the rows, and where there are no more, their end: no new blank space
+        if (el.clientHeight > seenHeight) want = Math.min(want, el.scrollHeight - el.clientHeight)
         setRoom(need(want))
         if (Math.abs(el.scrollTop - want) >= 0.5) write(want)
         // what the browser would not scroll to, short of room by its rounding, is made room for
         if (want - el.scrollTop >= 0.5) { setRoom(room + want - el.scrollTop); write(want) }
       }
       look()
+      waitForRows()
+    }
+    // blank space on screen that nothing fills for a moment goes: the list shows its end and follows it again
+    const waitForRows = () => {
+      clearTimeout(roomWait)
+      roomWait = room > 0 && !pinned.current ? window.setTimeout(() => bottom.current(false), ROOM_WAIT) : 0
     }
     place.current = keep
     bottom.current = (smooth) => {
@@ -423,6 +440,7 @@ export function useStickToBottom<E extends HTMLElement>(dep: unknown): [RefObjec
       else if (rose && (!near || held)) pinned.current = false
       setRoom(pinned.current ? 0 : need(top))
       look()
+      waitForRows()
     }
     const wheel = (e: WheelEvent) => { if (e.deltaY < 0 && !e.ctrlKey) up() }
     const key = (e: KeyboardEvent) => {
@@ -461,6 +479,7 @@ export function useStickToBottom<E extends HTMLElement>(dep: unknown): [RefObjec
     addEventListener('pointerup', release)
     addEventListener('pointercancel', release)
     return () => {
+      clearTimeout(roomWait)
       sizes.disconnect()
       rows.disconnect()
       delete el.dataset.scrollRoom
