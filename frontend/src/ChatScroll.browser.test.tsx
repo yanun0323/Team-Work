@@ -224,3 +224,20 @@ it('comes back to the bottom and follows again after the reader scrolls down to 
   await settle()
   expect(gap()).toBeLessThan(1)
 })
+
+it('keeps a long queue of messages in a box of its own, showing the last one queued, and the chat in view', async () => {
+  const before = Array.from({ length: 30 }, (_, i) => said(i))
+  await open(before, 30)
+  const queue = Array.from({ length: 25 }, (_, i) => ({ id: `q${i}`, at: 30 + i, text: `繼續 ${i}` }))
+  await act(async () => {
+    useStore.getState().receive({ type: 'patch', upserts: [{ kind: 'chat', id: 'c', data: { ...summary('v1', undefined, before, 30), queue } }] })
+  })
+  await settle()
+  const list = document.querySelector<HTMLElement>('.fx-room-queue')!
+  expect(list.children.length).toBe(25)
+  expect(list.clientHeight).toBeLessThan(200)
+  expect(list.scrollHeight).toBeGreaterThan(list.clientHeight)
+  const last = list.lastElementChild!.getBoundingClientRect()
+  expect(last.bottom).toBeLessThanOrEqual(list.getBoundingClientRect().bottom + 1)
+  expect(log().clientHeight).toBeGreaterThan(100)
+})

@@ -1830,7 +1830,7 @@ button.fx-said-fact:hover { background: rgb(31 95 168 / 0.12); }
 .fx-room-output pre { margin: 0; font-family: var(--font-mono); font-size: 11px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
 .fx-room-warn { flex: none; color: var(--accent); font-size: 13px; }
 /* what waits for the reply to end, just above the box: the steered first */
-.fx-room-queue { flex: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin: 0; padding: 0; list-style: none; }
+.fx-room-queue { flex: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; max-height: min(30%, 180px); margin: -3px; padding: 3px; overflow-y: auto; overscroll-behavior: contain; list-style: none; }
 .fx-room-queue li { display: flex; align-items: center; gap: 8px; min-height: 30px; font-size: 13px; }
 .fx-room-queue .fx-tool { height: 26px; }
 .fx-room-queue-kind { flex: none; width: 3.6em; color: var(--muted); font: 500 11px/1 var(--font-mono); }

@@ -256,6 +256,13 @@ export function ChatSheet({ id: given, teamId, creating, crewOpen, onCrew, onFil
   const output = useLiveOutput(chat?.id)
   const [log, pin] = useStickToBottom<HTMLOListElement>(`${chat?.messages.length}:${writing}:${live.length}:${output}`)
   const atBottom = useAtBottom(log)
+  // a long queue scrolls in its own box; what was just queued, at its end, comes into view
+  const queueList = useRef<HTMLOListElement>(null)
+  const queued = chat?.queue?.length ?? 0
+  useEffect(() => {
+    const q = queueList.current
+    if (q) q.scrollTop = q.scrollHeight
+  }, [queued])
   // Keep the first visible index fixed as replies arrive; expanding history never hides it again.
   const length = chat?.messages.length ?? 0
   const [history, setHistory] = useState({ id, length, first: Math.max(0, length - 100) })
@@ -719,7 +726,7 @@ export function ChatSheet({ id: given, teamId, creating, crewOpen, onCrew, onFil
       {!chat && !airport && !crew.length && <p className="fx-d-muted">{tr('這間公司還沒有員工')}</p>}
       {!chat && uncommitted && <p className="fx-room-warn" role="status">{tr('專案資料夾有未提交的改動，員工可能會改到同一份檔案')}</p>}
       {!left && !!chat?.queue?.length && (
-        <ol className="fx-room-queue" aria-label={tr('排隊的訊息')}>
+        <ol ref={queueList} className="fx-room-queue" aria-label={tr('排隊的訊息')}>
           {chat.queue.map((q) => (
             <li key={q.id}>
               <span className="fx-room-queue-kind">{tr(q.steer ? '插話' : '排隊')}</span>
