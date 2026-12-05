@@ -367,7 +367,8 @@ type ChatMessage struct {
 	Files  []Attachment `json:"files,omitempty"`
 	// By is the employee who said or ran it, in a chat; empty in older chats, where it is the one the chat was with.
 	By string `json:"by,omitempty"`
-	// Mentions are the employees the user's message is for, in a meeting; none is the chair alone.
+	// Mentions are the employees the user's message is for, in a meeting, none being the chair alone; on an
+	// employee's message, the colleague it passes the floor to.
 	Mentions []string `json:"mentions,omitempty"`
 	// Failed marks a reply that did not come, in a chat; SignedOut is the provider to sign in to again, when that is why.
 	Failed    bool   `json:"failed,omitempty"`

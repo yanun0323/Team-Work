@@ -280,6 +280,8 @@ func (e *Engine) chatPassTool(in chatRun, pass *chatPass) adapter.Tool {
 						return
 					}
 					e.chatToolSays(c, "@"+e.chatSpeaker(c, a.ID)+" "+strings.TrimSpace(a.Message))
+					// the chat draws a name in a reply as a mention only where it calls someone, as a pass does
+					c.Messages[len(c.Messages)-1].Mentions = []string{a.ID}
 					// Unlike ask_user this call is complete; revisiting the speaker must not ask them to retry it.
 					e.w.Conversations[c.ID] = append(conv, model.Message{Role: enum.RoleUser, By: in.speaker, Content: []model.Block{{Type: enum.BlockToolResult, ID: calls[0].ID, Name: toolChatPass, Text: "Passed to the requested colleague."}}})
 					pass.to = a.ID

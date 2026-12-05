@@ -1,8 +1,9 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
-import { AskBox, ChatFoot, ChatId, CompactLine, ContextUse, HandoffLine, NoteName, ToolLine, WritingBubble } from './ChatSheet'
+import { AskBox, ChatFoot, ChatId, CompactLine, ContextUse, HandoffLine, NoteName, passedTo, ToolLine, WritingBubble } from './ChatSheet'
+import { Markdown } from './Markdown'
 import { useStore } from './core/store'
-import type { Chat } from './core/domain/types'
+import type { Chat, ChatMessage } from './core/domain/types'
 
 it('shows the chat id as a button that copies it', () => {
   const html = renderToStaticMarkup(<ChatId id="chat-7" />)
@@ -67,6 +68,16 @@ it('folds a question\'s options away under who asked, and opens them again', () 
   expect(folded).toContain('<button type="button" class="fx-room-skip">略過</button>')
   // with nobody to name, the switch still says what it folds
   expect(renderToStaticMarkup(<AskBox options={['A']} folded={false} onFold={() => {}} onPick={() => {}} onSkip={() => {}} />)).toContain('aria-expanded="true">選項<svg')
+})
+
+it('shows as a mention in a reply only the colleague it passes the floor to', () => {
+  const people = [{ id: 'a', name: 'Ada' }, { id: 'b', name: 'Bea' }]
+  const said = (m: ChatMessage) => renderToStaticMarkup(<Markdown text={m.text} people={passedTo(m, people)} />)
+  const pass = said({ at: 0, from: 'agent', by: 'a', text: '@Bea 請核對 @Ada 的選項', mentions: ['b'] })
+  expect(pass).toContain('<span class="fx-said fx-said-person">@Bea</span>')
+  expect(pass.match(/fx-said-person/g)).toHaveLength(1)
+  // a name said in passing calls nobody, so it stays words
+  expect(said({ at: 0, from: 'agent', by: 'a', text: '等 @Bea 確認' })).not.toContain('fx-said')
 })
 
 it('shows whose a note is only when its colour is shared, and reads it out either way', () => {

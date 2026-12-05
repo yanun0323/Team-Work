@@ -14,11 +14,11 @@ import { Select } from './Controls'
 import { CrewPicks, CrewRow, CrewSelect } from './Pickers'
 import { chatMindOf, chatPeople, chatPreview, chatWindow, DEFAULT_EFFORT, effortsOf, lastAirportMind, lastChatReplica, chatModels, mindOf, modelGroups, modelsOf, namedNotes, noteColors, personMindOf } from './crew'
 import { ChatFaces } from './ChatFaces'
-import { ALL, answerMentions, mentionedPeople, withAll } from './mentions'
+import { ALL, answerMentions, mentionedPeople, withAll, type Person } from './mentions'
 import { Gone, Heading, DeleteTool, PinTool, type Head } from './DrawerDetail'
 import { composing } from './ime'
 import { crewOf, fmtClock, fmtTokens, useAtBottom, useNearEdge, useStickToBottom } from './core/model'
-import type { Attachment, Chat, ChatHandoff, Look, Made, QueuedMessage } from './core/domain/types'
+import type { Attachment, Chat, ChatHandoff, ChatMessage, Look, Made, QueuedMessage } from './core/domain/types'
 import { attempt, chatTaskDraft, deleteChat, handOffChat, hasUncommitted, openFolder, readChat, refreshStaleModels, renameChat, resolveChatChange, retryChat, rewindChat, sayInChat, setChatChair, setChatMind, skipChatQuestion, startAirportChat, startChat, steerChat, stopChat, unqueueChat } from './core/ops'
 import { AIRPORT_STAFF_LOOK, canHandOff, MAX_CHAT_PEOPLE, roundActor } from './core/domain/sim'
 import { HandOffIcon, HandOffMenu } from './HandOffMenu'
@@ -46,6 +46,9 @@ export function SentTo({ people, className, live }: { people: { id: string; name
     </p>
   )
 }
+
+/** Whom an employee's message shows as a mention: only the colleague it passes the floor to, as a name said in passing calls nobody. */
+export const passedTo = (m: ChatMessage, people: Person[]) => people.filter((x) => m.mentions?.includes(x.id))
 
 /** How much the chat's next call sends, of the least anyone in it can read. */
 /** The tool line the backend adds where it summed up the earlier conversation. */
@@ -349,7 +352,7 @@ export function ChatSheet({ id: given, teamId, creating, crewOpen, onCrew, onFil
   ) : w.replicas[id] && (
     <CrewRow r={w.replicas[id]} on={inChat(id)} chair={meeting && id === people[0]?.id} mind={chat && inChat(id) ? personMindOf(w, chat, id) : undefined} />
   )
-  // who "@" names, in the notes as well: anyone in the chat, with those who have left, and the company
+  // who "@" names in the user's notes, and whom a pass calls: anyone in the chat, with those who have left, and the company
   const named = [...meeting ? [ALL] : [], ...[...people, ...crew.filter((r) => !inChat(r.id))].map((x) => ({ id: x.id, name: x.name }))]
   const chair = people[0]?.id ?? replicaId
   const mentionsIn = (words: string) => answerMentions(withAll(mentionedPeople(words, mentionable), people.slice(1).map((x) => x.id), chair), asker)
@@ -645,7 +648,7 @@ export function ChatSheet({ id: given, teamId, creating, crewOpen, onCrew, onFil
               {m.from === 'agent'
                 ? (
                   <div className="fx-chat-said fx-chat-said-agent">
-                    <div className="fx-chat-bubble"><NoteName name={nameOf(m.by)} shown={shownNames.has(m.by || chat?.replicaId || '')} /><Markdown text={m.text} people={named} /></div>
+                    <div className="fx-chat-bubble"><NoteName name={nameOf(m.by)} shown={shownNames.has(m.by || chat?.replicaId || '')} /><Markdown text={m.text} people={passedTo(m, named)} /></div>
                     <div className="fx-chat-foot">
                       <time>{fmtClock(m.at)}</time>
                       {m.text && <CopyButton text={m.text} />}
@@ -684,7 +687,7 @@ export function ChatSheet({ id: given, teamId, creating, crewOpen, onCrew, onFil
         {ending && (
           <li className="fx-chat-msg fx-chat-agent" style={noteOf(ending.by)} aria-hidden="true">
             <div className="fx-chat-said fx-chat-said-agent">
-              <div className="fx-chat-bubble"><Markdown text={ending.text} people={named} /></div>
+              <div className="fx-chat-bubble"><Markdown text={ending.text} /></div>
               <div className="fx-chat-foot" />
             </div>
           </li>
@@ -695,7 +698,7 @@ export function ChatSheet({ id: given, teamId, creating, crewOpen, onCrew, onFil
         {writing && (
           <li className="fx-chat-msg fx-chat-agent fx-chat-writing" style={noteOf(chat?.speaker)}>
             <span className="fx-sr">{tr('{name} 正在回覆', { name: speaking })}</span>
-            <WritingBubble compacting={chat?.compacting} live={live && <Markdown text={live} people={named} />} />
+            <WritingBubble compacting={chat?.compacting} live={live && <Markdown text={live} />} />
           </li>
         )}
       </ol>

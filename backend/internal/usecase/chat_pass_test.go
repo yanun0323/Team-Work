@@ -39,13 +39,19 @@ func TestMeetingPassesBackForUnfinishedWork(t *testing.T) {
 	}
 	r.wait("relay", chatDone(c.ID))
 	var by []string
+	var to [][]string
 	for _, m := range r.world().Chats[c.ID].Messages {
 		if m.From == "agent" {
 			by = append(by, m.By)
+			to = append(to, m.Mentions)
 		}
 	}
 	if !slices.Equal(by, []string{bea, ada, bea, ada, bea, ada}) {
 		t.Fatalf("speakers: %v", by)
+	}
+	// each pass names whom it calls, so the chat draws that name alone as a mention; "@Ada" said in passing calls nobody
+	if want := [][]string{nil, {bea}, {ada}, {bea}, {ada}, nil}; !slices.EqualFunc(to, want, slices.Equal[[]string]) {
+		t.Fatalf("passed to: %v", to)
 	}
 	req := r.fake.requests()[2]
 	if !strings.Contains(wordsOf(req.Messages), "[Ada] @Bea 請核對選項") || !strings.Contains(wordsOf(req.Messages), "This round Ada may act outside the chat") {

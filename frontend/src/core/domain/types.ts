@@ -413,7 +413,7 @@ export interface ChatMessage {
   files?: Attachment[]
   /** Who said or ran it, in a chat; none in older chats, where it is the one the chat was with. */
   by?: string
-  /** Who the user's message is for, in a meeting; none is the chair alone. */
+  /** Who the user's message is for, in a meeting, none being the chair alone; on an employee's, the colleague it passes the floor to. */
   mentions?: string[]
   /** A reply that did not come, in a chat; signedOut is the provider to sign in to again, when that is why. */
   failed?: boolean
