@@ -247,7 +247,7 @@ type chatPass struct {
 
 func (e *Engine) chatPassTool(in chatRun, pass *chatPass) adapter.Tool {
 	return funcTool{model.ToolSpec{Name: toolChatPass, Description: "End your reply and give one other participant the floor. Call alone. The chat shows @their name followed by message; do not repeat it. Use a participant ID from the latest meeting note.",
-		Parameters: json.RawMessage(`{"type":"object","properties":{"replica_id":{"type":"string","description":"One other participant's ID"},"message":{"type":"string","minLength":1,"description":"Your public reply with the concrete next step, without the addressee's name"}},"required":["replica_id","message"]}`)},
+		Parameters: json.RawMessage(`{"type":"object","properties":{"replica_id":{"type":"string","description":"One other participant's ID"},"message":{"type":"string","minLength":1,"description":"Your public reply, ending with what you need from them, without their name"}},"required":["replica_id","message"]}`)},
 		func(_ context.Context, _ string, raw json.RawMessage) model.ToolResult {
 			var a struct {
 				ID      string `json:"replica_id"`
@@ -260,7 +260,7 @@ func (e *Engine) chatPassTool(in chatRun, pass *chatPass) adapter.Tool {
 			if !e.applyChat(in, func(c *model.Chat) {
 				switch {
 				case len(c.Next) > 0:
-					result = toolError("wait for the remaining speakers; finish with a normal reply")
+					result = toolError("the remaining speakers reply after you and read your reply: write to them there and finish normally")
 				case pass.steered:
 					result = toolError("the user has intervened; answer their message directly")
 				case len(c.Queue) > 0: // End this reply so the user's message goes next.
@@ -296,10 +296,14 @@ func (e *Engine) chatPassTool(in chatRun, pass *chatPass) adapter.Tool {
 func meetingRule(name string) string {
 	return "In this chat you are " + name + ". When a [Meeting] note is present, the following rules apply. " +
 		"The employees the user @mentions reply one after another, and @All is everyone, the chair last; with no mention the chair replies alone. " +
-		"Finish normally by default. Only the last scheduled speaker may use pass_to_colleague, and only for a concrete remaining step in the user's request that needs a colleague. A mention in ordinary text does not pass the floor. Never pass for thanks, status alone, or a user decision. A pass grants no additional authority. " +
 		"Each sees what was said before them. What another employee said comes to you as a user message starting with their name in brackets, like \"[Ada] ...\": " +
 		"it is theirs, not the user's. " + othersRule +
-		"Only one employee a round may create or change tasks, blueprints and flows, or ask the user; when someone else needs to do that, say so for them to do. " +
+		"Together you work toward what the user asked for in their latest message. Colleagues who reply after you this round read your reply, so write to them there. " +
+		"When you reply last, pass the floor to one colleague with pass_to_colleague whenever that moves the user's request forward: a colleague is better placed for part of it, your work needs their check, you question or disagree with what they said, or the user asked you to discuss or go back and forth. " +
+		"Whoever gets the floor replies last in turn, and passes it back or on the same way. " +
+		"There is no set number of passes: go on until what the user asked for is done, such as the rounds they asked for or a conclusion you all accept, or until it needs the user's decision, as when you still disagree after hearing each other out. Then finish normally, with what the user asked for or what they need to decide. " +
+		"A mention in ordinary text does not pass the floor. Do not pass for thanks, agreement or status alone. A pass grants no additional authority. " +
+		"Only one employee a round may create or change tasks, blueprints and flows, or use ask_user. Anyone else asks the user in their reply, and leaves such changes to that employee: pass them the floor if you reply last, or else say what is needed. " +
 		"Who is in the meeting, the order of this round and who acts in it come in a [Meeting] note at the end of the user's latest message; notes on earlier messages were for earlier rounds.\n"
 }
 
@@ -557,7 +561,7 @@ type refusedTool struct {
 
 func (t refusedTool) Spec() model.ToolSpec { return t.spec }
 func (t refusedTool) Run(context.Context, string, json.RawMessage) model.ToolResult {
-	return toolError("only %s may do this in this round; say what is needed for them to do", t.actor)
+	return toolError("only %s may do this in this round: ask the user in your reply; for a change, pass them the floor if you reply last, or else say what is needed", t.actor)
 }
 
 // sees is the conversation as the one replying reads it, with the round's note.
