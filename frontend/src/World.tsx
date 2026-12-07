@@ -322,7 +322,7 @@ export function World() {
   const [editing, setEditing] = useState(false)
   const [moving, setMoving] = useState<string | null>(null)
   // the camera following someone, once the map is left alone a while: one of the people out on the island, or an
-  // employee in their office. A different one each time, until the next click, drag, wheel or key
+  // employee in their office. A different one each time, until the next click, drag, wheel, key or mouse move
   const strollers = crowd ? crowdSize(town) : 0
   // every employee of a company on the map, as `id<TAB>teamId<TAB>name` lines
   const crewLines = useStore((s) => Object.values(s.world.replicas).filter((r) => s.world.teams[r.teamId])
@@ -525,6 +525,7 @@ export function World() {
         setFollowing(null)
       },
       onMap: (e) => e.target instanceof Element && !!e.target.closest('.fusion-canvas'),
+      focused: () => document.hasFocus(),
     })
     return watch.dispose
   }, [])
