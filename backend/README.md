@@ -334,4 +334,4 @@ OpenAI 相容（`compatible`）供應商若沒有回報等級，提供 `none / l
 
 - OpenAI、Google API Key 的模型清單沒有回報思考等級，所以只有 `default`；OpenAI 相容類型則使用上述備用清單。
 - 訂閱額度（5 小時、每週）不會顯示；用完時子任務會失敗並說明。
-- 藍圖本身是 Git repo 時不會自動更新，只能手動 `POST /blueprints/:id/update`；技能來源的自動套用設在來源上。
+- 藍圖本身是 Git repo 時不會自動更新，只能手動 `POST /blueprints/:id/update`；技能來源的自動套用設在來源上，新加入的 Git 來源預設開啟（`PUT /sources/:id/auto-apply` 可關掉）。

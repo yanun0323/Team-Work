@@ -38,6 +38,7 @@ describe('sources kept apart', () => {
     const w = world()
     adoptSources(w)
     const id = Object.values(w.sources).find((s) => s.kind === 'git')!.id
+    w.sources[id].autoApply = false
     checkSource(w, id)
     const s = w.sources[id]
     expect(s.commit).toBe('new')
@@ -77,6 +78,7 @@ it('marks an update applied by itself as unseen, until the source is opened', as
   const { seeSource, setSourceAutoApply } = await import('./sources')
   const w = seedWorld()
   const s = Object.values(w.sources).find((x) => x.kind === 'git')!
+  setSourceAutoApply(w, s.id, false)
   checkSource(w, s.id)
   expect(s.unseen).toBeUndefined()
   setSourceAutoApply(w, s.id, true)

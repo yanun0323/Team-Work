@@ -26,14 +26,14 @@ export function sameSource(s: Source, kind: Source['kind'], where: string, ref =
   return kind === 'local' ? trimSlash(s.path ?? '') === trimSlash(where) : s.repo === where && (s.ref ?? '') === ref
 }
 
-/** The source a repo and branch, or a folder, name: the one kept, or a new one. */
+/** The source a repo and branch, or a folder, name: the one kept, or a new one, which applies its updates by itself. */
 export function sourceFor(w: World, kind: Source['kind'], where: string, ref = ''): Source {
   const found = Object.values(w.sources).find((s) => sameSource(s, kind, where, ref))
   if (found) return found
   const id = `src${++w.seq}`
   const s: Source = kind === 'local'
     ? { id, kind, path: where, upstream: true, autoApply: false }
-    : { id, kind, repo: where, ref, commit: hexOf(`${where}@${ref}`), upstream: true, autoApply: false }
+    : { id, kind, repo: where, ref, commit: hexOf(`${where}@${ref}`), upstream: true, autoApply: true }
   s.latest = s.commit
   w.sources[id] = s
   return s

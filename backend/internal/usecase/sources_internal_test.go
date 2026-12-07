@@ -249,6 +249,29 @@ func TestAddSourceRefusesARepoWithNoSkills(t *testing.T) {
 	}
 }
 
+func TestANewRepoSourceAppliesUpdatesByItself(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeSkill(t, dir, "skills/tdd")
+	data := t.TempDir()
+	store, err := repository.NewStore(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := NewEngine(context.Background(), Options{Store: store, Git: newestVersion{fetchedVersions{dirs: map[string]string{"c9": dir}}, "c9"}, DataDir: data, Log: zerolog.Nop()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { e.Close(); store.Close() })
+	s, err := e.AddSource(context.Background(), NewSource{Kind: "git", Repo: "a/b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.AutoApply {
+		t.Error("a repo source added by the user does not apply its updates by itself")
+	}
+}
+
 // latestIs answers every repo with the version held in at, which a test can move.
 type latestIs struct {
 	adapter.Git
@@ -281,7 +304,7 @@ func TestAnUpdateAppliedByItselfIsUnseenUntilOpened(t *testing.T) {
 	var id string
 	if err := e.doSettings(func() error {
 		s := e.sourceFor(NewSource{Kind: "git", Repo: "https://github.com/a/b"})
-		s.Commit, id = "c1", s.ID
+		s.Commit, s.AutoApply, id = "c1", false, s.ID
 		return nil
 	}); err != nil {
 		t.Fatal(err)

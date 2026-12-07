@@ -20,13 +20,13 @@ it('lists every source, the agents\' folders among them', () => {
   expect(html).toContain('<b>~/.claude/</b>')
 })
 
-it('shows a repo source with its update switch off and a button to check it now, and cannot delete one in use', () => {
+it('shows a repo source with its update switch on by default and a button to check it now, and cannot delete one in use', () => {
   const s = sources().find((x) => x.kind === 'git')!
   const html = renderToStaticMarkup(<SourceDetail id={s.id} open={null} onSkill={() => {}} onGoneSource={() => {}} {...h} />)
   expect(html).toContain(sourceName(s))
   expect(html).toMatch(/<button type="button" class="fx-tool fx-hit fx-src-check" aria-busy="false" aria-label="檢查更新"/)
   expect(html).toContain('自動套用更新')
-  expect(html).not.toMatch(/type="checkbox"[^>]*checked/)
+  expect(html).toMatch(/type="checkbox"[^>]*checked/)
 })
 
 it('links a repo source to its page on GitHub, at its branch, and a folder source to nothing', () => {

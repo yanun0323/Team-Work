@@ -260,6 +260,9 @@ func TestAnUpdateDroppingABlueprintLeavesItsEmployeesTheirOwn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := e.SetSourceAutoApply(src.ID, false); err != nil { // the update waits for the user to look at it
+		t.Fatal(err)
+	}
 	reviewer, writer := src.ID+"--reviewer", src.ID+"--writer"
 	if err := e.doSettings(func() error {
 		e.w.Replicas["r-1"] = &model.Replica{ID: "r-1", TeamID: "t-1", Name: "Ann", BlueprintID: reviewer}

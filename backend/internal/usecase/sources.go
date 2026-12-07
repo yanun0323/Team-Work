@@ -94,14 +94,15 @@ func cleanSource(n NewSource) (NewSource, error) {
 	return n, nil
 }
 
-// sourceFor finds the source n names, or keeps a new one. Call it holding the lock, inside a change.
+// sourceFor finds the source n names, or keeps a new one, which applies its updates by itself until the user says
+// otherwise. Call it holding the lock, inside a change.
 func (e *Engine) sourceFor(n NewSource) *model.Source {
 	for _, s := range e.w.Sources {
 		if sameSource(s, n) {
 			return s
 		}
 	}
-	s := &model.Source{ID: e.uid("src"), Kind: n.Kind, Repo: n.Repo, Ref: n.Ref, Path: n.Path}
+	s := &model.Source{ID: e.uid("src"), Kind: n.Kind, Repo: n.Repo, Ref: n.Ref, Path: n.Path, AutoApply: n.Kind == "git"}
 	e.w.Sources[s.ID] = s
 	return s
 }
