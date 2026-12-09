@@ -277,26 +277,6 @@ func (e *Engine) compactChat(ctx context.Context, in chatRun) ([]model.Message, 
 	return view, kept && view != nil
 }
 
-// workSummaryLead begins the summary a task's step or owner reads in place of its earlier work.
-const workSummaryLead = "Summary of your earlier work in this conversation, which you can no longer see:\n\n"
-
-// workCompactAt is how many tokens a step or an owner may be sent before its conversation is summed up: only when it
-// nears what the model reads, as a summary costs a call and a conversation read back from the cache costs little.
-func (e *Engine) workCompactAt(modelID string) int {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	window := e.windowOf(modelID)
-	return window - reserveOf(window)
-}
-
-// remeasureWork is a step's or an owner's remeasure: compactWork reads the length itself, so only compactAt is set.
-func (e *Engine) remeasureWork(tr *turn, modelID string) func(context.Context, bool) {
-	return func(ctx context.Context, force bool) {
-		e.freshenWindows(ctx, force, modelID)
-		tr.compactAt = e.workCompactAt(modelID)
-	}
-}
-
 // remeasureChat reads again how much the chat's people and its chair can read, once the servers that may have
 // changed it are asked.
 func (e *Engine) remeasureChat(ctx context.Context, in *chatRun, force bool) {
@@ -305,36 +285,4 @@ func (e *Engine) remeasureChat(ctx context.Context, in *chatRun, force bool) {
 	defer e.mu.Unlock()
 	in.room, in.compactAt = e.chatRoom(in.models)
 	in.chairRoom = e.windowOf(in.chair.model)
-}
-
-// compactWork sums up a task's step or owner conversation and returns what to send instead, and the tokens spent. Its
-// first message, the instructions or briefing, stays word for word with the summary after it; the latest words stay
-// too. A summary there from before is summed up again with what came since. It is false when there is nothing worth
-// summing up or the summary failed: the conversation then carries on as it was.
-func (e *Engine) compactWork(ctx context.Context, by agentSpec, cwd, id string, conv []model.Message) ([]model.Message, int, bool) {
-	if len(conv) < 2 {
-		return nil, 0, false
-	}
-	e.mu.Lock()
-	room, lang := e.windowOf(by.model), languageRule(e.w.Language)
-	e.mu.Unlock()
-	cut := compactCut(conv, 1, room)
-	if cut <= 1 {
-		return nil, 0, false
-	}
-	first := conv[0]
-	content, prior := slices.Clone(first.Content), ""
-	if n := len(content); n > 1 && content[n-1].Type == enum.BlockText && strings.HasPrefix(content[n-1].Text, workSummaryLead) {
-		prior, content = strings.TrimPrefix(content[n-1].Text, workSummaryLead), content[:n-1]
-	}
-	rules := chatCompactRules + fmt.Sprintf(" Keep it under about %d words.", summaryWords(room)) + "\n" + lang
-	text, spent, err := e.summarize(ctx, by, cwd, id, room, room, rules, prior, compactEntries(conv[1:cut], nil))
-	if err != nil && ctx.Err() == nil {
-		e.log.Warn().Err(err).Str("run", id).Msg("compact task conversation")
-	}
-	if err != nil || text == "" {
-		return nil, spent, false
-	}
-	first.Content = append(content, model.Block{Type: enum.BlockText, Text: workSummaryLead + text})
-	return append([]model.Message{first}, conv[cut:]...), spent, true
 }

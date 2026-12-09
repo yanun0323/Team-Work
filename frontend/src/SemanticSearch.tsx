@@ -13,9 +13,7 @@ import { canRestart, pollDelay, readSemanticStatus, restartApp, saveSemanticSear
 type Store = ReturnType<typeof useStore.getState>
 
 /** Whether ending the app now would stop work under way. */
-export const workRunning = (s: Store) => Object.values(s.world.subTasks).some((x) => x.status === 'progressing' && !x.cancelled)
-  || Object.values(s.world.tasks).some((t) => t.stage === 'merging')
-  || Object.values(s.world.chats).some((c) => c.replyAt !== undefined)
+export const workRunning = (s: Store) => Object.values(s.world.chats).some((c) => c.replyAt !== undefined)
 
 const MB = 1_000_000
 const mb = (bytes: number) => Math.round(bytes / MB).toLocaleString()

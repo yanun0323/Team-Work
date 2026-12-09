@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -48,84 +47,6 @@ func waitDead(t *testing.T, pid int) {
 		time.Sleep(10 * time.Millisecond)
 	}
 }
-
-// A step that stops talking while its background command runs is not told it stopped without handing off: it waits,
-// and how the command ended comes to it, once, after which it hands off.
-func TestStepWaitsForItsBackgroundCommand(t *testing.T) {
-	t.Parallel()
-	r := newRig(t, func(req model.ModelRequest) (model.ModelReply, error) {
-		switch {
-		case laterStep(req) || strings.Contains(sentText(req), jobsEnded):
-			return call("submit_handoff", handoff), nil
-		case lastIsResult(req):
-			return say("等背景指令"), nil
-		}
-		return background("sleep 0.3; echo bg-out"), nil
-	})
-	task := r.task(r.flow.ID)
-	r.wait("done", stage(task.ID, enum.StageAwaitMerge))
-	told := 0
-	for _, req := range r.fake.requests() {
-		text := sentText(req)
-		if strings.Contains(text, "You have not handed off") {
-			t.Fatal("nudged while the command ran")
-		}
-		if !laterStep(req) && strings.Contains(text, jobsEnded) {
-			told++
-			if !strings.Contains(text, "bg-out") || !strings.Contains(text, "exited with code 0") || !strings.Contains(text, "Full output: ") {
-				t.Fatalf("%s", text)
-			}
-		}
-	}
-	if told != 1 {
-		t.Fatalf("told %d times", told)
-	}
-}
-
-// A step cannot hand off while a background command still runs, and stopping it stops the command with what that
-// started.
-func TestStepWithARunningCommandCannotHandOffAndStopsIt(t *testing.T) {
-	t.Parallel()
-	pids := t.TempDir()
-	var mu sync.Mutex
-	refused := ""
-	r := newRig(t, func(req model.ModelRequest) (model.ModelReply, error) {
-		results := lastResultsOf(req)
-		switch {
-		case laterStep(req):
-			return call("submit_handoff", handoff), nil
-		case len(results) > 0 && results[0].Name == "submit_handoff":
-			mu.Lock()
-			refused = results[0].Text
-			mu.Unlock()
-			return say("等"), nil
-		case len(results) > 0:
-			return call("submit_handoff", handoff), nil
-		}
-		return background("sh -c 'sleep 60 & echo $! > " + filepath.Join(pids, "grand.pid") + "; wait'"), nil
-	})
-	task := r.task(r.flow.ID)
-	grand := pidIn(t, filepath.Join(pids, "grand.pid"))
-	r.wait("refused", func(*model.World) bool { mu.Lock(); defer mu.Unlock(); return refused != "" })
-	mu.Lock()
-	if !strings.Contains(refused, "still running: job-") {
-		t.Fatalf("%q", refused)
-	}
-	mu.Unlock()
-	if w := r.world(); w.Tasks[task.ID].Stage != enum.StageRunning || subAt(w, task.ID, "整理需求").Status != enum.StatusProgressing {
-		t.Fatalf("%+v", subAt(w, task.ID, "整理需求"))
-	}
-	if syscall.Kill(grand, 0) != nil {
-		t.Fatal("the command ended early")
-	}
-	if err := r.e.PauseTask(task.ID); err != nil {
-		t.Fatal(err)
-	}
-	waitDead(t, grand)
-}
-
-// laterStep says a request is for a step after the first, which reads the first one's handoff.
-func laterStep(req model.ModelRequest) bool { return strings.Contains(sentText(req), "# Handoff from") }
 
 func lastResultsOf(req model.ModelRequest) []model.Block {
 	if len(req.Messages) == 0 || !lastIsResult(req) {
@@ -467,70 +388,6 @@ func TestChatDeletedAsItStartsACommandLeavesNothing(t *testing.T) {
 		_ = syscall.Kill(-pid, syscall.SIGKILL)
 		t.Fatal("a deleted chat's command started")
 	}
-}
-
-// A step stopped with background commands running is stopped only once they are: while stopping them is not done,
-// the stop is not applied and the step neither shows stopped nor starts again.
-func TestStepIsStoppedOnlyOnceItsCommandsAre(t *testing.T) {
-	t.Parallel()
-	pids := t.TempDir()
-	r := newRig(t, nil)
-	held, release := make(chan string, 1), make(chan struct{})
-	var once sync.Once
-	r.e.SetJobsCleaned(func(scope string) {
-		if strings.HasPrefix(scope, "sub:") {
-			once.Do(func() { held <- scope; <-release })
-		}
-	})
-	t.Cleanup(func() {
-		select {
-		case <-release:
-		default:
-			close(release)
-		}
-	})
-	r.setReply(func(req model.ModelRequest) (model.ModelReply, error) {
-		switch {
-		case isOwner(req):
-			return autoOwner(req), nil
-		case lastIsResult(req):
-			return say("等它跑完"), nil
-		}
-		return background("sh -c 'sleep 60 & echo $! > " + filepath.Join(pids, "grand.pid") + "; wait'"), nil
-	})
-	task := r.ownerTask(r.flow.ID)
-	grand := pidIn(t, filepath.Join(pids, "grand.pid"))
-	w := r.wait("the step to run", func(w *model.World) bool {
-		s := subAt(w, task.ID, "整理需求")
-		return s != nil && s.ExecutionState == model.ExecRunning
-	})
-	sub := subAt(w, task.ID, "整理需求")
-	op, err := r.e.ControlTask(task.ID, usecase.TaskControl{RequestID: "p", Action: "pause"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case <-held:
-	case <-time.After(patience):
-		t.Fatal("the run never stopped its commands")
-	}
-	waitDead(t, grand) // stopped before it is heard
-	time.Sleep(200 * time.Millisecond)
-	w = r.world()
-	s := w.SubTasks[sub.ID]
-	if s.ExecutionState != model.ExecStopping || s.RunGeneration != sub.RunGeneration {
-		t.Fatalf("said stopped, or started again, before its commands were stopped: %s gen %d", s.ExecutionState, s.RunGeneration)
-	}
-	for _, o := range w.Tasks[task.ID].Coordination.Operations {
-		if o.ID == op.ID && o.Status == model.OpApplied {
-			t.Fatal("the pause was applied before the step's commands were stopped")
-		}
-	}
-	close(release)
-	r.wait("stopped", func(w *model.World) bool {
-		return w.SubTasks[sub.ID].ExecutionState == model.ExecStopped && slices.ContainsFunc(w.Tasks[task.ID].Coordination.Operations,
-			func(o model.TaskOperation) bool { return o.ID == op.ID && o.Status == model.OpApplied })
-	})
 }
 
 // A command that ended while a chat waited on a question is kept with the chat at once. Skipping the question wakes

@@ -27,7 +27,7 @@ const (
 	JobFailed   = "failed"
 )
 
-// Jobs keeps the background commands run_command starts, each in a scope: a task step's run or a chat. A command runs
+// Jobs keeps the background commands run_command starts, each in a scope: a chat. A command runs
 // in a process group of its own, and is over once nothing of that group is left, not when its shell is: stopping it
 // stops everything it started, and ending a scope stops all of its own. A scope that ended takes no more commands.
 //

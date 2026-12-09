@@ -5,10 +5,10 @@ import { useStore } from './core/store'
 import { describe, expect, it } from 'vitest'
 import { attachable, type Encode, fitImage, splitAttachments } from './attachments'
 import { seedWorld } from './core/data/seed'
-import { airportSkills, canHandOff, chatSkill, chatTaskDraft, createAirportChat, createChat, deleteTeam, handOffChat, readChat, renameChat, REPLY_TIME, rewindChat, sayInChat, setChatMind, skipChatQuestion, steerChat, stopChat, tick, unqueueChat } from './core/domain/sim'
+import { airportSkills, canHandOff, chatSkill, createAirportChat, createChat, deleteTeam, handOffChat, readChat, renameChat, REPLY_TIME, rewindChat, sayInChat, setChatMind, skipChatQuestion, steerChat, stopChat, tick, unqueueChat } from './core/domain/sim'
 import { chatMindOf, chatSign, chatWho } from './crew'
 import { prereqsOf } from './prereqs'
-import { teamAlerts, teamReplicas, waitingTab } from './core/model'
+import { chatWaiting, teamAlerts, teamReplicas } from './core/model'
 import { chatAlbum, nextInAlbum } from './ChatSheet'
 
 // the mock world comes with a meeting; these count and list only the chats they make
@@ -26,15 +26,11 @@ const setup = () => {
 }
 
 describe('chats', () => {
-  it('counts unread chats and tasks waiting for a reply apart', () => {
+  it('counts unread chats', () => {
     const { w, teamId, chat } = setup()
-    const tasks = teamAlerts(w, teamId).waitingTasks
     delete w.chats[chat.id].replyAt
     w.chats[chat.id].unread = true
-    expect(teamAlerts(w, teamId)).toEqual({ waitingChats: 1, waitingTasks: tasks })
-    const task = Object.values(w.tasks).find((x) => x.teamId === teamId && x.stage === 'running')!
-    task.stage = 'awaitMerge'
-    expect(teamAlerts(w, teamId)).toEqual({ waitingChats: 1, waitingTasks: tasks + 1 })
+    expect(teamAlerts(w, teamId)).toEqual({ waitingChats: 1 })
   })
 
   it('leaves a chat still replying out of the unread count', () => {
@@ -57,23 +53,16 @@ describe('chats', () => {
     expect(teamAlerts(w, teamId).waitingChats).toBe(0)
   })
 
-  it('finds the tab with something waiting, tasks before chats', () => {
+  it('says when a chat waits on the user, to open the company on its chats', () => {
     const { w, teamId, chat } = setup()
-    for (const t of Object.values(w.tasks)) if (t.teamId === teamId) t.stage = 'cancelled'
     w.chats[chat.id].unread = false
-    expect(waitingTab(w, teamId)).toBeUndefined()
+    expect(chatWaiting(w, teamId)).toBe(false)
     w.chats[chat.id].unread = true
-    expect(waitingTab(w, teamId)).toBe('chats')
+    expect(chatWaiting(w, teamId)).toBe(true)
     // read, but still waiting on an answer
     w.chats[chat.id].unread = false
     w.chats[chat.id].question = { options: [] }
-    expect(waitingTab(w, teamId)).toBe('chats')
-    const task = Object.values(w.tasks).find((x) => x.teamId === teamId)!
-    task.stage = 'awaitMerge'
-    expect(waitingTab(w, teamId)).toBe('tasks')
-    expect(waitingTab(w, teamId, 'chats')).toBe('chats')
-    w.chats[chat.id].question = undefined
-    expect(waitingTab(w, teamId, 'chats')).toBe('tasks')
+    expect(chatWaiting(w, teamId)).toBe(true)
   })
 
   it('queue what is said while replying, steered first, and send it when the reply ends', () => {
@@ -284,9 +273,8 @@ describe('chats', () => {
     expect(chat.messages.at(-1)?.files).toEqual([file])
   })
 
-  it('write a task from what the user said, and go with their company', () => {
-    const { w, teamId, chat } = setup()
-    expect(chatTaskDraft(w, chat.id)).toEqual({ title: '第一句', description: '第一句\n第二行' })
+  it('go with their company', () => {
+    const { w, teamId } = setup()
     deleteTeam(w, teamId)
     expect(w.chats).toEqual({})
   })
@@ -332,7 +320,7 @@ describe('airport chats', () => {
     const { w, chat } = start()
     tick(w, REPLY_TIME)
     expect(chatSign(w.chats[chat.id])).toBe('unread')
-    expect(teamAlerts(w, '')).toEqual({ waitingChats: 1, waitingTasks: 0 })
+    expect(teamAlerts(w, '')).toEqual({ waitingChats: 1 })
     expect(teamAlerts(w, Object.keys(w.teams)[0]).waitingChats).toBe(0)
     readChat(w, chat.id)
     expect(teamAlerts(w, '').waitingChats).toBe(0)
@@ -385,7 +373,9 @@ describe('the chat list', () => {
   it('puts the sign before the face', () => {
     // rendered on the server, the store gives its first state: the chat has to go in there
     const w = useStore.getState().world
+    // the sample company's own chats, one still replying, are not what this looks at
     delete w.chats['chat-meeting']
+    delete w.chats['chat-cart']
     const teamId = Object.keys(w.teams)[0]
     const chat = createChat(w, { teamId, replicaId: teamReplicas(w, teamId)[0].id, text: '嗨' })
     delete chat.replyAt

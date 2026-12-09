@@ -5,6 +5,7 @@ import { mockStats, type UsageTotals } from '../Stats'
 import { WARDROBE, seedOf } from '../figureStyle'
 import { localRequest } from './backend'
 import { mockLandmarkRoads, type LandmarkRoad } from './landmarks'
+import { repliesIn } from './domain/types'
 import type { Look, World } from './domain/types'
 import { MOCK } from './mode'
 import { useStore } from './store'
@@ -14,11 +15,12 @@ export interface ProfilePartner { id: string; name: string; look: Look; count: n
 export interface ProfileStats {
   /** When the island first saw use, in Unix seconds; 0 before it has. */
   since: number
-  tasksDone: number
   chats: number
   /** What the user said in chats. */
   messages: number
-  /** The employees worked with most, most first, at most five: chats with them and steps they finished. */
+  /** What employees said back, the failed replies aside. */
+  replies: number
+  /** The employees worked with most, most first, at most five: chats with them. */
   partners: ProfilePartner[]
   usage: UsageTotals
   /** How far along its road each of the island's landmarks is; absent from an older backend. */
@@ -30,18 +32,17 @@ export function mockProfileStats(w: World): ProfileStats {
   const together = new Map<string, number>()
   const bump = (id: string | null | undefined) => { if (id && w.replicas[id]) together.set(id, (together.get(id) ?? 0) + 1) }
   const chats = Object.values(w.chats)
-  for (const s of Object.values(w.subTasks)) if (s.status === 'complete' && !s.skipped && !s.cancelled) bump(s.replicaId)
   for (const c of chats) bump(c.replicaId)
   const partners = [...together].map(([id, count]): ProfilePartner => ({ id, name: w.replicas[id].name, look: w.replicas[id].look, count }))
     .sort((a, b) => b.count - a.count || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
     .slice(0, 5)
-  const starts = [...Object.values(w.tasks).map((t) => t.createdAt), ...chats.flatMap((c) => c.messages.map((m) => m.at))].filter((t) => t > 0)
+  const starts = chats.flatMap((c) => c.messages.map((m) => m.at)).filter((t) => t > 0)
   return {
     // the simulator keeps its own clock: as long ago as that, from now
     since: starts.length ? Date.now() / 1000 - (w.now - Math.min(...starts)) : 0,
-    tasksDone: Object.values(w.tasks).filter((t) => t.stage === 'done').length,
     chats: chats.length,
     messages: chats.reduce((n, c) => n + c.messages.filter((m) => m.from === 'user').length, 0),
+    replies: chats.reduce((n, c) => n + repliesIn(c), 0),
     partners,
     usage: mockStats(w, 'all', 0).total,
     landmarks: mockLandmarkRoads(w),

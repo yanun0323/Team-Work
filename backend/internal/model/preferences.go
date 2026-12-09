@@ -26,15 +26,14 @@ type Preferences struct {
 	SoundFlyover      bool `json:"soundFlyover"`
 	SoundUI           bool `json:"soundUI"`
 	MuteInBackground  bool `json:"muteInBackground"`
-	// SystemNotices lets the Mac app post macOS notifications for tasks and chats waiting on the user, and count them on its Dock icon.
-	SystemNotices bool   `json:"systemNotices"`
-	LogOrder      string `json:"logOrder"`
-	Detail        bool   `json:"detail"`
-	Shadows       bool   `json:"shadows"`
-	Crowd         bool   `json:"crowd"`
-	Planes        bool   `json:"planes"`
-	Clouds        bool   `json:"clouds"`
-	KeepTerminals bool   `json:"keepTerminals"`
+	// SystemNotices lets the Mac app post macOS notifications for chats waiting on the user, and count them on its Dock icon.
+	SystemNotices bool `json:"systemNotices"`
+	Detail        bool `json:"detail"`
+	Shadows       bool `json:"shadows"`
+	Crowd         bool `json:"crowd"`
+	Planes        bool `json:"planes"`
+	Clouds        bool `json:"clouds"`
+	KeepTerminals bool `json:"keepTerminals"`
 	// Debug shows the debug strip in the map's corner (frame rate, draw calls, time of day), off by default; dev builds always show it.
 	Debug bool `json:"debug"`
 	// WideSheets lays the detail sheets across the whole window, over the company file, instead of the left half; off by default.
@@ -56,7 +55,7 @@ type Preferences struct {
 	TerminalCommand   string `json:"terminalCommand"`
 	DefaultTab        string `json:"defaultTab"`
 	DefaultAirportTab string `json:"defaultAirportTab"`
-	// AutoTab opens a company or the airport on a tab with something waiting: off, chats first, or tasks first.
+	// AutoTab opens a company or the airport on its chats when one is waiting, or off.
 	AutoTab string `json:"autoTab"`
 	// ChatTitleModel names each new chat from its first message; empty turns naming off.
 	ChatTitleModel  string `json:"chatTitleModel"`
@@ -67,10 +66,9 @@ type Preferences struct {
 	// CodexSkills and ClaudeSkills let the built-in blueprints read skills from ~/.codex/ and ~/.claude/.
 	CodexSkills  bool `json:"codexSkills"`
 	ClaudeSkills bool `json:"claudeSkills"`
-	// HiddenBlueprints and HiddenWorkflows are left out of every list to pick from and out of employees' tools; employees
-	// and tasks already on them keep them, and the user can still edit them.
+	// HiddenBlueprints are left out of every list to pick from and out of employees' tools; employees already on them
+	// keep them, and the user can still edit them.
 	HiddenBlueprints []string `json:"hiddenBlueprints"`
-	HiddenWorkflows  []string `json:"hiddenWorkflows"`
 	// Compact1M, Compact256K, Compact128K and CompactSmall are how full, in percent, a chat on a model of that size may
 	// get before it is summed up: 1M tokens or more, 256K or more, 128K or more, and less.
 	Compact1M    int `json:"compact1M"`
@@ -108,7 +106,7 @@ func (p Preferences) CompactShare(window int) int {
 }
 
 func DefaultPreferences() Preferences {
-	return Preferences{CodeMode: true, MuteInBackground: true, SystemNotices: true, MusicStyle: "bossa", SoundNotice: true, SoundOpenTeam: true, SoundOpenAirport: true, SoundOpenTower: true, SoundOpenStaffing: true, SoundWaves: true, MusicVolume: 50, EffectsVolume: 100, SoundTakeoff: true, SoundLanding: true, SoundFlyover: true, SoundUI: true, LogOrder: "newestFirst", Detail: true, Shadows: true, Crowd: true, Planes: true, Clouds: true, MapClick: "sheets", AutoView: "panZoom", BusyAnimation: "money", Daylight: "minecraft", ZoomSensitivity: 100, IdleFollow: 15, IdleFollowTarget: "map", DefaultTab: "tasks", DefaultAirportTab: "providers", AutoTab: "chats", CodexSkills: true, ClaudeSkills: true, HiddenBlueprints: []string{}, HiddenWorkflows: []string{}, Compact1M: 40, Compact256K: 90, Compact128K: 95, CompactSmall: 95}
+	return Preferences{CodeMode: true, MuteInBackground: true, SystemNotices: true, MusicStyle: "bossa", SoundNotice: true, SoundOpenTeam: true, SoundOpenAirport: true, SoundOpenTower: true, SoundOpenStaffing: true, SoundWaves: true, MusicVolume: 50, EffectsVolume: 100, SoundTakeoff: true, SoundLanding: true, SoundFlyover: true, SoundUI: true, Detail: true, Shadows: true, Crowd: true, Planes: true, Clouds: true, MapClick: "sheets", AutoView: "panZoom", BusyAnimation: "money", Daylight: "minecraft", ZoomSensitivity: 100, IdleFollow: 15, IdleFollowTarget: "map", DefaultTab: "chats", DefaultAirportTab: "providers", AutoTab: "chats", CodexSkills: true, ClaudeSkills: true, HiddenBlueprints: []string{}, Compact1M: 40, Compact256K: 90, Compact128K: 95, CompactSmall: 95}
 }
 
 // MergePreferences accepts only known, non-null fields; omitted fields keep their values.
@@ -137,14 +135,13 @@ func MergePreferences(current Preferences, patch map[string]json.RawMessage) (Pr
 		!slices.Contains(IdleFollowChoices, next.IdleFollow) ||
 		!slices.Contains([]string{"map", "all"}, next.IdleFollowTarget) ||
 		slices.ContainsFunc([]int{next.Compact1M, next.Compact256K, next.Compact128K, next.CompactSmall}, func(n int) bool { return n < CompactLeast || n > CompactMost }) ||
-		!slices.Contains([]string{"newestFirst", "newestLast"}, next.LogOrder) ||
 		!slices.Contains([]string{"panZoom", "pan", "off"}, next.AutoView) ||
 		!slices.Contains([]string{"home", "sheets"}, next.MapClick) ||
 		!slices.Contains([]string{"shout", "money", "off"}, next.BusyAnimation) ||
 		!slices.Contains([]string{"real", "minecraft", "day", "night"}, next.Daylight) ||
-		!slices.Contains([]string{"off", "chats", "tasks"}, next.AutoTab) ||
-		!slices.Contains([]string{"chats", "tasks", "crew", "terminal", "settings"}, next.DefaultTab) ||
-		!slices.Contains([]string{"chats", "providers", "blueprints", "flows", "stats", "prefs", "about"}, next.DefaultAirportTab) {
+		!slices.Contains([]string{"off", "chats"}, next.AutoTab) ||
+		!slices.Contains([]string{"chats", "crew", "terminal", "settings"}, next.DefaultTab) ||
+		!slices.Contains([]string{"chats", "providers", "blueprints", "stats", "prefs", "about"}, next.DefaultAirportTab) {
 		return current, fmt.Errorf("invalid preference value")
 	}
 	return Preferences(next), nil
@@ -182,6 +179,14 @@ func (p *Preferences) UnmarshalJSON(raw []byte) error {
 	}
 	// Files written while opening a waiting task could also open its sub-task.
 	delete(patch, "openWaitingSub")
+	// Files written before tasks and their flows were removed: their tabs go to the nearest one left.
+	delete(patch, "logOrder")
+	delete(patch, "hiddenWorkflows")
+	for _, tab := range [][3]string{{"defaultTab", "tasks", "chats"}, {"autoTab", "tasks", "chats"}, {"defaultAirportTab", "flows", "blueprints"}} {
+		if string(patch[tab[0]]) == `"`+tab[1]+`"` {
+			patch[tab[0]] = json.RawMessage(`"` + tab[2] + `"`)
+		}
+	}
 	// Files written while 10 seconds was a choice.
 	if string(patch["idleFollow"]) == "10" {
 		patch["idleFollow"] = json.RawMessage(`15`)

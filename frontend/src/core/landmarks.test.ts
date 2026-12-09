@@ -2,12 +2,16 @@ import { describe, expect, it } from 'vitest'
 import { layoutTown, STAFFING_SPOT } from '../layout'
 import { applyPatches, emptyWorld } from './backend'
 import { landmarksOf, mockGrowLandmarks, mockLandmarkRoads, PARK_STEPS, staffingSpotOf, STEPS } from './landmarks'
-import { LANDMARK_KINDS, type Chat, type Task, type World } from './domain/types'
+import { LANDMARK_KINDS, type Chat, type World } from './domain/types'
 
-function world(done: number, teams = 2): World {
+/** A chat in a company, or at the airport with `teamId` empty, with `n` replies from employees, as a paged chat counts them. */
+const replied = (id: string, teamId: string, n: number) =>
+  ({ id, teamId, messages: [], history: { version: '1', changedFrom: 0, count: n, preview: '', sortAt: 0, replies: n } }) as unknown as Chat
+
+function world(replies: number, teams = 2): World {
   const w = emptyWorld()
   for (let i = 0; i < teams; i++) w.teams[`team-${i}`] = { id: `team-${i}`, name: `T${i}`, createdAt: i } as World['teams'][string]
-  for (let i = 0; i < done; i++) w.tasks[`task-${i}`] = { id: `task-${i}`, teamId: 'team-0', stage: 'done' } as Task
+  if (replies) w.chats.said = replied('said', 'team-0', replies)
   return w
 }
 
@@ -18,7 +22,11 @@ describe("the simulator's landmarks", () => {
     expect(landmarksOf(w)).toEqual([])
     expect(mockLandmarkRoads(w)[0]).toEqual({ kind: 'park', stage: 0, value: PARK_STEPS[0] - 1, steps: [...PARK_STEPS] })
 
-    w.tasks.more = { id: 'more', teamId: 'team-0', stage: 'done' } as Task
+    // the airport's replies do not count
+    w.chats.airport = replied('airport', '', 50)
+    mockGrowLandmarks(w)
+    expect(landmarksOf(w)).toEqual([])
+    w.chats.more = replied('more', 'team-1', 1)
     const before = layoutTown(Object.values(w.teams).map((t) => ({ id: t.id, name: t.name, members: 0 }))).lots.map((l) => l.at)
     mockGrowLandmarks(w)
     const [park] = landmarksOf(w)
@@ -27,11 +35,11 @@ describe("the simulator's landmarks", () => {
     const after = layoutTown(Object.values(w.teams).map((t) => ({ id: t.id, name: t.name, members: 0 })), false, landmarksOf(w))
     expect(after.lots.map((l) => l.at)).toEqual(before)
 
-    for (let i = 0; i < PARK_STEPS[1]; i++) w.tasks[`x${i}`] = { id: `x${i}`, teamId: 'team-0', stage: 'done' } as Task
+    w.chats.lots = replied('lots', 'team-0', PARK_STEPS[1])
     mockGrowLandmarks(w)
     expect(w.landmarks?.park?.stage).toBe(2)
     expect(w.landmarks?.park?.at).toEqual(park.at)
-    w.tasks = {}
+    w.chats = {}
     mockGrowLandmarks(w)
     expect(w.landmarks?.park?.stage).toBe(2)
   })

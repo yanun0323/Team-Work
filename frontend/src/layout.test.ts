@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { officeCapacity } from './office'
-import { AIRPORT, RUNWAY_CELLS, RUNWAY_LINE, BUILDING_CELLS, BUILDING_SIZES, CELL, canMove, canPlace, dockFace, dockLane, facesFrom, placeProblem, siteId, DECOR_TASKS, decorOf, FLOOR_BYTES, floorsOf, footprintOf, landGained, MAX_FLOORS, RING_CELLS, layoutTown, PLOT_CELLS, REACH_CELLS, rectCenter, seedOfId, type Spot, spotCenter, TREE_CELLS, type Rect, type Town } from './layout'
+import { AIRPORT, RUNWAY_CELLS, RUNWAY_LINE, BUILDING_CELLS, BUILDING_SIZES, CELL, canMove, canPlace, dockFace, dockLane, facesFrom, placeProblem, siteId, DECOR_REPLIES, decorOf, FLOOR_BYTES, floorsOf, footprintOf, landGained, MAX_FLOORS, RING_CELLS, layoutTown, PLOT_CELLS, REACH_CELLS, rectCenter, seedOfId, type Spot, spotCenter, TREE_CELLS, type Rect, type Town } from './layout'
 import { findPath, nearestFree, townGrid } from './walk'
 
 const teams = (n: number, members = 3) => Array.from({ length: n }, (_, i) => ({ id: `t${i}`, name: `T${i}`, members }))
@@ -122,17 +122,17 @@ describe('fusion town grid', () => {
     expect(floorsOf(1e15)).toBe(MAX_FLOORS)
   })
 
-  it('dresses a building up as tasks are finished', () => {
+  it('dresses a building up as its employees reply', () => {
     expect(decorOf(0)).toBe(0)
-    expect(decorOf(DECOR_TASKS[0] - 1)).toBe(0)
-    DECOR_TASKS.forEach((n, i) => expect(decorOf(n)).toBe(i + 1))
-    expect(decorOf(1e6)).toBe(DECOR_TASKS.length)
+    expect(decorOf(DECOR_REPLIES[0] - 1)).toBe(0)
+    DECOR_REPLIES.forEach((n, i) => expect(decorOf(n)).toBe(i + 1))
+    expect(decorOf(1e6)).toBe(DECOR_REPLIES.length)
   })
 
-  it('raises a building by its project, widens it by its people and dresses it by its tasks', () => {
+  it('raises a building by its project, widens it by its people and dresses it by its replies', () => {
     const [a, b] = layoutTown([
-      { id: 'a', name: 'A', members: 2, bytes: FLOOR_BYTES * 8, done: 0 },
-      { id: 'b', name: 'B', members: 12, bytes: 0, done: 30 },
+      { id: 'a', name: 'A', members: 2, bytes: FLOOR_BYTES * 8, replies: 0 },
+      { id: 'b', name: 'B', members: 12, bytes: 0, replies: 300 },
     ]).lots
     expect(a.floors).toBeGreaterThan(b.floors)
     expect(b.building.w).toBeGreaterThan(a.building.w)

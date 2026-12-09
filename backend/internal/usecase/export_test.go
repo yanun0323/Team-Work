@@ -12,21 +12,6 @@ import (
 	"github.com/yanun0323/Team-Work/internal/semantic"
 )
 
-// SetStopWait shortens how long a stopped run may take to end before it is called uncertain, for a test.
-func SetStopWait(d time.Duration) func() {
-	old := stopWait
-	stopWait = d
-	return func() { stopWait = old }
-}
-
-// SetJobsCleaned has f hear each step run's background commands stopped, before the run is said to have ended; f
-// may hold it there. Set it before any run starts.
-func (e *Engine) SetJobsCleaned(f func(scope string)) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	e.jobsCleaned = f
-}
-
 // FailJobLookups has no background command's process group be looked up while failing is set, and End and Close
 // wait endWait for what they stop, for a test. Call it before any command starts.
 func (e *Engine) FailJobLookups(failing *atomic.Bool, endWait time.Duration) {
@@ -36,7 +21,7 @@ func (e *Engine) FailJobLookups(failing *atomic.Bool, endWait time.Duration) {
 // JobsRunning is the ids of the background commands still known to run, in every scope starting with prefix.
 func (e *Engine) JobsRunning(prefix string) []string { return e.jobs.RunningUnder(prefix) }
 
-// OutputRoot is where the command output of a run or chat is kept.
+// OutputRoot is where the command output of a chat is kept.
 func (e *Engine) OutputRoot(id string) string { return e.outputRoot(id) }
 
 // ForgetModelsAsked has every provider be taken as asked for its models long ago, for a test.
@@ -50,18 +35,11 @@ func (e *Engine) ForgetModelsAsked() {
 // from TestMain, before any test runs.
 func SetRetryDelay(d time.Duration) { retryDelay = d }
 
-// SetReturnWait shortens how long a send-back waits for the runs built on it before the user is asked, for a test.
-func SetReturnWait(d time.Duration) func() {
-	old := returnWait
-	returnWait = d
-	return func() { returnWait = old }
-}
-
 // Remember gives an employee a note of their own from outside any run, for a test.
 func (e *Engine) Remember(replicaID, text string) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	e.remember("", &replicaID, scopeMine, text, "test", "", "")
+	e.remember("", &replicaID, scopeMine, text, "test", "")
 	e.settle()
 }
 
@@ -69,11 +47,11 @@ func (e *Engine) Remember(replicaID, text string) {
 func (e *Engine) RememberFor(teamID, replicaID, text string) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	e.remember(teamID, &replicaID, scopeCompany, text, "test", "", "")
+	e.remember(teamID, &replicaID, scopeCompany, text, "test", "")
 	e.settle()
 }
 
-// Conversation is what the model was told and said in a run, a chat or an owner's decisions, for a test.
+// Conversation is what the model was told and said in a chat, for a test.
 func (e *Engine) Conversation(id string) []model.Message {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -81,11 +59,6 @@ func (e *Engine) Conversation(id string) []model.Message {
 		return nil
 	}
 	return slices.Clone(e.w.Conversations[id])
-}
-
-// OwnerConversation is the conversation of a task's owner, for a test.
-func (e *Engine) OwnerConversation(taskID string) []model.Message {
-	return e.Conversation(ownerKey(taskID))
 }
 
 // SetRankNotes puts a stand-in for the model's ranking of memory notes, for a test.
@@ -101,14 +74,17 @@ func (e *Engine) SearchMemory(teamID, replicaID, query string) model.ToolResult 
 	return e.searchMemoryTool(func() (string, *string) { return teamID, &replicaID }).Run(context.Background(), "", raw)
 }
 
-// AddFinishedTasks saves n finished tasks in a company without growing what they grow, as a version from before the
-// island grew landmarks left them.
-func (e *Engine) AddFinishedTasks(teamID string, n int) error {
+// AddReplies saves a chat in a company where an employee replied n times, without growing what replies grow, as a
+// version from before the park grew by replies left it.
+func (e *Engine) AddReplies(teamID, replicaID string, n int) error {
 	return e.do(func() error {
+		id := e.uid("chat")
+		c := &model.Chat{ID: id, TeamID: teamID, ReplicaID: replicaID, Title: id, CreatedAt: e.w.Now}
 		for range n {
-			id := e.uid("task")
-			e.w.Tasks[id] = &model.Task{ID: id, TeamID: teamID, Title: id, Stage: enum.StageDone, CreatedAt: e.w.Now}
+			c.Messages = append(c.Messages, model.ChatMessage{From: "user", Text: "嗨", At: e.w.Now},
+				model.ChatMessage{From: "agent", By: replicaID, Text: "好", At: e.w.Now})
 		}
+		e.w.Chats[id] = c
 		return nil
 	})
 }

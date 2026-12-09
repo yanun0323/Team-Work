@@ -17,32 +17,21 @@ import (
 )
 
 const (
-	toolListTasks      = "list_tasks"
 	toolListBlueprints = "list_blueprints"
-	toolListWorkflows  = "list_workflows"
 	toolListEmployees  = "list_employees"
 	toolListCompanies  = "list_companies"
-	toolCreateTask     = "create_task"
-	toolUpdateTask     = "update_task"
 	toolSaveBlueprint  = "save_blueprint"
 	toolSaveWorkflow   = "save_workflow"
 	toolListProviders  = "list_providers"
 	toolSaveProvider   = "save_provider"
 	toolSaveEmployees  = "save_employees"
-	// toolSaveSetting is the one tool that writes blueprints, flows, providers and employees; the four above are
-	// its targets' old names, still found in conversations saved before it.
+	// toolSaveSetting is the one tool that writes blueprints, providers and employees; the four above are its
+	// targets' old names, and that of the task flows it once wrote too, still found in conversations saved before it.
 	toolSaveSetting = "save_setting"
 
-	optionApprove = "approve"
-	optionReject  = "reject"
-
 	changeBlueprint = "blueprint"
-	changeWorkflow  = "workflow"
 	changeProvider  = "provider"
 	changeEmployees = "employees"
-
-	// maxTaskDepth is how many tasks in a row employees working on tasks can make, each from the one before.
-	maxTaskDepth = 3
 )
 
 // isChangeTool says whether a tool can stop to have the user agree to what it writes: save_setting, or one of the
@@ -51,47 +40,45 @@ func isChangeTool(name string) bool {
 	return name == toolSaveSetting || name == toolSaveBlueprint || name == toolSaveWorkflow || name == toolSaveProvider || name == toolSaveEmployees
 }
 
-// manager is who is using the tools: an employee on a task, or in a chat.
+// manager is who is using the tools: an employee in a chat.
 type manager struct {
 	runID string
 	r     *run
 	// teamID is the one company they can touch; the airport's staff have none, and reach them all.
 	teamID string
-	// origin says who a task they make came from. Call it holding the lock.
-	origin func() model.TaskOrigin
-	// pause opens what the user answers, on the task's step or in the chat.
+	// pause opens what the user answers in the chat.
 	pause func(model.PendingChange)
-	// chatID is the chat they are in, where what they create shows; empty on a task.
+	// chatID is the chat they are in, where what they create shows.
 	chatID string
 }
 
-// pinMadeBy shows in the chat what the tool created, when they are in one. Call it holding the lock.
+// pinMadeBy shows a blueprint or provider an employee created in the chat under the line of the tool that made it,
+// else under the chat's last message. Call it holding the lock.
 func (e *Engine) pinMadeBy(m manager, tool, kind, id string) {
-	if m.chatID != "" {
-		e.pinMade(m.chatID, tool, kind, id)
+	c := e.w.Chats[m.chatID]
+	if c == nil || len(c.Messages) == 0 {
+		return
 	}
+	// a save_setting line that only looked up a schema made nothing
+	at := toolLineOf(c, tool, func(m model.ChatMessage) bool {
+		return len(m.Made) == 0 && !strings.Contains(m.Text, `"action":"schema"`)
+	})
+	if at < 0 {
+		at = len(c.Messages) - 1
+	}
+	c.Messages[at].Made = append(c.Messages[at].Made, model.Made{Kind: kind, ID: id})
 }
 
-func (e *Engine) managerOfSub(in subRun) manager {
-	m := manager{runID: in.subID, r: in.r}
-	e.mu.Lock()
-	if t := e.w.Tasks[in.taskID]; t != nil {
-		m.teamID = t.TeamID
-	}
-	e.mu.Unlock()
-	m.origin = func() model.TaskOrigin {
-		depth := 1
-		if t := e.w.Tasks[in.taskID]; t != nil && t.Origin != nil {
-			depth += t.Origin.Depth
+// toolLineOf is the first line of the tool since the user last spoke that free says has nothing pinned yet, or -1.
+func toolLineOf(c *model.Chat, tool string, free func(model.ChatMessage) bool) int {
+	at := -1
+	for i := len(c.Messages) - 1; i >= 0 && c.Messages[i].From != "user"; i-- {
+		m := c.Messages[i]
+		if name, _, _ := strings.Cut(m.Text, " "); m.From == "tool" && strings.HasSuffix(name, tool) && free(m) {
+			at = i
 		}
-		return model.TaskOrigin{Kind: "employee", ID: in.r.replicaID, Name: in.spec.name, Depth: depth}
 	}
-	m.pause = func(change model.PendingChange) {
-		e.apply(in, func(t *model.Task, s *model.SubTask) {
-			e.openReview(t, s, model.Review{Kind: enum.ReviewChange, Change: &change, Options: []model.ReviewOption{{ID: optionApprove}, {ID: optionReject}}})
-		})
-	}
-	return m
+	return at
 }
 
 func (e *Engine) managerOfChat(in chatRun) manager {
@@ -101,11 +88,6 @@ func (e *Engine) managerOfChat(in chatRun) manager {
 		m.teamID = c.TeamID
 	}
 	e.mu.Unlock()
-	kind := "chat"
-	if m.teamID == "" {
-		kind = "airport"
-	}
-	m.origin = func() model.TaskOrigin { return model.TaskOrigin{Kind: kind, ID: in.id, Name: in.spec.name} }
 	m.pause = func(change model.PendingChange) {
 		e.applyChat(in, func(c *model.Chat) {
 			c.Change = &change
@@ -115,15 +97,15 @@ func (e *Engine) managerOfChat(in chatRun) manager {
 	return m
 }
 
-// mayManage is what a blueprint's tools allow: read_file lists and reads tasks, blueprints, flows, employees, companies
-// and providers; write_file and run_command also change them.
+// mayManage is what a blueprint's tools allow: read_file lists and reads blueprints, employees, companies and
+// providers; write_file and run_command also change them.
 func mayManage(allowed []enum.Tool) (read, write bool) {
 	write = slices.Contains(allowed, enum.ToolWriteFile) || slices.Contains(allowed, enum.ToolRunCommand)
 	return write || slices.Contains(allowed, enum.ToolReadFile), write
 }
 
-// manageTools are the tools for tasks, blueprints and flows that what is allowed gives. A step that may change nothing
-// gets the reading ones alone.
+// manageTools are the tools for blueprints, providers and employees that what is allowed gives. One who may change
+// nothing gets the reading ones alone.
 func (e *Engine) manageTools(m manager, allowed []enum.Tool, writing bool) []adapter.Tool {
 	read, write := mayManage(allowed)
 	var out []adapter.Tool
@@ -131,11 +113,7 @@ func (e *Engine) manageTools(m manager, allowed []enum.Tool, writing bool) []ada
 		out = append(out, e.readingTools(m)...)
 	}
 	if write && writing {
-		out = append(out,
-			funcTool{model.ToolSpec{Name: toolCreateTask, Description: createTaskDescription, Parameters: createTaskSchema(m.teamID == "")}, e.createTaskTool(m)},
-			funcTool{model.ToolSpec{Name: toolUpdateTask, Description: "Change a task's title, description, who works its steps, or its owner. It takes effect at once: work under way keeps what it was told, later steps see the change.", Parameters: json.RawMessage(updateTaskSchema)}, e.updateTaskTool(m)},
-			funcTool{model.ToolSpec{Name: toolSaveSetting, Description: saveSettingDescription, Parameters: json.RawMessage(saveSettingSchema)}, e.saveSettingTool(m)},
-		)
+		out = append(out, funcTool{model.ToolSpec{Name: toolSaveSetting, Description: saveSettingDescription, Parameters: json.RawMessage(saveSettingSchema)}, e.saveSettingTool(m)})
 	}
 	return out
 }
@@ -144,10 +122,10 @@ func (e *Engine) manageTools(m manager, allowed []enum.Tool, writing bool) []ada
 
 // saveSettingDescription keeps what is offered on every call short: each target's rules and fields come with action
 // schema, so the tools offered never change and a provider's cache of them holds.
-const saveSettingDescription = "Create or change a blueprint, task flow, model provider or employees. Call with action \"schema\" first for the target's rules and the fields data takes; " +
+const saveSettingDescription = "Create or change a blueprint, model provider or employees. Call with action \"schema\" first for the target's rules and the fields data takes; " +
 	"then call with action \"save\" and those fields in data. Creating takes effect at once; changing waits for the user to agree."
 
-const saveSettingSchema = `{"type":"object","properties":{"target":{"type":"string","enum":["blueprint","workflow","provider","employees"]},` +
+const saveSettingSchema = `{"type":"object","properties":{"target":{"type":"string","enum":["blueprint","provider","employees"]},` +
 	`"action":{"type":"string","enum":["schema","save"],"description":"schema: the target's rules and fields, changing nothing; save: write data"},` +
 	`"data":{"type":"object","description":"With save: the fields schema gives for the target"}},"required":["target","action"]}`
 
@@ -161,7 +139,6 @@ type settingTarget struct {
 func (e *Engine) saveSettingTool(m manager) func(context.Context, string, json.RawMessage) model.ToolResult {
 	targets := map[string]settingTarget{
 		changeBlueprint: {saveBlueprintDescription, json.RawMessage(saveBlueprintSchema), e.saveBlueprintTool(m)},
-		changeWorkflow:  {saveWorkflowDescription, json.RawMessage(saveWorkflowSchema), e.saveWorkflowTool(m)},
 		changeProvider:  {saveProviderDescription, json.RawMessage(saveProviderSchema), e.saveProviderTool(m)},
 		changeEmployees: {saveEmployeesDescription, saveEmployeesSchema(m), e.saveEmployeesTool(m)},
 	}
@@ -176,7 +153,7 @@ func (e *Engine) saveSettingTool(m manager) func(context.Context, string, json.R
 		}
 		target, ok := targets[a.Target]
 		if !ok {
-			return toolError("target must be blueprint, workflow, provider or employees")
+			return toolError("target must be blueprint, provider or employees")
 		}
 		switch a.Action {
 		case "schema":
@@ -191,32 +168,6 @@ func (e *Engine) saveSettingTool(m manager) func(context.Context, string, json.R
 	}
 }
 
-// ---------- tasks ----------
-
-const createTaskDescription = "Create a task, with no confirmation. It waits in to-do until the user starts it. Who works its steps is the user's decision: do not pick employees yourself. " +
-	taskBranchRule + " If the task needs changes not yet committed, tell the user to commit them before starting it. " +
-	"If steps have nobody, or no owner_id is given, this fails and lists what is missing; then ask the user with ask_user, and call again with what they chose in staff and owner_id. " +
-	"For a flow this task alone needs, give it in workflow instead of workflow_id: it is the task's own and is not added to the flow list, " +
-	"so do not save it with save_setting first. Its steps and edges follow the rules save_setting gives for target workflow; its name is the title when left out."
-
-const staffProperty = `"staff":{"type":"object","description":"Step id to the ids of the employees who work it","additionalProperties":{"type":"array","items":{"type":"string"}}}`
-
-// createTaskSchema is create_task's arguments; anyCompany asks which company too, for the airport's staff.
-func createTaskSchema(anyCompany bool) json.RawMessage {
-	team, required := "", `"title"`
-	if anyCompany {
-		team, required = `"team_id":{"type":"string","description":"The company, from list_companies"},`, `"title","team_id"`
-	}
-	return json.RawMessage(`{"type":"object","properties":{` + team +
-		`"title":{"type":"string"},"description":{"type":"string"},` +
-		`"workflow_id":{"type":"string","description":"A saved flow, from list_workflows. Give this or workflow"},` +
-		`"workflow":{"type":"object","description":"A flow for this task alone, not saved to the flow list. Give this or workflow_id","properties":{` + flowProperties + `}},` +
-		staffProperty + `,` +
-		`"owner_id":{"type":"string","description":"The employee answerable for the whole task; it does not work any step by being its owner"}},"required":[` + required + `]}`)
-}
-
-const updateTaskSchema = `{"type":"object","properties":{"task_id":{"type":"string"},"title":{"type":"string"},"description":{"type":"string"},` + staffProperty + `,"owner_id":{"type":"string"}},"required":["task_id"]}`
-
 // act changes the world for a tool, unless its run was stopped or replaced meanwhile. A stopped run must not write.
 func (e *Engine) act(m manager, settings bool, fn func() error) error {
 	return e.change(settings, func() error {
@@ -225,167 +176,6 @@ func (e *Engine) act(m manager, settings bool, fn func() error) error {
 		}
 		return fn()
 	})
-}
-
-// taskArgs are what create_task takes.
-type taskArgs struct {
-	TeamID      string              `json:"team_id"`
-	Title       string              `json:"title"`
-	Description string              `json:"description"`
-	WorkflowID  string              `json:"workflow_id"`
-	Workflow    *workflowArgs       `json:"workflow"`
-	Staff       map[string][]string `json:"staff"`
-	OwnerID     *string             `json:"owner_id"`
-}
-
-func (e *Engine) createTaskTool(m manager) func(context.Context, string, json.RawMessage) model.ToolResult {
-	return func(_ context.Context, _ string, raw json.RawMessage) model.ToolResult {
-		var a taskArgs
-		if err := json.Unmarshal(raw, &a); err != nil {
-			return toolError("invalid arguments: %v", err)
-		}
-		if (a.WorkflowID == "") == (a.Workflow == nil) {
-			return toolError("give either workflow_id, a saved flow, or workflow, a flow for this task alone")
-		}
-		teamID := a.TeamID
-		if m.teamID != "" {
-			if teamID != "" && teamID != m.teamID {
-				return toolError("you can only create tasks in your own company")
-			}
-			teamID = m.teamID
-		} else if teamID == "" {
-			return toolError("team_id is required: pick a company from list_companies")
-		}
-		var made *model.Task
-		var refused string
-		err := e.act(m, false, func() error {
-			var err error
-			made, refused, err = e.makeTask(teamID, a, m.origin())
-			return err
-		})
-		if err != nil {
-			return toolError("%s", safeText(err))
-		}
-		if refused != "" {
-			return toolError("%s", refused)
-		}
-		return model.ToolResult{Text: madeTask(made)}
-	}
-}
-
-// madeTask is what the model is told of a task it created.
-func madeTask(t *model.Task) string {
-	return fmt.Sprintf("created task #%d, id %s; it waits in to-do until the user starts it", t.Number, t.ID)
-}
-
-// makeTask creates a task in a company from create_task's arguments. refused is what the model is told when the
-// task is not made for a reason of its own making; err is anything else. Call it holding the lock.
-func (e *Engine) makeTask(teamID string, a taskArgs, origin model.TaskOrigin) (*model.Task, string, error) {
-	if origin.Depth > maxTaskDepth {
-		return nil, fmt.Sprintf("refused: this would be %d tasks in a row made by employees, and the limit is %d. Leave it to the user", origin.Depth, maxTaskDepth), nil
-	}
-	in := NewTask{TeamID: teamID, Title: a.Title, Description: a.Description, WorkflowID: a.WorkflowID, Staff: a.Staff, OwnerID: a.OwnerID, Origin: &origin}
-	wf, label := e.w.Workflows[a.WorkflowID], a.WorkflowID
-	if a.Workflow != nil {
-		flow := *a.Workflow
-		flow.ID, flow.Version = "", ""
-		if flow.Name == nil || strings.TrimSpace(*flow.Name) == "" {
-			flow.Name = ptr(a.Title)
-		}
-		built, err := e.buildFlow(flow, nil)
-		if err != nil {
-			return nil, "", err
-		}
-		wf, label, in.Workflow = built, "workflow", built
-	} else if e.workflowHidden(a.WorkflowID) { // a hidden flow is one employees do not know of
-		return nil, "", model.Errorf(model.CodeNotFound, "找不到任務藍圖")
-	}
-	if refused := e.staffProblem(teamID, wf, label, a.Staff, a.OwnerID); refused != "" {
-		return nil, refused, nil
-	}
-	made, err := e.createTask(in)
-	return made, "", err
-}
-
-// staffProblem says what is wrong with who a new task would have, for the model: staff for steps the flow does not
-// have, people from elsewhere, and every step left with nobody. Other mistakes are createTask's to refuse. label names
-// the flow in what the model is told.
-func (e *Engine) staffProblem(teamID string, wf *model.Workflow, label string, staff map[string][]string, ownerID *string) string {
-	if wf == nil || e.w.Teams[teamID] == nil {
-		return ""
-	}
-	if ownerID != nil {
-		if r := e.w.Replicas[*ownerID]; !model.WorksIn(r, teamID) {
-			return ""
-		}
-	}
-	for nodeID, ids := range staff {
-		if nodeOf(wf, nodeID) == nil {
-			return fmt.Sprintf("flow %s has no step %s", label, nodeID)
-		}
-		for _, id := range ids {
-			if r := e.w.Replicas[id]; !model.WorksIn(r, teamID) {
-				return fmt.Sprintf("%s is not an employee of this company", id)
-			}
-		}
-	}
-	probe := &model.Task{TeamID: teamID, Workflow: clone(*wf)}
-	e.staffFlow(probe, staff, ownerID)
-	var missing []string
-	for _, n := range probe.Workflow.Nodes {
-		if !slices.ContainsFunc(n.ReplicaIDs, func(r string) bool { return e.w.Replicas[r] != nil }) {
-			missing = append(missing, fmt.Sprintf("%s (%s)", n.Name, n.ID))
-		}
-	}
-	if name := crowdedStep(&probe.Workflow); name != "" {
-		return "no task was created: work step " + name + " can have only one employee; only a discussion can have several"
-	}
-	var lacks, asks, args []string
-	if len(missing) > 0 {
-		lacks, asks, args = append(lacks, "these steps have nobody to work them: "+strings.Join(missing, ", ")), append(asks, "who should work them"), append(args, "staff")
-	}
-	// a task with no owner cannot be started, so ask now rather than leave it for the user to find
-	if ownerID == nil || *ownerID == "" {
-		lacks, asks, args = append(lacks, "it has no owner (owner_id)"), append(asks, "who owns the task"), append(args, "owner_id")
-	}
-	if len(lacks) == 0 {
-		return ""
-	}
-	return "no task was created: " + strings.Join(lacks, "; ") + ". Do not pick by yourself: ask the user with ask_user " +
-		strings.Join(asks, " and ") + ", then call again with " + strings.Join(args, " and ")
-}
-
-func (e *Engine) updateTaskTool(m manager) func(context.Context, string, json.RawMessage) model.ToolResult {
-	return func(_ context.Context, _ string, raw json.RawMessage) model.ToolResult {
-		var a struct {
-			TaskID      string              `json:"task_id"`
-			Title       *string             `json:"title"`
-			Description *string             `json:"description"`
-			Staff       map[string][]string `json:"staff"`
-			OwnerID     *string             `json:"owner_id"`
-		}
-		if err := json.Unmarshal(raw, &a); err != nil {
-			return toolError("invalid arguments: %v", err)
-		}
-		if a.Title == nil && a.Description == nil && a.Staff == nil && a.OwnerID == nil {
-			return toolError("nothing to change")
-		}
-		err := e.act(m, false, func() error {
-			t := e.w.Tasks[a.TaskID]
-			if t == nil || !m.reaches(t.TeamID) {
-				return model.Errorf(model.CodeNotFound, "找不到任務")
-			}
-			// what the user allowed an owner-led task is theirs to change, not an employee's
-			if t.OwnerLed() && started(t) {
-				return model.Errorf("forbidden", "由負責人主導且已開始的任務只有使用者能修改")
-			}
-			return e.updateTask(a.TaskID, TaskPatch{Title: a.Title, Description: a.Description, Staff: a.Staff, OwnerID: a.OwnerID})
-		})
-		if err != nil {
-			return toolError("%s", safeText(err))
-		}
-		return model.ToolResult{Text: "updated task " + a.TaskID}
-	}
 }
 
 // ---------- blueprints ----------
@@ -886,279 +676,6 @@ func pricesText(prices map[string]model.ModelPrice) string {
 	return strings.Join(out, "\n")
 }
 
-// ---------- flows ----------
-
-const saveWorkflowDescription = "Without id, create a task flow; it can be used at once. With id and the version from read_workflow, replace one: nodes and edges are the whole new list, " +
-	"and in a node that has an id already what you leave out stays. Then you stop until the user agrees or refuses, which is what this call then returns. Tasks under way keep the flow they started with. Built-in flows and ones a source provides cannot be changed, so make a new one instead. " +
-	"A step nothing leads to is a start: a task starts every start at once, each with the task as given. A step that leads nowhere is a last step, and the task is done once every branch that ran is done. No cycles. Kind task is only in old flows; use work. " +
-	"A work step may send work back to the one step before it when that step hands on to it alone. Do not give positions: they are worked out for you. Node ids are yours to choose, unique in the flow. " +
-	"Save only a flow worth keeping: for one a single task needs, give it to create_task as workflow instead."
-
-const saveWorkflowSchema = `{"type":"object","properties":{"id":{"type":"string"},"version":{"type":"string"},` + flowProperties + `}}`
-
-// flowProperties are a flow's name, steps and edges, as save_setting and create_task take them.
-const flowProperties = `"name":{"type":"string"},` +
-	`"nodes":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"kind":{"type":"string","enum":["work","talk"]},"name":{"type":"string"},"prompt":{"type":"string"},` +
-	`"replica_ids":{"type":"array","items":{"type":"string"},"description":"Usually left out: each task decides who works its steps. One on a work step; a talk step may have several, who hold it as a meeting, the first chairing"},` +
-	`"handoff":{"type":"string","enum":["all","pickOne"]},"join":{"type":"string","enum":["all","any"]}},"required":["id"]}},` +
-	`"edges":{"type":"array","items":{"type":"object","properties":{"from":{"type":"string"},"to":{"type":"string"},"condition":{"type":"string"}},"required":["from","to"]}}`
-
-type workflowArgs struct {
-	ID      string  `json:"id"`
-	Version string  `json:"version"`
-	Name    *string `json:"name"`
-	Nodes   *[]struct {
-		ID         string            `json:"id"`
-		Kind       *enum.NodeKind    `json:"kind"`
-		Name       *string           `json:"name"`
-		Prompt     *string           `json:"prompt"`
-		ReplicaIDs *[]string         `json:"replica_ids"`
-		Handoff    *enum.HandoffMode `json:"handoff"`
-		Join       *enum.JoinMode    `json:"join"`
-	} `json:"nodes"`
-	Edges *[]struct {
-		From      string `json:"from"`
-		To        string `json:"to"`
-		Condition string `json:"condition"`
-	} `json:"edges"`
-}
-
-// buildFlow makes the flow the model described over what there is, nil for a new one, and refuses what could not run.
-func (e *Engine) buildFlow(a workflowArgs, old *model.Workflow) (*model.Workflow, error) {
-	next := &model.Workflow{Nodes: []model.WorkflowNode{}, Edges: []model.WorkflowEdge{}}
-	if old != nil {
-		next = clone(old)
-	}
-	if a.Name != nil {
-		next.Name = strings.TrimSpace(*a.Name)
-	}
-	known := map[string]bool{}
-	if a.Nodes != nil {
-		was := next.Nodes
-		next.Nodes = make([]model.WorkflowNode, len(*a.Nodes))
-		for i, in := range *a.Nodes {
-			n := model.WorkflowNode{ID: in.ID, Kind: enum.NodeWork, ReplicaIDs: []string{}, Handoff: enum.HandoffAll, Join: enum.JoinAll}
-			if at := slices.IndexFunc(was, func(x model.WorkflowNode) bool { return x.ID == in.ID }); at >= 0 {
-				n = was[at]
-				known[in.ID] = true
-			}
-			if in.Kind != nil {
-				n.Kind = *in.Kind
-			}
-			if in.Name != nil {
-				n.Name = strings.TrimSpace(*in.Name)
-			}
-			if in.Prompt != nil {
-				n.Prompt = *in.Prompt
-			}
-			if in.ReplicaIDs != nil {
-				n.ReplicaIDs = *in.ReplicaIDs
-			}
-			if in.Handoff != nil {
-				n.Handoff = *in.Handoff
-			}
-			if in.Join != nil {
-				n.Join = *in.Join
-			}
-			if n.Name == "" {
-				return nil, model.Errorf(model.CodeInvalid, "節點要有名稱")
-			}
-			if !slices.Contains([]enum.NodeKind{enum.NodeTask, enum.NodeWork, enum.NodeTalk}, n.Kind) ||
-				!slices.Contains([]enum.HandoffMode{enum.HandoffAll, enum.HandoffPickOne}, n.Handoff) ||
-				!slices.Contains([]enum.JoinMode{enum.JoinAll, enum.JoinAny}, n.Join) {
-				return nil, model.Errorf(model.CodeInvalid, "節點「%s」的設定不正確", n.Name)
-			}
-			if n.Kind != enum.NodeTalk && len(n.ReplicaIDs) > 1 {
-				return nil, model.Errorf(model.CodeInvalid, "工作步驟「%s」只能有一位員工", n.Name)
-			}
-			next.Nodes[i] = n
-		}
-	} else {
-		for _, n := range next.Nodes {
-			known[n.ID] = true
-		}
-	}
-	if a.Edges != nil {
-		was := next.Edges
-		next.Edges = make([]model.WorkflowEdge, len(*a.Edges))
-		seen := map[string]bool{}
-		for i, in := range *a.Edges {
-			if seen[in.From+"\x00"+in.To] {
-				return nil, model.Errorf(model.CodeInvalid, "任務藍圖的連線重複")
-			}
-			seen[in.From+"\x00"+in.To] = true
-			edge := model.WorkflowEdge{From: in.From, To: in.To, Condition: in.Condition}
-			if at := slices.IndexFunc(was, func(x model.WorkflowEdge) bool { return x.From == in.From && x.To == in.To }); at >= 0 {
-				edge.ID = was[at].ID
-			} else {
-				edge.ID = e.uid("e")
-			}
-			next.Edges[i] = edge
-		}
-	}
-	settleStarts(next)
-	e.localize(next, e.w.Language)
-	if err := e.checkFlow(next); err != nil {
-		return nil, err
-	}
-	placeNodes(next, known)
-	return next, nil
-}
-
-// placeNodes finds where new steps sit in the drawing: a row below the lowest step they follow, in the first free spot
-// from above the first of those. Steps already placed stay. The flow has no cycle by now.
-func placeNodes(wf *model.Workflow, placed map[string]bool) {
-	taken := map[model.Point]bool{}
-	at := map[string]model.Point{}
-	for _, n := range wf.Nodes {
-		if placed[n.ID] {
-			taken[n.Pos], at[n.ID] = true, n.Pos
-		}
-	}
-	var place func(id string) model.Point
-	place = func(id string) model.Point {
-		if p, ok := at[id]; ok {
-			return p
-		}
-		var spot model.Point
-		for i, edge := range inEdges(wf, id) {
-			from := place(edge.From)
-			if i == 0 {
-				spot.X = from.X
-			}
-			spot.Y = max(spot.Y, from.Y+layoutDY)
-		}
-		for taken[spot] {
-			spot.X += layoutDX
-		}
-		taken[spot], at[id] = true, spot
-		return spot
-	}
-	for i := range wf.Nodes {
-		wf.Nodes[i].Pos = place(wf.Nodes[i].ID)
-	}
-}
-
-func (e *Engine) saveWorkflowTool(m manager) func(context.Context, string, json.RawMessage) model.ToolResult {
-	return func(_ context.Context, _ string, raw json.RawMessage) model.ToolResult {
-		var a workflowArgs
-		if err := json.Unmarshal(raw, &a); err != nil {
-			return toolError("invalid arguments: %v", err)
-		}
-		if a.ID == "" {
-			var made *model.Workflow
-			err := e.act(m, true, func() error {
-				wf, err := e.buildFlow(a, nil)
-				if err != nil {
-					return err
-				}
-				wf.ID = e.uid("wf")
-				e.w.Workflows[wf.ID] = wf
-				e.pinMadeBy(m, toolSaveSetting, changeWorkflow, wf.ID)
-				made = clone(wf)
-				return nil
-			})
-			if err != nil {
-				return toolError("%s", safeText(err))
-			}
-			return model.ToolResult{Text: fmt.Sprintf("created task flow %s, version %s", made.ID, versionOf(made))}
-		}
-		var change *model.PendingChange
-		err := e.act(m, false, func() error {
-			old := e.w.Workflows[a.ID]
-			if old == nil || e.workflowHidden(a.ID) {
-				return model.Errorf(model.CodeNotFound, "找不到任務藍圖")
-			}
-			if err := errLocked(a.ID); err != nil {
-				return err
-			}
-			if a.Version != versionOf(old) {
-				return model.Errorf(model.CodeConflict, "版本不符，內容已經被改過，請重新讀取")
-			}
-			next, err := e.buildFlow(a, old)
-			if err != nil {
-				return err
-			}
-			if lines := e.workflowDiff(old, next); len(lines) > 0 {
-				change = &model.PendingChange{Kind: changeWorkflow, TargetID: a.ID, Name: old.Name, Version: a.Version, Lines: lines, Workflow: next}
-			}
-			return nil
-		})
-		return waitForUser(m, change, err)
-	}
-}
-
-func (e *Engine) workflowDiff(before, after *model.Workflow) []model.ChangeLine {
-	var lines []model.ChangeLine
-	if before.Name != after.Name {
-		lines = append(lines, model.ChangeLine{Field: "name", Before: before.Name, After: after.Name})
-	}
-	staff := func(ids []string) string {
-		names := make([]string, len(ids))
-		for i, id := range ids {
-			names[i] = id
-			if r := e.w.Replicas[id]; r != nil {
-				names[i] = r.Name
-			}
-		}
-		return strings.Join(names, ", ")
-	}
-	for _, n := range before.Nodes {
-		if nodeOf(after, n.ID) == nil {
-			lines = append(lines, model.ChangeLine{Field: "node", Before: n.Name})
-		}
-	}
-	for _, n := range after.Nodes {
-		was := nodeOf(before, n.ID)
-		if was == nil {
-			lines = append(lines, model.ChangeLine{Field: "node", After: n.Name})
-			continue
-		}
-		add := func(field, a, b string) {
-			if a != b {
-				lines = append(lines, model.ChangeLine{Field: field, Node: was.Name, Before: a, After: b})
-			}
-		}
-		add("name", was.Name, n.Name)
-		add("kind", string(was.Kind), string(n.Kind))
-		add("prompt", was.Prompt, n.Prompt)
-		add("staff", staff(was.ReplicaIDs), staff(n.ReplicaIDs))
-		add("handoff", string(was.Handoff), string(n.Handoff))
-		add("join", string(was.Join), string(n.Join))
-	}
-	name := func(wf *model.Workflow, id string) string {
-		if n := nodeOf(wf, id); n != nil {
-			return n.Name
-		}
-		return id
-	}
-	link := func(wf *model.Workflow, x model.WorkflowEdge) string {
-		return name(wf, x.From) + " → " + name(wf, x.To)
-	}
-	find := func(wf *model.Workflow, x model.WorkflowEdge) *model.WorkflowEdge {
-		for i := range wf.Edges {
-			if wf.Edges[i].From == x.From && wf.Edges[i].To == x.To {
-				return &wf.Edges[i]
-			}
-		}
-		return nil
-	}
-	for _, x := range before.Edges {
-		if find(after, x) == nil {
-			lines = append(lines, model.ChangeLine{Field: "edge", Before: link(before, x)})
-		}
-	}
-	for _, x := range after.Edges {
-		was := find(before, x)
-		if was == nil {
-			lines = append(lines, model.ChangeLine{Field: "edge", After: link(after, x)})
-		} else if was.Condition != x.Condition {
-			lines = append(lines, model.ChangeLine{Field: "condition", Node: link(after, x), Before: was.Condition, After: x.Condition})
-		}
-	}
-	return lines
-}
-
 // ---------- employees ----------
 
 const saveEmployeesDescription = "Hire or change employees, several in one call. An item without id hires one at once: name, blueprint_id from list_blueprints " +
@@ -1375,14 +892,8 @@ func (e *Engine) settleChange(c *model.PendingChange, agreed bool, note string) 
 		if err = e.saveBlueprint(c.TargetID, *clone(c.Blueprint)); err == nil {
 			version = versionOf(e.w.Blueprints[c.TargetID]) + newReposSaid(c.Blueprint)
 		}
-	case changeWorkflow:
-		now := e.w.Workflows[c.TargetID]
-		if now == nil || versionOf(now) != c.Version {
-			return staleChange, true
-		}
-		if err = e.saveWorkflow(c.TargetID, *clone(c.Workflow)); err == nil {
-			version = versionOf(e.w.Workflows[c.TargetID])
-		}
+	case "workflow": // asked for before task flows were removed
+		return "Task flows were removed from the app, so nothing was written.", true
 	case changeEmployees:
 		text, isError := e.settleEmployees(c)
 		return hiredToo(c, text+said), isError

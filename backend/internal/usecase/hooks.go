@@ -46,7 +46,7 @@ func (e *Engine) hookUp(tr *turn, src codeModeSource, notice func(string)) {
 	e.mu.Unlock()
 	if notice == nil {
 		notice = func(text string) {
-			e.log.Info().Str("source", src.Kind).Str("task", src.TaskID).Str("chat", src.ChatID).Str("hook", text).Msg("hook notice")
+			e.log.Info().Str("source", src.Kind).Str("chat", src.ChatID).Str("hook", text).Msg("hook notice")
 		}
 	}
 	tr.hooks = &hookRun{runner: e.hooks, session: src.Scope, cwd: tr.cwd, model: tr.req.Model, agent: agent, notice: notice}

@@ -1,5 +1,4 @@
-// Package usecase runs companies: tasks move through their workflow, employees work on them for real.
-// The flow rules follow the frontend's simulator (frontend/src/core/domain/sim.ts).
+// Package usecase runs companies: the user chats with their employees, who work on the company's project for real.
 package usecase
 
 import (
@@ -11,7 +10,6 @@ import (
 	"maps"
 	"path/filepath"
 	"reflect"
-	"sort"
 	"sync"
 	"time"
 
@@ -22,7 +20,6 @@ import (
 	"github.com/yanun0323/Team-Work/internal/i18n"
 	"github.com/yanun0323/Team-Work/internal/mcp"
 	"github.com/yanun0323/Team-Work/internal/model"
-	"github.com/yanun0323/Team-Work/internal/model/enum"
 	"github.com/yanun0323/Team-Work/internal/semantic"
 	"github.com/yanun0323/Team-Work/internal/usecase/tools"
 	"github.com/yanun0323/Team-Work/pkg/jsonx"
@@ -50,20 +47,17 @@ type Patch struct {
 
 // Event is what subscribers receive.
 type Event struct {
-	Type string `json:"type"` // patch, delta or notice
+	Type string `json:"type"` // patch, delta, deltaReset, toolOutput or language
 	// patch
 	Upserts []Patch `json:"upserts,omitempty"`
 	Deletes []Patch `json:"deletes,omitempty"`
-	// delta: text an employee is writing now in a chat or discussion, whose id SubID then is; it is not kept.
+	// delta: text an employee is writing now in a chat, whose id SubID then is; it is not kept.
 	// deltaReset: start that text over.
 	// toolOutput: the last lines of a command running now in a chat, in place of the ones before; "" when it ends.
 	SubID string `json:"subId,omitempty"`
 	Text  string `json:"text,omitempty"`
 	// language: the language picked, for clients already connected
 	Language string `json:"language,omitempty"`
-	// notice: review or awaitMerge
-	Kind   string `json:"kind,omitempty"`
-	TaskID string `json:"taskId,omitempty"`
 }
 
 // Engine owns the world: everything is read and changed under mu. Agent runs work outside it, and each
@@ -78,7 +72,7 @@ type Engine struct {
 	// secretOps are the key changes made since the last save, written with it.
 	secretOps []model.SecretChange
 	runs      map[string]*run
-	live      map[string]string // what is being written now in chats and discussions, by their id
+	live      map[string]string // what is being written now in chats, by their id
 	// output is the last lines of a command running now in a chat, by its id, with the run it belongs to
 	output map[string]liveOutput
 	prev   map[string][]byte
@@ -90,14 +84,8 @@ type Engine struct {
 	pagedSubs     map[chan Event]bool
 	savedChats    map[string]*model.Chat // detached committed values; chat JSON is not cached in prev
 	dirty         map[string]bool        // conversations changed since the last save
-	// taskLogs are owner-led tasks' private records, by task id; logDirty marks those changed since the last save.
-	taskLogs map[string]*taskLog
-	logDirty map[string]bool
-	// actsDirty marks the logs whose conversation has to be saved to its own document.
-	actsDirty map[string]bool
-	subs      map[chan Event]struct{}
-	pending   []Event
-	logins    map[string]*loginRun
+	subs          map[chan Event]struct{}
+	logins        map[string]*loginRun
 	// pendingKeys are API keys waiting on the user's answer to a change, by its KeyRef. They go with a restart.
 	pendingKeys map[string]string
 	// terms is what each company's terminal has shown, by the company's id; under its own lock, as output
@@ -115,7 +103,7 @@ type Engine struct {
 	countMu  sync.Mutex
 	countOff map[string]float64
 	// sourced is what each source brings besides skills at its version in use, by the source's id; kept here, as
-	// the world's blueprints and flows from sources are put back from it whenever the settings are installed again
+	// the world's blueprints from sources are put back from it whenever the settings are installed again
 	sourced map[string]sourcedSet
 	// sizes is the last project size worked out for each folder, a projectSize; the same commit is not added up twice
 	sizes sync.Map
@@ -128,15 +116,8 @@ type Engine struct {
 	clock     func() float64
 	// search is the one web search everyone shares, so its queue and cooldown hold across them all.
 	search *tools.Search
-	// jobs are run_command's background commands, of task steps' runs and of chats; jobScopes numbers the runs'.
-	jobs      *tools.Jobs
-	jobScopes int
-	// drains are the work steps' runs by their job scope, from their start until they ended with none of their
-	// background commands left: see treeBusy.
-	drains map[string]*drain
-	// jobsCleaned, when set, hears that a step's run has stopped all its background commands, before the run is
-	// said to have ended. Tests hold it there.
-	jobsCleaned func(scope string)
+	// jobs are run_command's background commands, of chats.
+	jobs *tools.Jobs
 	// semantic is the experimental semantic search, nil when the backend has none.
 	semantic *semantic.Service
 	// mcp is the MCP servers of mcp.json, shared by every run; hooks runs the commands hooks.json sets on events of
@@ -156,17 +137,17 @@ type Engine struct {
 	settingsEncoded []byte
 	saveFailed      bool
 	// firstUse is when the first model call was made, as the store had it at start, for the days in use that grow
-	// landmarks; 0 before any. Calls made since come after the chats and tasks that made them.
+	// landmarks; 0 before any. Calls made since come after the chats that made them.
 	firstUse float64
+	// retired are the ids of the tasks and their steps read at start, from before tasks were removed: their records
+	// are deleted with the first save, and what they kept in the cache after it.
+	retired []string
 }
 
-// run is an agent working. Its callbacks count only while it is still the one registered in Engine.runs,
-// so a stopped run can never change a sub-task that moved on.
+// run is an employee replying in a chat. Its callbacks count only while it is still the one registered in
+// Engine.runs, so a stopped run can never change a chat that moved on.
 type run struct {
-	cancel    context.CancelFunc
-	replicaID string
-	// stopping meetings keep their slot until the provider returns, but discard all late output.
-	stopping bool
+	cancel context.CancelFunc
 }
 
 const (
@@ -174,11 +155,15 @@ const (
 	kindConv = "conv"
 )
 
+// retiredKinds are the records of tasks, their steps, their flows and their owners' logs and conversations, from
+// before tasks were removed. Read past at start, they are deleted with the first save and never sent to clients.
+var retiredKinds = map[string]bool{"task": true, "subTask": true, "workflow": true, "taskLog": true, "taskActs": true}
+
 // NewEngine loads the world and picks up what was under way when the server last stopped.
 func NewEngine(ctx context.Context, o Options) (*Engine, error) {
 	e := &Engine{
 		w: model.NewWorld(), runs: map[string]*run{}, live: map[string]string{}, output: map[string]liveOutput{}, prev: map[string][]byte{}, dirty: map[string]bool{},
-		subs: map[chan Event]struct{}{}, drains: map[string]*drain{}, logins: map[string]*loginRun{}, pendingKeys: map[string]string{}, terms: map[string]*TerminalLog{}, quotas: map[string]quotaEntry{}, modelsAt: map[string]float64{}, countOff: map[string]float64{}, store: o.Store, git: o.Git, providers: o.Providers, dataDir: o.DataDir, log: o.Log, semantic: o.Semantic, rankNotes: o.Semantic.RankNotes,
+		subs: map[chan Event]struct{}{}, logins: map[string]*loginRun{}, pendingKeys: map[string]string{}, terms: map[string]*TerminalLog{}, quotas: map[string]quotaEntry{}, modelsAt: map[string]float64{}, countOff: map[string]float64{}, store: o.Store, git: o.Git, providers: o.Providers, dataDir: o.DataDir, log: o.Log, semantic: o.Semantic, rankNotes: o.Semantic.RankNotes,
 		mcp: mcp.NewHub(filepath.Join(o.DataDir, "mcp.json"), o.Log), hooks: &hooks.Runner{Path: filepath.Join(o.DataDir, "hooks.json")},
 		clock:  func() float64 { return float64(time.Now().UnixMilli()) / 1000 },
 		search: &tools.Search{Endpoint: tools.ExaEndpoint, Log: o.Log, State: filepath.Join(o.DataDir, "cache", "search-cooldown.json")},
@@ -204,9 +189,6 @@ func NewEngine(ctx context.Context, o Options) (*Engine, error) {
 	e.installPresets()
 	e.adoptSources()
 	e.loadSourced(ctx)
-	for _, t := range e.w.Tasks {
-		settleStaff(&t.Workflow)
-	}
 	for _, t := range e.w.Teams {
 		e.readPrompt(t)
 	}
@@ -214,39 +196,14 @@ func NewEngine(ctx context.Context, o Options) (*Engine, error) {
 		e.cancel()
 		return nil, err
 	}
-	// an owner-led task's run cannot be known to have finished, so it is not simply run again
-	e.recoverOwners()
-	for _, s := range e.w.SubTasks {
-		// nobody works across a restart: back in the queue, keeping the conversation so far
-		if s.Status == enum.StatusProgressing {
-			s.Status = enum.StatusTodo
-			e.logLine(s, enum.LogSystem, i18n.T("伺服器重新啟動，重新排入佇列"), "", nil)
-		}
-	}
 	for _, p := range e.w.Providers {
 		p.Auth.Login = nil // a sign-in does not outlive the server
-	}
-	for _, t := range e.w.Tasks {
-		if t.Stage == enum.StageMerging && t.Merge != nil {
-			t.Merge.StartedAt = nil
-		}
-	}
-	for _, s := range e.w.SubTasks {
-		if s.Talk != nil && s.Talk.ReplyAt != nil {
-			s.Talk.ReplyAt = nil
-			if t := e.w.Tasks[s.TaskID]; talking(s) {
-				// the one who was replying, or the chair if they have left
-				speaker := s.Talk.Speaker
-				if people := e.talkPeople(t, s); e.w.Replicas[speaker] == nil && len(people) > 0 {
-					speaker = people[0]
-				}
-				e.startTalkReply(t, s, speaker)
-			}
-		}
 	}
 	e.interruptChats()
 	e.settle()
 	e.checkSources()
+	e.wg.Add(1)
+	go e.dropRetired(e.retired)
 	return e, nil
 }
 
@@ -271,8 +228,7 @@ func (e *Engine) Close() {
 	}
 }
 
-// do changes the world under the lock: when fn accepts, the change is saved, and only then does the flow move on and
-// the change go out. A change that cannot be saved is undone and fails, and what it started is stopped.
+// do changes the world under the lock: when fn accepts, the change is saved, and only then does it go out. A change that cannot be saved is undone and fails, and what it started is stopped.
 func (e *Engine) do(fn func() error) error { return e.change(false, fn) }
 
 func (e *Engine) doSettings(fn func() error) error { return e.change(true, fn) }
@@ -291,7 +247,6 @@ func (e *Engine) change(config bool, fn func() error) error {
 	before := e.rollbackWorld()
 	secrets, runs := maps.Clone(e.secrets), maps.Clone(e.runs)
 	dirty := maps.Clone(e.dirty)
-	logs, logDirty, actsDirty := e.snapshotLogs()
 	undo := func() {
 		// Never expose a committed snapshot to subsequent live mutations.
 		for id, c := range before.Chats {
@@ -301,7 +256,6 @@ func (e *Engine) change(config bool, fn func() error) error {
 		}
 		e.w, e.secrets, e.secretOps = before, secrets, nil
 		e.dirty = dirty
-		e.taskLogs, e.logDirty, e.actsDirty = logs, logDirty, actsDirty
 		for id, r := range e.runs {
 			if runs[id] != r {
 				e.stopRun(id)
@@ -331,20 +285,10 @@ func (e *Engine) change(config bool, fn func() error) error {
 	return nil
 }
 
-// settle advances the flow, then saves and publishes what changed. Call it holding the lock.
+// settle saves and publishes what changed. Call it holding the lock.
 func (e *Engine) settle() {
-	if !e.closed {
-		e.step()
-	}
 	if err := e.sync(); err != nil {
 		e.log.Error().Err(err).Msg("save world")
-		return
-	}
-	// what owner-led tasks start is started only once what asked for it is saved
-	if !e.closed && e.launchSaved() {
-		if err := e.sync(); err != nil {
-			e.log.Error().Err(err).Msg("save world")
-		}
 	}
 }
 
@@ -388,22 +332,15 @@ func (e *Engine) load(ctx context.Context) error {
 			err = loadInto(d, e.w.Blueprints)
 		case "replica":
 			err = loadInto(d, e.w.Replicas)
-		case "workflow":
-			err = loadInto(d, e.w.Workflows)
-		case "task":
-			err = loadInto(d, e.w.Tasks)
-		case "subTask":
-			err = loadInto(d, e.w.SubTasks)
+		case "task", "subTask":
+			// from before tasks were removed: not read, and deleted with the first save, as kept below but never saved
+			e.retired = append(e.retired, d.ID)
 		case "ghost":
 			err = loadInto(d, e.w.Ghosts)
 		case "landmark":
 			err = loadInto(d, e.w.Landmarks)
 		case "place":
 			err = loadInto(d, e.w.Places)
-		case kindTaskLog:
-			err = e.loadLog(d)
-		case kindTaskActs:
-			// read when needed, as conversations are
 		case "chat":
 			err = loadInto(d, e.w.Chats)
 			if err == nil {
@@ -421,9 +358,15 @@ func (e *Engine) load(ctx context.Context) error {
 			return fmt.Errorf("read %s %s: %w", d.Kind, d.ID, err)
 		}
 		e.prev[docKey(d.Kind, d.ID)] = d.Data
-		if d.Kind == "chat" || d.Kind == kindTaskLog || d.Kind == kindTaskActs {
-			// savedChats and logDirty detect changes; keep only presence for deletion detection.
+		if d.Kind == "chat" || retiredKinds[d.Kind] {
+			// savedChats detects changes; keep only presence for deletion detection.
 			e.prev[docKey(d.Kind, d.ID)] = nil
+		}
+	}
+	// the conversations of tasks' steps, owners and meetings, from before tasks were removed, go too
+	for id := range e.w.Conversations {
+		if e.w.Chats[id] == nil {
+			delete(e.w.Conversations, id)
 		}
 	}
 	for _, t := range e.w.Teams {
@@ -522,15 +465,11 @@ func (e *Engine) documents() map[string][]byte {
 	encodeAll(now, e.encoded, next, "blueprint", e.w.Blueprints)
 	encodeAll(now, e.encoded, next, "source", e.w.Sources)
 	encodeAll(now, e.encoded, next, "replica", e.w.Replicas)
-	encodeAll(now, e.encoded, next, "workflow", e.w.Workflows)
-	encodeAll(now, e.encoded, next, "task", e.w.Tasks)
-	encodeAll(now, e.encoded, next, "subTask", e.w.SubTasks)
 	encodeAll(now, e.encoded, next, "ghost", e.w.Ghosts)
 	encodeAll(now, e.encoded, next, "landmark", e.w.Landmarks)
 	encodeAll(now, e.encoded, next, "place", e.w.Places)
 	e.encoded = next
 	e.chatDocuments(now)
-	e.logDocuments(now)
 	// conversations grow large, and only the ones marked have changed
 	for id := range e.w.Conversations {
 		key := docKey(kindConv, id)
@@ -573,8 +512,6 @@ func (e *Engine) sync() error {
 	}
 	if len(upserts)+len(deletes)+len(changes)+len(e.secretOps) == 0 {
 		e.releaseConversations()
-		e.releaseLogs()
-		e.flushPending()
 		return nil
 	}
 	runtime := make([]model.Doc, 0, len(upserts))
@@ -606,11 +543,9 @@ func (e *Engine) sync() error {
 	}
 	for _, d := range upserts {
 		e.prev[docKey(d.Kind, d.ID)] = d.Data
-		if d.Kind == "chat" || d.Kind == kindTaskLog || d.Kind == kindTaskActs {
-			// savedChats and logDirty detect changes; keep only presence for deletion detection.
-			e.prev[docKey(d.Kind, d.ID)] = nil
-		}
 		if d.Kind == "chat" {
+			// savedChats detects changes; keep only presence for deletion detection.
+			e.prev[docKey(d.Kind, d.ID)] = nil
 			if e.chatSummaries == nil {
 				e.chatSummaries = map[string]ChatSummary{}
 			}
@@ -624,30 +559,23 @@ func (e *Engine) sync() error {
 			delete(e.savedChats, d.ID)
 			delete(e.chatSummaries, d.ID)
 		}
-		if d.Kind == kindTaskLog {
-			delete(e.taskLogs, d.ID)
-		}
 	}
 	e.dirty = map[string]bool{}
-	e.logDirty = map[string]bool{}
-	e.actsDirty = map[string]bool{}
 	e.releaseConversations()
-	e.releaseLogs()
 	ev := Event{Type: "patch"}
 	for _, d := range upserts {
-		if d.Kind != kindConv && d.Kind != kindMeta && d.Kind != kindTaskLog && d.Kind != kindTaskActs {
+		if d.Kind != kindConv && d.Kind != kindMeta {
 			ev.Upserts = append(ev.Upserts, Patch{Kind: d.Kind, ID: d.ID, Data: d.Data})
 		}
 	}
 	for _, d := range deletes {
-		if d.Kind != kindConv && d.Kind != kindMeta && d.Kind != kindTaskLog && d.Kind != kindTaskActs {
+		if d.Kind != kindConv && d.Kind != kindMeta && !retiredKinds[d.Kind] {
 			ev.Deletes = append(ev.Deletes, Patch{Kind: d.Kind, ID: d.ID})
 		}
 	}
 	if len(ev.Upserts)+len(ev.Deletes) > 0 {
 		e.publish(ev)
 	}
-	e.flushPending()
 	return nil
 }
 
@@ -658,16 +586,6 @@ func docOf(key string, data []byte) model.Doc {
 
 // DataDir is where the settings files and the database live: TEAM_WORK_HOME.
 func (e *Engine) DataDir() string { return e.dataDir }
-
-// notice sends after the changes it is about.
-func (e *Engine) notice(ev Event) { e.pending = append(e.pending, ev) }
-
-func (e *Engine) flushPending() {
-	for _, ev := range e.pending {
-		e.publish(ev)
-	}
-	e.pending = nil
-}
 
 // publish never blocks: a subscriber that cannot keep up is dropped and has to connect again for a snapshot.
 func (e *Engine) publish(ev Event) {
@@ -681,9 +599,6 @@ func (e *Engine) publish(ev Event) {
 				for i, p := range v.Upserts {
 					if p.Kind == "chat" {
 						v.Upserts[i].Data, _ = jsonx.Marshal(e.chatSummary(e.w.Chats[p.ID]))
-					}
-					if s := e.w.SubTasks[p.ID]; p.Kind == "subTask" && s != nil && len(s.Log) > logShown {
-						v.Upserts[i].Data, _ = jsonx.Marshal(shownSub(s))
 					}
 				}
 				small = &v
@@ -757,14 +672,10 @@ func (e *Engine) uid(prefix string) string {
 	for {
 		e.w.Seq++
 		id := fmt.Sprintf("%s-%d", prefix, e.w.Seq)
-		if e.w.Blueprints[id] == nil && e.w.Workflows[id] == nil {
+		if e.w.Blueprints[id] == nil {
 			return id
 		}
 	}
-}
-
-func (e *Engine) worktreeOf(t *model.Task) string {
-	return filepath.Join(e.dataDir, "cache", "worktrees", t.TeamID, t.ID)
 }
 
 func clone[T any](v T) T {
@@ -780,18 +691,3 @@ func clone[T any](v T) T {
 }
 
 func ptr[T any](v T) *T { return &v }
-
-// sortedSubs lists sub-tasks oldest first; ids break ties, shorter first because they end in a counter.
-func sortedSubs(all []*model.SubTask) []*model.SubTask {
-	sort.Slice(all, func(i, j int) bool {
-		a, b := all[i], all[j]
-		if a.CreatedAt != b.CreatedAt {
-			return a.CreatedAt < b.CreatedAt
-		}
-		if len(a.ID) != len(b.ID) {
-			return len(a.ID) < len(b.ID)
-		}
-		return a.ID < b.ID
-	})
-	return all
-}

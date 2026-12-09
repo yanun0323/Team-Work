@@ -1,39 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { seedWorld } from './data/seed'
-import { createTask, statusOf } from './domain/sim'
-import { STAFFING_ID, type Chat, type Status, type SubTask, type Task } from './domain/types'
-import { busyIn, keepsEscape, laneTasks, MAX_VISITORS, officePeople, teamReplicas, VISIT } from './model'
-
-describe('laneTasks', () => {
-  it('lists open lanes oldest first and 完成 latest first', () => {
-    const w = seedWorld()
-    const t0 = Object.values(w.tasks).find((t) => w.workflows[t.workflowId])!
-    const teamId = t0.teamId
-    for (let i = 0; i < 3; i++) createTask(w, { teamId, title: `new ${i}`, description: '', workflowId: t0.workflowId })
-    const lanes: Status[] = ['todo', 'progressing', 'review', 'complete']
-    for (const status of lanes) {
-      const own = Object.values(w.tasks).filter((t) => t.teamId === teamId && t.stage !== 'cancelled' && statusOf(w, t) === status)
-      expect(own.length, status).toBeGreaterThan(0)
-      // two tasks made at the same moment fall back to their number
-      own.forEach((t, i) => { t.createdAt = 1000 + Math.floor(i / 2) })
-      const got = laneTasks(w, teamId, status)
-      expect(new Set(got.map((t) => t.id))).toEqual(new Set(own.map((t) => t.id)))
-      const want = status === 'complete'
-        ? [...own].sort((a, b) => b.number - a.number)
-        : [...own].sort((a, b) => a.createdAt - b.createdAt || a.number - b.number)
-      expect(got.map((t) => t.id), status).toEqual(want.map((t) => t.id))
-    }
-  })
-
-  it('leaves out cancelled tasks', () => {
-    const w = seedWorld()
-    const teamId = Object.keys(w.teams)[0]
-    const lanes: Status[] = ['todo', 'progressing', 'review', 'complete']
-    const t = lanes.flatMap((s) => laneTasks(w, teamId, s))[0]
-    t.stage = 'cancelled'
-    expect(lanes.flatMap((s) => laneTasks(w, teamId, s))).not.toContain(t)
-  })
-})
+import { STAFFING_ID, type Chat } from './domain/types'
+import { busyIn, chatWaiting, keepsEscape, MAX_VISITORS, officePeople, teamAlerts, teamBusy, teamReplicas, teamReplies, teamWork, VISIT } from './model'
 
 describe('officePeople', () => {
   // a quiet island 30 days in: one company, and two employees of the Immigration Office who have done nothing there yet
@@ -41,8 +9,6 @@ describe('officePeople', () => {
     const w = seedWorld()
     w.now = 30 * 24 * 3600
     w.chats = {}
-    w.subTasks = {}
-    w.tasks = {}
     const teamId = Object.keys(w.teams)[0]
     const [a, b] = Object.values(w.replicas).filter((r) => r.teamId !== teamId)
     a.teamId = STAFFING_ID
@@ -56,16 +22,6 @@ describe('officePeople', () => {
       messages: [{ at, from: 'user', text: 'hi' }], ...more,
     }
   }
-  const task = (w: ReturnType<typeof seedWorld>, teamId: string, more: Partial<Task> = {}) => {
-    const t = { id: `t${Object.keys(w.tasks).length}`, teamId, ownerId: null, stage: 'running', paused: false, createdAt: 0, ...more } as Task
-    w.tasks[t.id] = t
-    return t
-  }
-  const step = (w: ReturnType<typeof seedWorld>, taskId: string, replicaId: string, more: Partial<SubTask>) => {
-    const s = { id: `s${Object.keys(w.subTasks).length}`, taskId, replicaId, status: 'complete', cancelled: false, createdAt: 0, ...more } as SubTask
-    w.subTasks[s.id] = s
-  }
-
   it('shows only the company\'s own employees when no one from the office came', () => {
     const { w, teamId, own } = quiet()
     expect(officePeople(w, teamId).map((r) => r.id)).toEqual(own)
@@ -85,23 +41,6 @@ describe('officePeople', () => {
     expect(officePeople(w, teamId).map((r) => r.id)).toEqual([...own, b.id])
   })
 
-  it('adds those who worked a step there lately, or are working one now', () => {
-    const { w, teamId, a, b, own } = quiet()
-    const t = task(w, teamId, { stage: 'done', doneAt: w.now - VISIT - 100 })
-    step(w, t.id, a.id, { endedAt: w.now - 3600 })
-    step(w, t.id, b.id, { endedAt: w.now - VISIT - 100 })
-    expect(officePeople(w, teamId).map((r) => r.id)).toEqual([...own, a.id])
-    step(w, t.id, b.id, { status: 'progressing', startedAt: w.now - VISIT - 100 })
-    expect(officePeople(w, teamId).map((r) => r.id)).toEqual([...own, a.id, b.id])
-  })
-
-  it('adds the owner of a running task, but not of one long done', () => {
-    const { w, teamId, a, b, own } = quiet()
-    task(w, teamId, { ownerId: a.id })
-    task(w, teamId, { ownerId: b.id, stage: 'done', doneAt: w.now - VISIT - 1 })
-    expect(officePeople(w, teamId).map((r) => r.id)).toEqual([...own, a.id])
-  })
-
   it(`shows at most ${MAX_VISITORS}, the latest to come, in the office's own order`, () => {
     const { w, teamId, a, own } = quiet()
     // hired in this order; the last two came longest ago, and of the rest the last hired came latest
@@ -113,14 +52,56 @@ describe('officePeople', () => {
     expect(officePeople(w, teamId).map((r) => r.id)).toEqual([...own, 'v0', 'v1', 'v2'])
   })
 
-  it('counts them busy only for work in this company', () => {
+  it('counts them busy only while replying in this company', () => {
     const { w, teamId, a } = quiet()
-    const here = task(w, teamId)
-    const there = task(w, 'elsewhere')
-    step(w, there.id, a.id, { status: 'progressing', startedAt: w.now })
+    chat(w, 'elsewhere', a.id, w.now, { replyAt: w.now + 4 })
     expect(busyIn(w, a, teamId)).toBe(false)
-    step(w, here.id, a.id, { status: 'progressing', startedAt: w.now })
+    expect(teamBusy(w, teamId)).toBe(0)
+    chat(w, teamId, a.id, w.now - 1, { replyAt: w.now + 4 })
     expect(busyIn(w, a, teamId)).toBe(true)
+    // one of the office's at work here counts on its building, as they show in its office
+    expect(teamBusy(w, teamId)).toBe(1)
+  })
+})
+
+describe('a company at work', () => {
+  const company = () => {
+    const w = seedWorld()
+    w.chats = {}
+    const teamId = Object.keys(w.teams)[0]
+    const [r] = teamReplicas(w, teamId)
+    const chat = (id: string, more: Partial<Chat>) => {
+      w.chats[id] = { id, teamId, replicaId: r.id, name: '', look: r.look, model: '', tokens: 0, createdAt: 0, messages: [], ...more }
+    }
+    return { w, teamId, r, chat }
+  }
+
+  it('counts its chats being replied to, and its employees writing them', () => {
+    const { w, teamId, chat } = company()
+    chat('a', { replyAt: 5 })
+    chat('b', { replyAt: 5, speaker: teamReplicas(w, teamId)[1].id })
+    chat('c', {})
+    expect(teamWork(w, teamId)).toBe(2)
+    expect(teamBusy(w, teamId)).toBe(2)
+  })
+
+  it('waits on the user for an unread chat or a question, once the reply has ended', () => {
+    const { w, teamId, chat } = company()
+    chat('a', { unread: true, replyAt: 5 })
+    expect(teamAlerts(w, teamId).waitingChats).toBe(0)
+    delete w.chats.a.replyAt
+    chat('b', { question: { options: [] } })
+    expect(teamAlerts(w, teamId).waitingChats).toBe(2)
+    expect(chatWaiting(w, teamId)).toBe(true)
+    expect(chatWaiting(w, 'elsewhere')).toBe(false)
+  })
+
+  it('counts the replies its employees wrote, the failed ones aside, or the backend\'s count when paged', () => {
+    const { w, teamId, chat } = company()
+    chat('a', { messages: [{ at: 1, from: 'user', text: 'hi' }, { at: 2, from: 'agent', text: 'yo' }, { at: 3, from: 'agent', text: 'x', failed: true }] })
+    chat('b', { messages: [], history: { version: '1', changedFrom: 0, count: 40, preview: '', sortAt: 0, replies: 25 } })
+    expect(teamReplies(w, teamId)).toBe(26)
+    expect(teamReplies(w, 'elsewhere')).toBe(0)
   })
 })
 

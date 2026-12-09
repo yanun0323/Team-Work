@@ -122,13 +122,13 @@ func TestChatChangesAreDetectedWithoutDirtyMarkers(t *testing.T) {
 	t.Parallel()
 	e, disk := storageEngine(t)
 	style := 2
-	c := &model.Chat{ID: "c", Look: model.Look{Style: &style}, Messages: []model.ChatMessage{{Text: "old", Images: []model.Attachment{{URL: "image"}}, Files: []model.Attachment{{URL: "file"}}, Mentions: []string{"a"}, Tasks: []string{"t"}, Made: []model.Made{{ID: "b"}}}}, Queue: []model.QueuedMessage{{Text: "queued", Images: []model.Attachment{{URL: "queued image"}}}}, Question: &model.ChatQuestion{Options: []string{"yes"}}, Compact: &model.ChatCompact{Summary: "summary"}}
+	c := &model.Chat{ID: "c", Look: model.Look{Style: &style}, Messages: []model.ChatMessage{{Text: "old", Images: []model.Attachment{{URL: "image"}}, Files: []model.Attachment{{URL: "file"}}, Mentions: []string{"a"}, Made: []model.Made{{ID: "b"}}}}, Queue: []model.QueuedMessage{{Text: "queued", Images: []model.Attachment{{URL: "queued image"}}}}, Question: &model.ChatQuestion{Options: []string{"yes"}}, Compact: &model.ChatCompact{Summary: "summary"}}
 	e.w.Chats[c.ID] = c
 	changes := []func(){
 		func() { c.Title = "renamed" }, func() { c.Unread = true }, func() { *c.Look.Style = 3 },
 		func() { c.Messages[0].Text = "edited" }, func() { c.Messages[0].Images[0].URL = "other" },
 		func() { c.Messages[0].Files[0].URL = "other" }, func() { c.Messages[0].Mentions[0] = "b" },
-		func() { c.Messages[0].Tasks[0] = "t2" }, func() { c.Messages[0].Made[0].ID = "b2" },
+		func() { c.Messages[0].Made[0].ID = "b2" },
 		func() { c.Queue[0].Images[0].URL = "other" }, func() { c.Question.Options[0] = "no" },
 		func() { c.Compact.Summary = "new summary" }, func() { c.Messages = c.Messages[:0] },
 	}
@@ -152,7 +152,7 @@ func TestChatChangesAreDetectedWithoutDirtyMarkers(t *testing.T) {
 func TestFailedChatChangeRestoresNestedHistory(t *testing.T) {
 	t.Parallel()
 	e, disk := storageEngine(t)
-	e.w.Chats["c"] = &model.Chat{ID: "c", Messages: []model.ChatMessage{{Text: "original", Images: []model.Attachment{{URL: "before"}}, Tasks: []string{"old"}}}, Queue: []model.QueuedMessage{{Mentions: []string{"a"}}}}
+	e.w.Chats["c"] = &model.Chat{ID: "c", Messages: []model.ChatMessage{{Text: "original", Images: []model.Attachment{{URL: "before"}}}}, Queue: []model.QueuedMessage{{Mentions: []string{"a"}}}}
 	if err := e.sync(); err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +162,6 @@ func TestFailedChatChangeRestoresNestedHistory(t *testing.T) {
 		c := e.w.Chats["c"]
 		c.Messages[0].Text = "lost"
 		c.Messages[0].Images[0].URL = "lost"
-		c.Messages[0].Tasks[0] = "lost"
 		c.Queue[0].Mentions[0] = "lost"
 		return nil
 	})

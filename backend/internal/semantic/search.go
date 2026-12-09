@@ -40,7 +40,7 @@ type Query struct {
 	Cwd     string
 	Text    string
 	Limit   int
-	Task    string
+	Chat    string
 	Replica string
 }
 
@@ -133,7 +133,7 @@ func (s *Service) Search(ctx context.Context, q Query) (Result, error) {
 	if r == nil {
 		return Result{}, &UserError{"semantic search is turned off; use grep and read_file"}
 	}
-	s.log.debug("semantic_search_query").Str("task", q.Task).Str("replica", q.Replica).Str("query", q.Text).Send()
+	s.log.debug("semantic_search_query").Str("chat", q.Chat).Str("replica", q.Replica).Str("query", q.Text).Send()
 	if _, err := r.scan(ctx, s.log, "scan"); err != nil {
 		s.log.warn("semantic_error").Str("stage", "search").Str("root", r.dir).Str("reason", safeReason(err)).Str("next", "report").Send()
 		if errors.Is(err, errNotGit) {
@@ -166,7 +166,7 @@ func (s *Service) Search(ctx context.Context, q Query) (Result, error) {
 		var tokens int
 		vector, queueT, embedT, compareT, tokens = s.vectorSearch(ctx, r, q, &res)
 		if tokens > 0 {
-			s.log.info("semantic_search").Str("task", q.Task).Str("replica", q.Replica).Str("cwd", r.dir).Str("result", "query_too_long").
+			s.log.info("semantic_search").Str("chat", q.Chat).Str("replica", q.Replica).Str("cwd", r.dir).Str("result", "query_too_long").
 				Int("tokens", tokens).Int64("ms", time.Since(start).Milliseconds()).Send()
 			return Result{}, &UserError{fmt.Sprintf("the query is %d tokens, over the model's %d; shorten it", tokens, MaxTokens)}
 		}
@@ -225,7 +225,7 @@ func (s *Service) Search(ctx context.Context, q Query) (Result, error) {
 	fit(&res)
 	verifyT := time.Since(verifyStart)
 
-	s.log.info("semantic_search").Str("task", q.Task).Str("replica", q.Replica).Str("cwd", r.dir).Str("mode", res.Mode).
+	s.log.info("semantic_search").Str("chat", q.Chat).Str("replica", q.Replica).Str("cwd", r.dir).Str("mode", res.Mode).
 		Int("keyword", len(keyword)).Int("vector", len(vector)).Int("merged", len(merged)).Int("verified", kept).Int("dropped", dropped).
 		Bool("verifiedAgain", again).Int("results", len(res.Results)).Int("pendingFiles", pending).Int64("scanMs", scanned.Milliseconds()).Int64("queueMs", queueT.Milliseconds()).
 		Int64("embedMs", embedT.Milliseconds()).Int64("compareMs", compareT.Milliseconds()).Int64("verifyMs", verifyT.Milliseconds()).

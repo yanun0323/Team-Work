@@ -136,30 +136,3 @@ it('opens the source chat from the memory detail sheet, and removes a note after
   expect(box!.querySelectorAll('.fx-detail')).toHaveLength(2)
   expect(metaButton(1).getAttribute('aria-expanded')).toBe('true')
 })
-
-it('opens the author and the source task, and shows no source for a note without one', async () => {
-  const w = useStore.getState().world
-  const team = teams()[0]
-  const kai = Object.values(w.replicas).find((r) => r.name === 'Kai')!
-  const task = Object.values(w.tasks).find((t) => t.teamId === team.id)!
-  useStore.getState().act((x) => {
-    x.teams[team.id].memory = [
-      { id: 'mem-t', text: '任務學到的', source: 'work', createdAt: 10, at: 10, taskId: task.id, by: kai.id },
-      { id: 'mem-u', text: '手寫的', source: 'user', createdAt: 20, at: 20 },
-    ]
-  })
-  await draw(team.id)
-  await userEvent.click(rows()[0])
-  expect(meta()).toEqual(['Kai', `#${task.number}${task.title}`, '0:10'])
-  await userEvent.click(metaButton(0))
-  expect(box!.querySelectorAll('.fx-detail')).toHaveLength(2)
-  expect(metaButton(0).getAttribute('aria-expanded')).toBe('true')
-  // the sheet pushed on top covers the list here, so click it as the DOM does
-  await act(async () => (rows()[1] as HTMLElement).click())
-  await act(async () => (rows()[0] as HTMLElement).click())
-  await userEvent.click(metaButton(1))
-  expect(box!.querySelectorAll('.fx-detail')).toHaveLength(2)
-  expect(metaButton(1).getAttribute('aria-expanded')).toBe('true')
-  await act(async () => (rows()[1] as HTMLElement).click())
-  expect(meta()).toEqual(['使用者建立', '0:20'])
-})

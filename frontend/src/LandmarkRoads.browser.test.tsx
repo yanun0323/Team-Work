@@ -10,7 +10,7 @@ import { LandmarkRoads } from './LandmarkRoads'
 import type { LandmarkRoad } from './core/landmarks'
 import type { LandmarkKind } from './core/domain/types'
 
-const road: LandmarkRoad = { kind: 'park', stage: 1, value: 12, steps: [10, 50, 200] }
+const road: LandmarkRoad = { kind: 'park', stage: 1, value: 120, steps: [100, 1000, 10000] }
 let root: Root | null = null
 let box: HTMLDivElement | null = null
 let shows: Array<LandmarkKind | null> = []
@@ -42,8 +42,8 @@ it('floats what a stop asks for over the page, by the stop, taking no room', asy
   await userEvent.hover(stops()[1])
   expect(note()).not.toBeNull()
   expect(note()!.matches(':popover-open')).toBe(true)
-  expect(note()!.textContent).toContain('完成 50 個任務')
-  expect(note()!.textContent).toContain('12 / 50')
+  expect(note()!.textContent).toContain('員工回話 1,000 次')
+  expect(note()!.textContent).toContain('120 / 1,000')
   expect(list.getBoundingClientRect().height).toBe(height)
   const n = note()!.getBoundingClientRect(), s = stops()[1].getBoundingClientRect()
   // above the stop, centred on it, inside the window
@@ -73,7 +73,7 @@ it('shows the note to the keyboard too, and Esc puts it away first', async () =>
   expect(stops()[0].dataset.esc).toBeUndefined()
   await userEvent.tab()
   expect(document.activeElement).toBe(stops()[1])
-  expect(note()!.textContent).toContain('12 / 50')
+  expect(note()!.textContent).toContain('120 / 1,000')
 })
 
 it('shows a landmark reached on the map, and stops showing it when pressed again; one not reached does nothing', async () => {

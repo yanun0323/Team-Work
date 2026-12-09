@@ -6,7 +6,6 @@ import (
 	"sort"
 
 	"github.com/yanun0323/Team-Work/internal/model"
-	"github.com/yanun0323/Team-Work/internal/model/enum"
 )
 
 type landmarkStep struct {
@@ -17,8 +16,8 @@ type landmarkStep struct {
 // landmarkSteps are the milestones that grow each landmark, stage by stage, in the order the island lays them out.
 // Keep in step with STEPS in frontend/src/core/landmarks.ts, which the simulator uses.
 var landmarkSteps = []landmarkStep{
-	// finished tasks: a small park, then medium, then large
-	{model.LandmarkPark, []int{10, 50, 200}},
+	// employees' replies in companies' chats: a small park, then medium, then large
+	{model.LandmarkPark, []int{100, 1000, 10000}},
 	// days in use: a hill, then a lookout on it
 	{model.LandmarkHill, []int{7, 30}},
 	// chats: a fountain, then a lake with a wooden bridge
@@ -29,32 +28,37 @@ var landmarkSteps = []landmarkStep{
 	{model.LandmarkClock, []int{365}},
 }
 
+// replies counts what employees said in a chat, replies that failed aside.
+func replies(c *model.Chat) int {
+	n := 0
+	for _, m := range c.Messages {
+		if m.From == "agent" && !m.Failed {
+			n++
+		}
+	}
+	return n
+}
+
 // daySeconds is a day, for the days in use.
 const daySeconds = 86400
 
 // landmarkRoads are the island's landmarks, each with the milestones that grow it and how far along them the user
 // has got. Called under the engine lock.
 func (e *Engine) landmarkRoads() []model.LandmarkRoad {
-	done, chats := 0, len(e.w.Chats)
+	said, chats := 0, len(e.w.Chats)
 	since := e.firstUse
-	seen := func(at float64) {
-		if at > 0 && (since == 0 || at < since) {
-			since = at
-		}
-	}
-	for _, t := range e.w.Tasks {
-		seen(t.CreatedAt)
-		if t.Stage == enum.StageDone {
-			done++
-		}
-	}
 	for _, c := range e.w.Chats {
 		for _, m := range c.Messages {
-			seen(m.At)
+			if m.At > 0 && (since == 0 || m.At < since) {
+				since = m.At
+			}
+		}
+		if !c.AtAirport() {
+			said += replies(c)
 		}
 	}
 	values := map[string]int{
-		model.LandmarkPark: done, model.LandmarkHill: daysSince(since, e.clock()), model.LandmarkPond: chats,
+		model.LandmarkPark: said, model.LandmarkHill: daysSince(since, e.clock()), model.LandmarkPond: chats,
 		model.LandmarkDock: len(e.w.Teams), model.LandmarkClock: daysSince(since, e.clock()),
 	}
 	out := make([]model.LandmarkRoad, len(landmarkSteps))
@@ -89,8 +93,8 @@ func reachedStage(r model.LandmarkRoad) int {
 
 // growLandmarks grows each landmark to the stage its milestones have reached, putting it on the island the first
 // time, on the first free plot from the middle out. With no room for it, it waits for the next time. A landmark never
-// shrinks back, though what grew it may go. Called under the engine lock, when the island starts and whenever a task
-// is finished, the user says something in a chat or a company is founded; days in use are caught up then too.
+// shrinks back, though what grew it may go. Called under the engine lock, when the island starts and whenever an
+// employee or the user says something in a chat or a company is founded; days in use are caught up then too.
 func (e *Engine) growLandmarks() {
 	// one of a kind no longer grown (the flower field) gives its ground back
 	for kind := range e.w.Landmarks {

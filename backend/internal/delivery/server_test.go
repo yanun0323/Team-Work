@@ -178,27 +178,13 @@ func TestBranches(t *testing.T) {
 	}
 }
 
-func TestDuplicateAndEditing(t *testing.T) {
-	srv := setup(t)
-	api := srv.URL + "/api/v1"
-	code, made := send(t, "POST", api+"/workflows", `{"name":"修 Bug"}`)
-	if code != http.StatusCreated {
-		t.Fatalf("%d %v", code, made)
-	}
-	wf := made["id"].(string)
-	code, copied := send(t, "POST", api+"/workflows/"+wf+"/duplicate", "")
-	if code != http.StatusCreated || copied["name"] != "修 Bug-1" {
-		t.Fatalf("%d %v", code, copied)
-	}
-	_, copied = send(t, "POST", api+"/workflows/"+wf+"/duplicate", "")
-	if copied["name"] != "修 Bug-2" {
-		t.Fatalf("%v", copied)
-	}
-	if code, _ := send(t, "POST", api+"/workflows/nope/duplicate", ""); code != http.StatusNotFound {
-		t.Fatal(code)
-	}
-	if code, _ := send(t, "PATCH", api+"/tasks/nope", `{"title":"x"}`); code != http.StatusNotFound {
-		t.Fatal(code)
+// Tasks and their flows were removed: their routes answer as any unknown one does.
+func TestTaskAndFlowRoutesAreGone(t *testing.T) {
+	api := setup(t).URL + "/api/v1"
+	for _, c := range [][2]string{{"GET", "/workflows"}, {"POST", "/workflows"}, {"POST", "/tasks"}, {"PATCH", "/tasks/nope"}, {"GET", "/subtasks/nope/diff"}} {
+		if code, _ := send(t, c[0], api+c[1], `{}`); code != http.StatusNotFound {
+			t.Errorf("%s %s: %d", c[0], c[1], code)
+		}
 	}
 }
 
@@ -513,7 +499,7 @@ func TestReloadSettingsEndpoint(t *testing.T) {
 	}
 	srv := httptest.NewServer(NewServer(e, claude, pickedFolder{}, repository.Terminals{}, []string{origin}, zerolog.Nop()).Handler())
 	defer func() { srv.Close(); e.Close(); store.Close() }()
-	if _, err := e.CreateWorkflow("mine"); err != nil {
+	if _, err := e.CreateBlueprint(model.Blueprint{Name: "mine"}); err != nil {
 		t.Fatal(err)
 	}
 	snapshot, err := store.LoadSettings(context.Background())
@@ -525,14 +511,14 @@ func TestReloadSettingsEndpoint(t *testing.T) {
 		t.Fatal(err)
 	}
 	var id string
-	for key, wf := range settings.Workflows {
+	for key, b := range settings.Blueprints {
 		id = key
-		wf.Name = "JSON flow"
+		b.Name = "JSON blueprint"
 		break
 	}
-	path := filepath.Join(data, "workflows", id+".yaml")
+	path := filepath.Join(data, "blueprints", id+".yaml")
 	// JSON is a valid YAML document too.
-	edited, _ := json.Marshal(settings.Workflows[id])
+	edited, _ := json.Marshal(settings.Blueprints[id])
 	if err := os.WriteFile(path, edited, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -542,7 +528,7 @@ func TestReloadSettingsEndpoint(t *testing.T) {
 		t.Fatalf("%d %v", code, body)
 	}
 	_, world := send(t, "GET", api+"/world", "")
-	if world["workflows"].(map[string]any)[id].(map[string]any)["name"] != "JSON flow" {
+	if world["blueprints"].(map[string]any)[id].(map[string]any)["name"] != "JSON blueprint" {
 		t.Fatal("reload not visible")
 	}
 	if err := os.WriteFile(path, []byte(`{"version":1,"unknown":true}`), 0o600); err != nil {
@@ -560,7 +546,7 @@ func TestReloadSettingsEndpoint(t *testing.T) {
 		t.Fatalf("missing settings: %d", code)
 	}
 	_, world = send(t, "GET", api+"/world", "")
-	if world["workflows"].(map[string]any)[id].(map[string]any)["name"] != "JSON flow" {
+	if world["blueprints"].(map[string]any)[id].(map[string]any)["name"] != "JSON blueprint" {
 		t.Fatal("invalid reload changed world")
 	}
 }
@@ -797,7 +783,6 @@ func TestFileAttachmentEndpoints(t *testing.T) {
 	post("/providers", map[string]any{"name": "fake", "kind": "compatible", "login": map[string]any{"kind": "apiKey", "apiKey": "test"}}, http.StatusCreated)
 	bp := post("/blueprints", map[string]any{"name": "reader", "prompt": "read", "tools": []string{"readFile"}}, http.StatusCreated)
 	employee := post("/replicas", map[string]any{"teamId": team["id"], "blueprintId": bp["id"], "name": "reader", "model": "m"}, http.StatusCreated)
-	flow := post("/workflows", map[string]any{"name": "files"}, http.StatusCreated)
 	files := []map[string]string{{"name": "empty.txt", "url": "data:text/plain;base64,"}}
 	chat := post("/chats", map[string]any{"teamId": team["id"], "replicaId": employee["id"], "files": files}, http.StatusCreated)
 	if len(chat["messages"].([]any)[0].(map[string]any)["files"].([]any)) != 1 {
@@ -806,15 +791,9 @@ func TestFileAttachmentEndpoints(t *testing.T) {
 	id := chat["id"].(string)
 	post("/chats/"+id+"/stop", nil, http.StatusNoContent)
 	post("/chats/"+id+"/say", map[string]any{"files": files}, http.StatusNoContent)
-	task := post("/tasks", map[string]any{"teamId": team["id"], "title": "files", "workflowId": flow["id"], "ownerId": employee["id"], "files": files,
-		"staff": map[string]any{flow["nodes"].([]any)[0].(map[string]any)["id"].(string): []any{employee["id"]}}}, http.StatusCreated)
-	if len(task["files"].([]any)) != 1 {
-		t.Fatal(task)
-	}
 	bad := []map[string]string{{"name": "bad.txt", "url": "data:text/plain;base64,***"}}
 	post("/chats", map[string]any{"teamId": team["id"], "replicaId": employee["id"], "files": bad}, http.StatusBadRequest)
 	post("/chats/"+id+"/say", map[string]any{"files": bad}, http.StatusBadRequest)
-	post("/tasks", map[string]any{"teamId": team["id"], "title": "bad", "workflowId": flow["id"], "ownerId": employee["id"], "files": bad}, http.StatusBadRequest)
 }
 
 func TestHireKeepsTheWardrobe(t *testing.T) {

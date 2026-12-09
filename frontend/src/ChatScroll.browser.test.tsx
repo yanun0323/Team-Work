@@ -65,8 +65,8 @@ async function open(messages: ChatMessage[], replyAt?: number) {
   root = createRoot(box)
   const noop = () => {}
   await act(async () => root!.render(
-    <ChatSheet id="c" teamId="" title={createRef()} tid="chat" creating={false} crewOpen={false} image={null} chat={null} task={null} made={null}
-      onCrew={noop} onFile={noop} onSkill={noop} onImage={noop} onTask={noop} onHandOff={noop} onOpenChat={noop} onOpenTask={noop}
+    <ChatSheet id="c" teamId="" title={createRef()} tid="chat" crewOpen={false} image={null} chat={null} made={null}
+      onCrew={noop} onFile={noop} onSkill={noop} onImage={noop} onHandOff={noop} onOpenChat={noop}
       onOpenMade={noop} onProvider={noop} onGoneChat={noop} />,
   ))
   await settle(() => document.querySelectorAll('[data-message-index]').length === messages.length)

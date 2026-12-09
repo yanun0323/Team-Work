@@ -26,7 +26,7 @@ func toolNames(req model.ModelRequest) []string {
 
 func TestImageProviderFollowsTheProviders(t *testing.T) {
 	t.Parallel()
-	r := newRig(t, func(model.ModelRequest) (model.ModelReply, error) { return call("submit_handoff", handoff), nil })
+	r := newRig(t, func(model.ModelRequest) (model.ModelReply, error) { return say("好"), nil })
 	ctx := context.Background()
 	imageProvider := func() string { return r.world().Preferences.ImageProvider }
 
@@ -91,11 +91,10 @@ func TestImageProviderFollowsTheProviders(t *testing.T) {
 
 func TestImageGenGoesToEveryEmployeeOnceSignedIn(t *testing.T) {
 	t.Parallel()
-	r := newRig(t, func(model.ModelRequest) (model.ModelReply, error) { return call("submit_handoff", handoff), nil })
+	r := newRig(t, func(model.ModelRequest) (model.ModelReply, error) { return say("好"), nil })
 	ctx := context.Background()
 
-	task := r.task(r.flow.ID)
-	r.wait("await merge", stage(task.ID, enum.StageAwaitMerge))
+	r.chat(r.owner.ID, "嗨")
 	r.fake.mu.Lock()
 	before := toolNames(r.fake.seen[0])
 	r.fake.login = &adapter.LoginFlow{Wait: func(context.Context) error { return nil }, Paste: func(string) error { return nil }}
@@ -116,8 +115,7 @@ func TestImageGenGoesToEveryEmployeeOnceSignedIn(t *testing.T) {
 	r.fake.mu.Lock()
 	r.fake.seen = nil
 	r.fake.mu.Unlock()
-	task = r.task(r.flow.ID)
-	r.wait("await merge", stage(task.ID, enum.StageAwaitMerge))
+	r.chat(r.owner.ID, "嗨")
 	r.fake.mu.Lock()
 	after := toolNames(r.fake.seen[0])
 	r.fake.mu.Unlock()
@@ -179,33 +177,6 @@ func TestChatShowsTheImageItDrew(t *testing.T) {
 	defer f.Close()
 	if raw, _ := io.ReadAll(f); !strings.HasPrefix(string(raw), "\x89PNG") {
 		t.Fatalf("the copy is no PNG: %q", raw)
-	}
-}
-
-func TestHandedImageReadsTheCommit(t *testing.T) {
-	t.Parallel()
-	r := newRig(t, func(req model.ModelRequest) (model.ModelReply, error) {
-		if lastIsResult(req) {
-			return call("submit_handoff", handoff), nil
-		}
-		if stepOf(req) == "Clarify requirements" {
-			return call("image_gen", map[string]any{"prompt": "a logo", "output_path": "docs/logo.png"}), nil
-		}
-		return call("submit_handoff", handoff), nil
-	})
-	drawWith(t, r)
-	task := r.task(r.flow.ID)
-	w := r.wait("await merge", stage(task.ID, enum.StageAwaitMerge))
-	sub := subAt(w, task.ID, "整理需求")
-	ctx := context.Background()
-	data, kind, err := r.e.HandedImage(ctx, sub.ID, "docs/logo.png")
-	if err != nil || kind != "image/png" || !strings.HasPrefix(string(data), "\x89PNG") {
-		t.Fatalf("kind %q err %v", kind, err)
-	}
-	for _, path := range []string{"missing.png", "../secret.png", "/etc/hosts", ""} {
-		if _, _, err := r.e.HandedImage(ctx, sub.ID, path); err == nil {
-			t.Errorf("%q read", path)
-		}
 	}
 }
 

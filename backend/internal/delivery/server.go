@@ -26,7 +26,7 @@ import (
 )
 
 const (
-	// bodyLimit leaves room for pictures attached to a task, which arrive as data URLs.
+	// bodyLimit leaves room for pictures attached to a message, which arrive as data URLs.
 	bodyLimit    = "32M"
 	pingInterval = 30 * time.Second
 	writeTimeout = 10 * time.Second
@@ -92,15 +92,10 @@ func NewServer(engine *usecase.Engine, claude adapter.ClaudeCode, folders adapte
 	api.PATCH("/teams/:id/memory/:mid", s.updateCompanyNote)
 	api.DELETE("/teams/:id/memory/:mid", s.deleteCompanyNote)
 	api.DELETE("/teams/:id", s.deleteTeam)
-	api.POST("/workflows", s.createWorkflow)
 
 	api.GET("/folders", s.browseFolders)
 	api.GET("/branches", s.branches)
 	api.POST("/folder-picker", s.pickFolder)
-	api.PUT("/workflows/:id", s.saveWorkflow)
-	api.POST("/workflows/:id/duplicate", s.duplicateWorkflow)
-	api.DELETE("/workflows/:id", s.deleteWorkflow)
-	api.PUT("/workflows/:id/hidden", s.hideWorkflow)
 
 	api.POST("/providers", s.addProvider)
 	api.PATCH("/providers/:id", s.updateProvider)
@@ -149,30 +144,6 @@ func NewServer(engine *usecase.Engine, claude adapter.ClaudeCode, folders adapte
 	api.POST("/replicas/:id/move", s.moveReplica)
 	api.GET("/replicas/:id/export", s.exportReplica)
 
-	api.POST("/tasks", s.createTask)
-	api.PATCH("/tasks/:id", s.updateTask)
-	api.DELETE("/tasks/:id", s.deleteTask)
-	api.POST("/tasks/:id/pause", s.taskAction(engine.PauseTask))
-	api.POST("/tasks/:id/resume", s.taskAction(engine.ResumeTask))
-	api.POST("/tasks/:id/cancel", s.taskAction(engine.CancelTask))
-	api.POST("/tasks/:id/merge", s.taskAction(engine.MergeTask))
-	api.POST("/tasks/:id/return", s.returnTask)
-	api.POST("/tasks/:id/workflow", s.changeWorkflow)
-	api.GET("/tasks/:id/activity", s.taskActivity)
-	api.GET("/tasks/:id/activity/:activityId", s.taskActivityEntry)
-	api.GET("/tasks/:id/operations/:operationId", s.taskOperation)
-	api.POST("/tasks/:id/messages", s.sayToOwner)
-	api.POST("/tasks/:id/meetings/:meetingId/control", s.controlMeeting)
-	api.GET("/tasks/:id/meetings/:meetingId/activity", s.meetingActivity)
-	api.POST("/tasks/:id/control", s.controlTask)
-
-	api.GET("/subtasks/:id/file", s.handedFile)
-	api.GET("/subtasks/:id/image", s.handedImage)
-	api.GET("/subtasks/:id/diff", s.handedDiff)
-	api.POST("/subtasks/:id/review", s.resolveReview)
-	api.POST("/subtasks/:id/talk", s.sayInTalk)
-	api.POST("/subtasks/:id/talk/end", s.endTalk)
-
 	api.GET("/teams/:id/uncommitted", s.uncommitted)
 	api.GET("/teams/:id/files", s.searchFiles)
 	api.GET("/replicas/:id/skills", s.replicaSkills)
@@ -214,7 +185,6 @@ func NewServer(engine *usecase.Engine, claude adapter.ClaudeCode, folders adapte
 	api.POST("/chats/:id/rewind", s.rewindChat)
 	api.POST("/chats/:id/handoff", s.handOffChat)
 	api.POST("/chats/:id/change", s.resolveChatChange)
-	api.POST("/chats/:id/task-draft", s.chatTaskDraft)
 	api.DELETE("/chats/:id", s.deleteChat)
 	return s
 }
@@ -485,17 +455,6 @@ func (s *Server) deleteTeam(c echo.Context) error {
 	return done(c, s.engine.DeleteTeam(c.Param("id"), c.QueryParams()["keep"]))
 }
 
-func (s *Server) createWorkflow(c echo.Context) error {
-	in, err := bind[struct {
-		Name string `json:"name"`
-	}](c)
-	if err != nil {
-		return err
-	}
-	out, err := s.engine.CreateWorkflow(in.Name)
-	return created(c, out, err)
-}
-
 func (s *Server) branches(c echo.Context) error {
 	branches, repo, err := s.engine.Branches(c.Request().Context(), c.QueryParam("folder"))
 	if err != nil {
@@ -516,41 +475,8 @@ func (s *Server) pickFolder(c echo.Context) error {
 	return c.JSON(http.StatusOK, map[string]any{"path": path})
 }
 
-func (s *Server) duplicateWorkflow(c echo.Context) error {
-	out, err := s.engine.DuplicateWorkflow(c.Param("id"))
-	return created(c, out, err)
-}
-
-func (s *Server) updateTask(c echo.Context) error {
-	in, err := bind[usecase.TaskPatch](c)
-	if err != nil {
-		return err
-	}
-	return done(c, s.engine.UpdateTask(c.Param("id"), in))
-}
-
-func (s *Server) saveWorkflow(c echo.Context) error {
-	in, err := bind[model.Workflow](c)
-	if err != nil {
-		return err
-	}
-	return done(c, s.engine.SaveWorkflow(c.Param("id"), in))
-}
-
-func (s *Server) deleteWorkflow(c echo.Context) error {
-	return done(c, s.engine.DeleteWorkflow(c.Param("id")))
-}
-
 type hiddenBody struct {
 	Hidden bool `json:"hidden"`
-}
-
-func (s *Server) hideWorkflow(c echo.Context) error {
-	in, err := bind[hiddenBody](c)
-	if err != nil {
-		return err
-	}
-	return done(c, s.engine.HideWorkflow(c.Param("id"), in.Hidden))
 }
 
 func (s *Server) addProvider(c echo.Context) error {
@@ -776,18 +702,17 @@ func (s *Server) updateReplica(c echo.Context) error {
 }
 
 func (s *Server) fire(c echo.Context) error {
-	return done(c, s.engine.Fire(c.Param("id"), c.QueryParam("heir")))
+	return done(c, s.engine.Fire(c.Param("id")))
 }
 
 func (s *Server) moveReplica(c echo.Context) error {
 	in, err := bind[struct {
-		To   string `json:"to"`
-		Heir string `json:"heir"`
+		To string `json:"to"`
 	}](c)
 	if err != nil {
 		return err
 	}
-	out, err := s.engine.MoveReplica(c.Param("id"), in.To, in.Heir)
+	out, err := s.engine.MoveReplica(c.Param("id"), in.To)
 	return created(c, out, err)
 }
 
@@ -799,201 +724,6 @@ func (s *Server) exportReplica(c echo.Context) error {
 	}
 	c.Response().Header().Set("Cache-Control", "no-store")
 	return c.JSON(http.StatusOK, out)
-}
-
-func (s *Server) createTask(c echo.Context) error {
-	in, err := bind[usecase.NewTask](c)
-	if err != nil {
-		return err
-	}
-	out, err := s.engine.CreateTask(in)
-	return created(c, out, err)
-}
-
-func (s *Server) deleteTask(c echo.Context) error {
-	return done(c, s.engine.DeleteTask(c.Param("id")))
-}
-
-func (s *Server) taskAction(act func(string) error) echo.HandlerFunc {
-	return func(c echo.Context) error { return done(c, act(c.Param("id"))) }
-}
-
-func (s *Server) returnTask(c echo.Context) error {
-	in, err := bind[struct {
-		Feedback string `json:"feedback"`
-	}](c)
-	if err != nil {
-		return err
-	}
-	return done(c, s.engine.ReturnTask(c.Param("id"), in.Feedback))
-}
-
-// intQuery reads a whole number from the query; missing is 0.
-func intQuery(c echo.Context, name string) (int, error) {
-	raw := c.QueryParam(name)
-	if raw == "" {
-		return 0, nil
-	}
-	n, err := strconv.Atoi(raw)
-	if err != nil {
-		return 0, model.Errorf(model.CodeInvalid, "分頁參數不正確")
-	}
-	return n, nil
-}
-
-func (s *Server) taskActivity(c echo.Context) error {
-	before, err := intQuery(c, "before")
-	if err != nil {
-		return err
-	}
-	limit, err := intQuery(c, "limit")
-	if err != nil {
-		return err
-	}
-	if c.QueryParam("limit") != "" && limit == 0 {
-		return model.Errorf(model.CodeInvalid, "分頁參數不正確")
-	}
-	page, err := s.engine.TaskActivity(c.Param("id"), before, limit, c.QueryParam("version"))
-	if err != nil {
-		return err
-	}
-	return c.JSON(http.StatusOK, page)
-}
-
-func (s *Server) taskActivityEntry(c echo.Context) error {
-	entry, err := s.engine.TaskActivityEntry(c.Param("id"), c.Param("activityId"))
-	if err != nil {
-		return err
-	}
-	return c.JSON(http.StatusOK, entry)
-}
-
-func (s *Server) taskOperation(c echo.Context) error {
-	op, err := s.engine.TaskOperation(c.Param("id"), c.Param("operationId"))
-	if err != nil {
-		return err
-	}
-	return c.JSON(http.StatusOK, op)
-}
-
-func (s *Server) sayToOwner(c echo.Context) error {
-	in, err := bind[usecase.TaskMessage](c)
-	if err != nil {
-		return err
-	}
-	out, err := s.engine.SayToOwner(c.Param("id"), in)
-	if err != nil {
-		return err
-	}
-	return c.JSON(http.StatusAccepted, out)
-}
-
-func (s *Server) controlMeeting(c echo.Context) error {
-	in, err := bind[usecase.MeetingControl](c)
-	if err != nil {
-		return err
-	}
-	op, err := s.engine.ControlMeeting(c.Param("id"), c.Param("meetingId"), in)
-	if err != nil {
-		return err
-	}
-	return c.JSON(http.StatusAccepted, map[string]any{"operation": op})
-}
-
-func (s *Server) meetingActivity(c echo.Context) error {
-	before, err := intQuery(c, "before")
-	if err != nil {
-		return err
-	}
-	limit, err := intQuery(c, "limit")
-	if err != nil {
-		return err
-	}
-	if c.QueryParam("limit") != "" && limit == 0 {
-		return model.Errorf(model.CodeInvalid, "分頁參數不正確")
-	}
-	page, err := s.engine.MeetingActivity(c.Param("id"), c.Param("meetingId"), before, limit, c.QueryParam("version"))
-	if err != nil {
-		return err
-	}
-	return c.JSON(http.StatusOK, page)
-}
-
-func (s *Server) controlTask(c echo.Context) error {
-	in, err := bind[usecase.TaskControl](c)
-	if err != nil {
-		return err
-	}
-	op, err := s.engine.ControlTask(c.Param("id"), in)
-	if err != nil {
-		return err
-	}
-	return c.JSON(http.StatusAccepted, map[string]any{"operation": op})
-}
-
-func (s *Server) changeWorkflow(c echo.Context) error {
-	in, err := bind[struct {
-		WorkflowID string `json:"workflowId"`
-	}](c)
-	if err != nil {
-		return err
-	}
-	return done(c, s.engine.ChangeWorkflow(c.Param("id"), in.WorkflowID))
-}
-
-func (s *Server) resolveReview(c echo.Context) error {
-	in, err := bind[struct {
-		OptionID string `json:"optionId"`
-		Note     string `json:"note"`
-	}](c)
-	if err != nil {
-		return err
-	}
-	return done(c, s.engine.ResolveReview(c.Param("id"), in.OptionID, in.Note))
-}
-
-func (s *Server) handedFile(c echo.Context) error {
-	text, err := s.engine.HandedFile(c.Request().Context(), c.Param("id"), c.QueryParam("path"))
-	if err != nil {
-		return err
-	}
-	return c.JSON(http.StatusOK, map[string]any{"text": text})
-}
-
-func (s *Server) handedDiff(c echo.Context) error {
-	lines, err := s.engine.HandedDiff(c.Request().Context(), c.Param("id"), c.QueryParam("path"))
-	if err != nil {
-		return err
-	}
-	return c.JSON(http.StatusOK, map[string]any{"lines": lines})
-}
-
-func (s *Server) handedImage(c echo.Context) error {
-	data, kind, err := s.engine.HandedImage(c.Request().Context(), c.Param("id"), c.QueryParam("path"))
-	if err != nil {
-		return err
-	}
-	c.Response().Header().Set("X-Content-Type-Options", "nosniff")
-	return c.Blob(http.StatusOK, kind, data)
-}
-
-func (s *Server) sayInTalk(c echo.Context) error {
-	in, err := bind[struct {
-		Text     string   `json:"text"`
-		Mentions []string `json:"mentions"`
-	}](c)
-	if err != nil {
-		return err
-	}
-	return done(c, s.engine.SayInTalk(c.Param("id"), in.Text, in.Mentions))
-}
-
-func (s *Server) endTalk(c echo.Context) error {
-	in, err := bind[model.TalkEnd](c)
-	if err != nil {
-		return err
-	}
-	return done(c, s.engine.EndTalk(c.Param("id"), in))
 }
 
 func (s *Server) openSettingsFolder(c echo.Context) error {
@@ -1400,14 +1130,6 @@ func (s *Server) skipChatQuestion(c echo.Context) error {
 
 func (s *Server) deleteChat(c echo.Context) error {
 	return done(c, s.engine.DeleteChat(c.Param("id")))
-}
-
-func (s *Server) chatTaskDraft(c echo.Context) error {
-	out, err := s.engine.ChatTaskDraft(c.Request().Context(), c.Param("id"))
-	if err != nil {
-		return err
-	}
-	return c.JSON(http.StatusOK, out)
 }
 
 // events sends the world, then every change to it. The goroutines here end with the connection.

@@ -19,8 +19,8 @@ import { Gone, Heading, DeleteTool, PinTool, type Head } from './DrawerDetail'
 import { composing } from './ime'
 import { crewOf, fmtClock, fmtTokens, useAtBottom, useNearEdge, useStickToBottom } from './core/model'
 import type { Attachment, Chat, ChatHandoff, ChatMessage, Look, Made, QueuedMessage } from './core/domain/types'
-import { attempt, chatTaskDraft, deleteChat, handOffChat, hasUncommitted, openFolder, readChat, refreshStaleModels, renameChat, resolveChatChange, retryChat, rewindChat, sayInChat, setChatChair, setChatMind, skipChatQuestion, startAirportChat, startChat, steerChat, stopChat, unqueueChat } from './core/ops'
-import { AIRPORT_STAFF_LOOK, canHandOff, MAX_CHAT_PEOPLE, roundActor } from './core/domain/sim'
+import { attempt, deleteChat, handOffChat, hasUncommitted, openFolder, readChat, refreshStaleModels, renameChat, resolveChatChange, retryChat, rewindChat, sayInChat, setChatChair, setChatMind, skipChatQuestion, startAirportChat, startChat, steerChat, stopChat, unqueueChat } from './core/ops'
+import { AIRPORT_STAFF_LOOK, canHandOff, MAX_CHAT_PEOPLE } from './core/domain/sim'
 import { HandOffIcon, HandOffMenu } from './HandOffMenu'
 import { useLiveOutput, useLiveText } from './core/live'
 import { useStore } from './core/store'
@@ -31,7 +31,7 @@ import { changeAsk, ChangeLines } from './ChangeCard'
 import { attachable, FileAttachment, isImage, MAX_ATTACHMENTS, readAttachments, splitAttachments } from './attachments'
 import { draftKey, useChatDraft } from './chatDraft'
 import { watchChat } from './sound'
-import { MadeCard, TaskCard } from './TaskCard'
+import { MadeCard } from './MadeCard'
 import { CopyButton } from './CopyButton'
 
 /** The chat's name, written in place: saved on leaving the field or Enter, put back on Escape; empty shows the first message again. */
@@ -191,14 +191,10 @@ export function HandoffLine({ handoff: h, to, gone, open, onOpen }: { handoff: C
   )
 }
 
-export interface ChatTaskSeed { title: string; description: string; ownerId: string | null; chatId: string }
-
-export function ChatSheet({ id: given, teamId, creating, crewOpen, onCrew, onFile, onSkill, image, onImage, onTask, onHandOff, chat: chatOpen, onOpenChat, task: taskOpen, onOpenTask, made: madeOpen, onOpenMade, onProvider, onGoneChat, ...h }: Head & {
+export function ChatSheet({ id: given, teamId, crewOpen, onCrew, onFile, onSkill, image, onImage, onHandOff, chat: chatOpen, onOpenChat, made: madeOpen, onOpenMade, onProvider, onGoneChat, ...h }: Head & {
   /** The chat to open; none starts a new one. */
   id?: string
   teamId: string
-  /** Whether the sheet above is the task being written from this chat. */
-  creating: boolean
   /** Whether the sheet above is the employee's, opened from the face or name on top. */
   crewOpen: boolean
   onCrew: (id: string) => void
@@ -208,16 +204,12 @@ export function ChatSheet({ id: given, teamId, creating, crewOpen, onCrew, onFil
   /** The picture open on the sheet above, by its key, and how to open one. */
   image: string | null
   onImage: (key: string, image: Attachment, chat?: string) => void
-  onTask: (seed: ChatTaskSeed) => void
   /** Opens the copy just made of this chat in its place, so the list marks the chat on screen. */
   onHandOff: (id: string) => void
   /** The chat this one was handed off from that is open on the sheet above, and how to open one. */
   chat: string | null
   onOpenChat: (id: string) => void
-  /** The task made in this chat that is open on the sheet above, and how to open one. */
-  task: string | null
-  onOpenTask: (id: string) => void
-  /** The blueprint, flow or provider an employee created in this chat that is open on the sheet above, and how to open one. */
+  /** The blueprint or provider an employee created in this chat that is open on the sheet above, and how to open one. */
   made: Made | null
   onOpenMade: (made: Made) => void
   /** Opens a provider to sign in to it again. */
@@ -249,7 +241,6 @@ export function ChatSheet({ id: given, teamId, creating, crewOpen, onCrew, onFil
   const [refused, setRefused] = useState(false)
   const box = useRef<HTMLTextAreaElement>(null)
   const [sending, setSending] = useState(false)
-  const [drafting, setDrafting] = useState(false)
   const [handingOff, setHandingOff] = useState(false)
   const [uncommitted, setUncommitted] = useState(false)
   // the question whose options are folded away; a new one, or another chat, opens again
@@ -520,23 +511,12 @@ export function ChatSheet({ id: given, teamId, creating, crewOpen, onCrew, onFil
   const last = chat?.messages[chat.messages.length - 1]
   const writerLine = writing && meeting && chat?.speaker && (!last || last.from === 'user' || (last.by || chat.replicaId) !== chat.speaker)
     ? speakerLine(chat.speaker, 'speaker-writing') : null
-  const draftTask = async () => {
-    if (!chat) return
-    setDrafting(true)
-    const draft = await attempt(() => chatTaskDraft(useStore.getState().world, chat.id))
-    setDrafting(false)
-    // the one who may act this round owns it, as with a task the employees create themselves
-    const actor = roundActor(chat)
-    if (draft) onTask({ ...draft, ownerId: w.replicas[actor] ? actor : replica?.id ?? null, chatId: chat.id })
-  }
-  // the tasks, blueprints, flows and providers made at a message, under it; one deleted since is gone from here too
+  // the blueprints and providers made at a message, under it; one deleted since is gone from here too
   const madeAt = (i: number) => {
     const m = chat?.messages[i]
-    const tasks = (m?.tasks ?? []).flatMap((x) => (w.tasks[x] ? [w.tasks[x]] : []))
-    const made = (m?.made ?? []).filter((x) => (x.kind === 'blueprint' ? w.blueprints : x.kind === 'workflow' ? w.workflows : w.providers)[x.id])
-    return tasks.length || made.length ? [(
+    const made = (m?.made ?? []).filter((x) => (x.kind === 'blueprint' ? w.blueprints : w.providers)[x.id])
+    return made.length ? [(
       <li key={`tasks-${i}`} className={`fx-chat-tasks${m?.from === 'user' ? ' fx-chat-tasks-user' : ''}`}>
-        {tasks.map((t) => <TaskCard key={t.id} task={t} aria-expanded={taskOpen === t.id} onClick={() => onOpenTask(t.id)} />)}
         {made.map((x) => (
           <MadeCard key={`${x.kind}-${x.id}`} made={x} aria-expanded={madeOpen?.kind === x.kind && madeOpen.id === x.id} onClick={() => onOpenMade(x)} />
         ))}
@@ -563,11 +543,6 @@ export function ChatSheet({ id: given, teamId, creating, crewOpen, onCrew, onFil
           {meeting && guests.length > 0 && (
             <HandOffMenu crew={guests} label={tr('更換主持人')} text end disabled={writing || !!chat.change}
               onPick={(to) => act((y) => setChatChair(y, chat.id, to))} />
-          )}
-          {!airport && (
-            <button type="button" className="fx-tool fx-tool-text fx-hit" disabled={drafting || writing || left} aria-expanded={creating} onClick={() => void draftTask()}>
-              {drafting ? tr('整理中…') : tr('建立任務')}
-            </button>
           )}
           <PinTool chat={chat} />
           <DeleteTool what={tr('對話')} onConfirm={() => { act((x) => deleteChat(x, chat.id)); onGoneChat() }} />

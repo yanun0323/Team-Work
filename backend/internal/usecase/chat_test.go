@@ -212,16 +212,6 @@ func TestAttachedFileNamesNoSkill(t *testing.T) {
 	}
 }
 
-func TestTaskStepKnowsWhatHashMeans(t *testing.T) {
-	t.Parallel()
-	r := newRig(t, func(model.ModelRequest) (model.ModelReply, error) { return call("submit_handoff", handoff), nil })
-	task := r.task(r.flow.ID)
-	r.wait("await merge", stage(task.ID, enum.StageAwaitMerge))
-	if got := r.fake.seen[0].System; !strings.Contains(got, "#path") {
-		t.Fatalf("%s", got)
-	}
-}
-
 func TestChatAskUserWaitsForTheNextMessage(t *testing.T) {
 	t.Parallel()
 	calls := 0
@@ -510,11 +500,11 @@ func TestChatEndsWithItsCompanyAndOutlivesItsEmployee(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.wait("reply", chatDone(c.ID))
-	heir, err := r.e.Hire(usecase.NewReplica{TeamID: r.team.ID, BlueprintID: r.owner.BlueprintID, Name: "Bo", Model: "fake"})
-	if err != nil {
+	// someone stays on, as the last employee cannot leave
+	if _, err := r.e.Hire(usecase.NewReplica{TeamID: r.team.ID, BlueprintID: r.owner.BlueprintID, Name: "Bo", Model: "fake"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.e.Fire(r.owner.ID, heir.ID); err != nil {
+	if err := r.e.Fire(r.owner.ID); err != nil {
 		t.Fatal(err)
 	}
 	if got := r.world().Chats[c.ID]; got == nil || got.Name != "Ada" {
@@ -551,66 +541,6 @@ func TestChatSurvivesARestartWithoutRepeatingItsWork(t *testing.T) {
 	}
 }
 
-func TestTaskDraftFromAChat(t *testing.T) {
-	t.Parallel()
-	r := newRig(t, func(req model.ModelRequest) (model.ModelReply, error) {
-		if len(req.Tools) == 0 {
-			return say("**做登入**\n\n要有忘記密碼"), nil
-		}
-		return say("要做登入嗎"), nil
-	})
-	c, err := r.e.CreateChat(usecase.NewChat{TeamID: r.team.ID, ReplicaID: r.owner.ID, Text: "討論登入"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	r.wait("reply", chatDone(c.ID))
-	before := len(r.world().Tasks)
-	d, err := r.e.ChatTaskDraft(context.Background(), c.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if d.Title != "做登入" || d.Description != "要有忘記密碼" {
-		t.Fatalf("%+v", d)
-	}
-	if system := r.fake.seen[len(r.fake.seen)-1].System; !strings.Contains(system, "separate work tree") || !strings.Contains(system, "should not say how to commit") ||
-		!strings.Contains(system, "not yet committed") || !strings.Contains(system, "relative to the project folder") {
-		t.Fatalf("the draft is not told how a task runs: %s", system)
-	}
-	seen := r.fake.seen[len(r.fake.seen)-1].Messages[0].Content[0].Text
-	if !strings.Contains(seen, "討論登入") || !strings.Contains(seen, "要做登入嗎") {
-		t.Fatal(seen)
-	}
-	if len(r.world().Tasks) != before {
-		t.Fatal("writing a draft made a task")
-	}
-}
-
-// The app's line that a reply did not come is not part of what the draft is written from.
-func TestTaskDraftLeavesOutFailedReplies(t *testing.T) {
-	t.Parallel()
-	r := newRig(t, func(req model.ModelRequest) (model.ModelReply, error) {
-		if len(req.Tools) == 0 {
-			return say("**做登入**"), nil
-		}
-		return model.ModelReply{}, model.Errorf(model.CodeInvalid, "壞了")
-	})
-	c, err := r.e.CreateChat(usecase.NewChat{TeamID: r.team.ID, ReplicaID: r.owner.ID, Text: "討論登入"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	w := r.wait("failed reply", chatDone(c.ID))
-	if m := w.Chats[c.ID].Messages; !m[len(m)-1].Failed {
-		t.Fatalf("%+v", m)
-	}
-	if _, err := r.e.ChatTaskDraft(context.Background(), c.ID); err != nil {
-		t.Fatal(err)
-	}
-	seen := r.fake.seen[len(r.fake.seen)-1].Messages[0].Content[0].Text
-	if !strings.Contains(seen, "討論登入") || strings.Contains(seen, "壞了") || strings.Contains(seen, "Employee") {
-		t.Fatal(seen)
-	}
-}
-
 func TestChatCountsTokensWithoutCacheReads(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, func(model.ModelRequest) (model.ModelReply, error) {
@@ -626,12 +556,6 @@ func TestChatCountsTokensWithoutCacheReads(t *testing.T) {
 	if got := r.world().Chats[c.ID].Tokens; got != 450 {
 		t.Fatalf("tokens = %d", got)
 	}
-	if _, err := r.e.ChatTaskDraft(context.Background(), c.ID); err != nil {
-		t.Fatal(err)
-	}
-	if got := r.world().Chats[c.ID].Tokens; got != 900 {
-		t.Fatalf("tokens after the draft = %d", got)
-	}
 	fork, err := r.e.HandOffChat(c.ID, 1, c.ReplicaID)
 	if err != nil {
 		t.Fatal(err)
@@ -642,7 +566,7 @@ func TestChatCountsTokensWithoutCacheReads(t *testing.T) {
 	if err := r.e.RewindChat(c.ID, 0); err != nil {
 		t.Fatal(err)
 	}
-	if got := r.world().Chats[c.ID].Tokens; got != 900 {
+	if got := r.world().Chats[c.ID].Tokens; got != 450 {
 		t.Fatalf("tokens after the rewind = %d", got)
 	}
 }
@@ -759,42 +683,6 @@ func TestChatConnectingMidReplySeesWhatIsWrittenSoFar(t *testing.T) {
 	defer cancel()
 	if s := drain(events, c.ID); s != "" {
 		t.Fatalf("left over %q", s)
-	}
-}
-
-func TestDiscussionPassesOnItsWordsButWorkStepsStayQuiet(t *testing.T) {
-	t.Parallel()
-	r := newRig(t, func(req model.ModelRequest) (model.ModelReply, error) {
-		if stepOf(req) == "討論" {
-			return say("想問你一件事"), nil
-		}
-		return model.ModelReply{Content: append(say("工作中的旁白").Content, call("submit_handoff", handoff).Content...)}, nil
-	})
-	wf := *r.flow
-	start, end := wf.Nodes[0].ID, wf.Nodes[1].ID
-	wf.Nodes = append(wf.Nodes[:1], model.WorkflowNode{ID: "talk", Kind: enum.NodeTalk, Name: "討論", Prompt: usecase.TalkPrompt, ReplicaIDs: []string{r.owner.ID}, Handoff: enum.HandoffAll, Join: enum.JoinAll}, wf.Nodes[1])
-	wf.Edges = []model.WorkflowEdge{{ID: "1", From: start, To: "talk"}, {ID: "2", From: "talk", To: end}}
-	if err := r.e.SaveWorkflow(wf.ID, wf); err != nil {
-		t.Fatal(err)
-	}
-	_, events, cancel, err := r.e.Subscribe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer cancel()
-	task := r.task(wf.ID)
-	w := r.wait("discussion", func(w *model.World) bool {
-		s := subAt(w, task.ID, "討論")
-		return s != nil && s.Review != nil
-	})
-	shown := map[string]string{}
-	for len(events) > 0 {
-		if ev := <-events; ev.Type == "delta" {
-			shown[ev.SubID] += ev.Text
-		}
-	}
-	if s := subAt(w, task.ID, "討論"); len(shown) != 1 || shown[s.ID] != "想問你一件事" {
-		t.Fatalf("shown %v", shown)
 	}
 }
 
@@ -1028,34 +916,8 @@ func TestEmployeesWriteInTheLanguagePicked(t *testing.T) {
 	if r.world().Language != model.LanguageEn {
 		t.Fatalf("not kept over a restart: %s", r.world().Language)
 	}
-	c, err := r.e.CreateChat(usecase.NewChat{TeamID: r.team.ID, ReplicaID: r.owner.ID, Text: "draft"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	r.wait("reply", chatDone(c.ID))
-	if _, err := r.e.ChatTaskDraft(context.Background(), c.ID); err != nil {
-		t.Fatal(err)
-	}
-	if got := r.fake.seen[len(r.fake.seen)-1].System; !strings.Contains(got, "user reads in English") {
-		t.Fatalf("draft: %s", got)
-	}
-}
-
-func TestTaskStepsAreToldTheLanguage(t *testing.T) {
-	r := newRig(t, func(req model.ModelRequest) (model.ModelReply, error) { return call("submit_handoff", handoff), nil })
-	if err := r.e.SetLanguage(model.LanguageEn); err != nil {
-		t.Fatal(err)
-	}
-	r.task(r.flow.ID)
-	r.wait("first step", func(*model.World) bool {
-		r.fake.mu.Lock()
-		defer r.fake.mu.Unlock()
-		return len(r.fake.seen) > 0
-	})
-	r.fake.mu.Lock()
-	defer r.fake.mu.Unlock()
-	if got := r.fake.seen[0].System; !strings.Contains(got, "user reads in English") || strings.Contains(got, "# 這一步") {
-		t.Fatalf("%s", got)
+	if got := said("again"); !strings.Contains(got, "user reads in English") {
+		t.Fatalf("after a restart: %s", got)
 	}
 }
 
@@ -1606,7 +1468,7 @@ func TestChatRemembersAndForgets(t *testing.T) {
 		t.Fatalf("own memory = %+v", got)
 	}
 	got := w.Teams[r.team.ID].Memory
-	if len(got) != 1 || got[0].Text != "測試要加 -race" || got[0].Source != "chat" || got[0].TaskID != "" || got[0].ChatID != c.ID || got[0].By != r.owner.ID || got[0].CreatedAt == 0 {
+	if len(got) != 1 || got[0].Text != "測試要加 -race" || got[0].Source != "chat" || got[0].ChatID != c.ID || got[0].By != r.owner.ID || got[0].CreatedAt == 0 {
 		t.Fatalf("company memory = %+v", got)
 	}
 	if !strings.Contains(r.fake.seen[0].System, "Use remember") {
@@ -1658,9 +1520,6 @@ func TestAirportChatRunsWithoutACompany(t *testing.T) {
 	}
 	if !slices.Contains(names, "read_terminal") {
 		t.Fatalf("the airport's terminal is not read: %v", names)
-	}
-	if _, err := r.e.ChatTaskDraft(context.Background(), c.ID); err == nil {
-		t.Fatal("an airport chat has no company to make a task in")
 	}
 	if err := r.e.ReadChat(c.ID); err != nil {
 		t.Fatal(err)
@@ -1940,7 +1799,7 @@ func TestHandOffChatGoesOnWithAnotherEmployee(t *testing.T) {
 	}
 
 	// once Ada has left, her chat can still go to someone else, but not to her
-	if err := r.e.Fire(r.owner.ID, bea.ID); err != nil {
+	if err := r.e.Fire(r.owner.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := r.e.HandOffChat(c.ID, second, r.owner.ID); err == nil {
@@ -2101,13 +1960,13 @@ func TestChatRetriesAFailedReplyAfterSigningInAgain(t *testing.T) {
 	}
 }
 
-// Simplified Chinese, Japanese and Korean reach what the backend says and the built-in flows, and survive a restart.
+// Simplified Chinese, Japanese and Korean reach what the backend says and the built-in blueprints, and survive a restart.
 func TestOtherLanguagesReachMessagesAndPresets(t *testing.T) {
 	r := newRig(t, func(model.ModelRequest) (model.ModelReply, error) { return say("ok"), nil })
-	for _, c := range []struct{ code, notFound, flow string }{
-		{model.LanguageZhHans, "找不到对话", "功能开发"},
-		{model.LanguageJa, "チャットが見つかりません", "機能開発"},
-		{model.LanguageKo, "채팅을 찾을 수 없습니다", "기능 개발"},
+	for _, c := range []struct{ code, notFound, blueprint string }{
+		{model.LanguageZhHans, "找不到对话", "功能规划"},
+		{model.LanguageJa, "チャットが見つかりません", "機能プランナー"},
+		{model.LanguageKo, "채팅을 찾을 수 없습니다", "기능 플래너"},
 	} {
 		if err := r.e.SetLanguage(c.code); err != nil {
 			t.Fatal(err)
@@ -2115,13 +1974,13 @@ func TestOtherLanguagesReachMessagesAndPresets(t *testing.T) {
 		if err := r.e.SayInChat("nobody", "hi", nil); err == nil || err.Error() != c.notFound {
 			t.Errorf("%s: %v", c.code, err)
 		}
-		if got := presetFlowOf(t, r.world(), "team-work--feature").Name; got != c.flow {
+		if got := r.world().Blueprints["team-work--product"].Name; got != c.blueprint {
 			t.Errorf("%s: %s", c.code, got)
 		}
 	}
 	r.e.Close()
 	newEngine(t, r)
-	if r.world().Language != model.LanguageKo || presetFlowOf(t, r.world(), "team-work--feature").Name != "기능 개발" {
+	if r.world().Language != model.LanguageKo || r.world().Blueprints["team-work--product"].Name != "기능 플래너" {
 		t.Fatalf("not kept over a restart: %s", r.world().Language)
 	}
 }

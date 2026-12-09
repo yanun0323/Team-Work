@@ -15,20 +15,11 @@ import (
 	"github.com/yanun0323/Team-Work/internal/usecase"
 )
 
-func presetFlowOf(t *testing.T, w *model.World, id string) *model.Workflow {
-	t.Helper()
-	wf := w.Workflows[id]
-	if wf == nil {
-		t.Fatalf("no flow %s", id)
-	}
-	return wf
-}
-
-// The blueprints and flows the app comes with are the official source's, there from the first start without the
+// The blueprints the app comes with are the official source's, there from the first start without the
 // network: the built-in copy is read.
 func TestPresets(t *testing.T) {
 	t.Parallel()
-	r := newRig(t, func(model.ModelRequest) (model.ModelReply, error) { return call("submit_handoff", handoff), nil })
+	r := newRig(t, func(model.ModelRequest) (model.ModelReply, error) { return say("好"), nil })
 	w := r.world()
 	if s := w.Sources[usecase.OfficialSourceID]; s == nil || s.Kind != "git" || s.Repo != "https://github.com/yanun0323/Team-Work-Source" || !s.AutoApply || s.Commit == "" {
 		t.Fatalf("official source %+v", s)
@@ -63,48 +54,17 @@ func TestPresets(t *testing.T) {
 			}
 		}
 	}
-	feature := presetFlowOf(t, w, "team-work--feature")
-	if feature.Name != "功能開發" || len(feature.Nodes) != 5 || len(feature.Edges) != 5 {
-		t.Fatalf("%+v", feature)
-	}
-	small := presetFlowOf(t, w, "team-work--small")
-	if small.Name != "一般任務" || len(small.Nodes) != 1 || len(small.Edges) != 0 {
-		t.Fatalf("%+v", small)
-	}
-	// a flow of one step still sends its edges as a list: the screens iterate it, and null breaks them
-	if raw, err := json.Marshal(small); err != nil || !strings.Contains(string(raw), `"edges":[]`) {
-		t.Fatalf("%s %v", raw, err)
-	}
-	// the official flows still write sendBack on their steps; it is read and dropped, as every step that can send
-	// work back does
-	for _, flow := range []*model.Workflow{feature, small, presetFlowOf(t, w, "team-work--bugfix"), presetFlowOf(t, w, "team-work--review")} {
-		for _, n := range flow.Nodes {
-			if n.SendBack != nil {
-				t.Fatalf("%s keeps sendBack on %s", flow.ID, n.ID)
-			}
-		}
-	}
-	for _, id := range []string{"team-work--small", "team-work--bugfix", "team-work--feature", "team-work--review"} {
-		// a copy goes through the same checks as a flow drawn by hand
-		c, err := r.e.DuplicateWorkflow(id)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := r.e.SaveWorkflow(c.ID, *c); err != nil {
-			t.Fatalf("%s: %v", id, err)
-		}
-	}
 }
 
-func TestPresetsCannotChangeButCanBeCopied(t *testing.T) {
+// A built-in blueprint cannot be changed, follows the language picked, and is not kept in the user's files: a restart
+// or a reload brings it back.
+func TestPresetsCannotChange(t *testing.T) {
 	r := newRig(t, func(model.ModelRequest) (model.ModelReply, error) { return say("ok"), nil })
 	w := r.world()
-	bp, wf := *w.Blueprints["team-work--product"], *presetFlowOf(t, w, "team-work--feature")
+	bp := *w.Blueprints["team-work--product"]
 	for what, err := range map[string]error{
 		"save blueprint":   r.e.SaveBlueprint(bp.ID, bp),
 		"delete blueprint": r.e.DeleteBlueprint(bp.ID, ""),
-		"save flow":        r.e.SaveWorkflow(wf.ID, wf),
-		"delete flow":      r.e.DeleteWorkflow(wf.ID),
 	} {
 		if err == nil {
 			t.Errorf("%s went through", what)
@@ -113,116 +73,41 @@ func TestPresetsCannotChangeButCanBeCopied(t *testing.T) {
 	if _, err := r.e.CreateBlueprint(*w.Blueprints["preset-airport"]); err == nil {
 		t.Error("made a blueprint that says it is built in")
 	}
-	// a copy takes what is shown, is the user's own, and does not change with the language
-	c, err := r.e.DuplicateWorkflow(wf.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if model.IsLockedID(c.ID) || c.Name != "功能開發-1" {
-		t.Fatalf("%s %s", c.ID, c.Name)
-	}
 	if err := r.e.SetLanguage(model.LanguageEn); err != nil {
 		t.Fatal(err)
 	}
-	w = r.world()
-	if got := w.Workflows[c.ID]; got.Name != "功能開發-1" || got.Nodes[0].Name != "撰寫規格" {
-		t.Fatalf("%s %+v", got.Name, got.Nodes[:1])
-	}
-	if got := presetFlowOf(t, w, wf.ID); got.Name != "Feature development" || got.Nodes[0].Name != "Write spec" {
+	if got := r.world().Blueprints[bp.ID]; got.Name != "Feature Planner" || strings.Contains(got.Prompt, "你在") {
 		t.Fatalf("%+v", got)
 	}
-	if got := w.Blueprints[bp.ID]; got.Name != "Feature Planner" || strings.Contains(got.Prompt, "你在") {
-		t.Fatalf("%+v", got)
-	}
-	// the files hold only what the user made, and a restart brings the built-in ones back in the language picked
 	r.e.Close()
 	newEngine(t, r)
-	w = r.world()
-	if w.Blueprints[bp.ID].Name != "Feature Planner" || w.Workflows[wf.ID].Name != "Feature development" {
+	if r.world().Blueprints[bp.ID].Name != "Feature Planner" {
 		t.Fatal("restart lost the presets")
 	}
 	if err := r.e.ReloadSettings(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if r.world().Workflows[wf.ID] == nil || r.world().Blueprints[bp.ID] == nil {
+	if r.world().Blueprints[bp.ID] == nil {
 		t.Fatal("reload lost the presets")
 	}
 }
 
-// Whatever the user sees, employees are told a built-in blueprint and flow in English, with the language to reply in.
+// Whatever the user sees, employees are told a built-in blueprint in English, with the language to reply in.
 func TestEmployeesAreToldPresetsInEnglish(t *testing.T) {
-	r := newRig(t, func(req model.ModelRequest) (model.ModelReply, error) { return call("submit_handoff", handoff), nil })
+	r := newRig(t, func(req model.ModelRequest) (model.ModelReply, error) { return say("好"), nil })
 	pm, err := r.e.Hire(usecase.NewReplica{TeamID: r.team.ID, BlueprintID: "team-work--product", Name: "Pam", Model: "fake"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	task := r.start(r.e.CreateTask(usecase.NewTask{Legacy: true, TeamID: r.team.ID, Title: "加功能", WorkflowID: "team-work--bugfix", OwnerID: &pm.ID,
-		Staff: map[string][]string{"reproduce": {pm.ID}, "fix": {pm.ID}, "verify": {pm.ID}}}))
-	if task.Workflow.Nodes[0].Name != "重現問題" {
-		t.Fatalf("the task shows %q", task.Workflow.Nodes[0].Name)
-	}
-	r.wait("the second step", func(*model.World) bool { return len(r.fake.requests()) > 1 })
-	got := r.fake.requests()[1]
-	for _, want := range []string{"company's feature planner", "# This step: Fix", "user reads in Traditional Chinese", "- Reproduce: "} {
+	r.chat(pm.ID, "加功能")
+	got := r.fake.requests()[0]
+	for _, want := range []string{"company's feature planner", "user reads in Traditional Chinese"} {
 		if !strings.Contains(got.System, want) {
 			t.Errorf("no %q in:\n%s", want, got.System)
 		}
 	}
-	if strings.Contains(got.System, "功能規劃") || strings.Contains(got.System, "修正") {
+	if strings.Contains(got.System, "功能規劃") {
 		t.Errorf("Chinese in:\n%s", got.System)
-	}
-	if !strings.Contains(got.Messages[0].Content[0].Text, `Handoff from "Reproduce"`) {
-		t.Errorf("%s", got.Messages[0].Content[0].Text)
-	}
-	// a task under way shows the new language too
-	if err := r.e.SetLanguage(model.LanguageEn); err != nil {
-		t.Fatal(err)
-	}
-	if got := r.world().Tasks[task.ID].Workflow.Nodes[0].Name; got != "Reproduce" {
-		t.Fatalf("%q", got)
-	}
-}
-
-func TestFlowsAreShared(t *testing.T) {
-	t.Parallel()
-	r := newRig(t, func(model.ModelRequest) (model.ModelReply, error) { return call("submit_handoff", handoff), nil })
-	ctx := context.Background()
-	other, err := r.e.CreateTeam(ctx, usecase.NewTeam{Name: "other", Folder: t.TempDir()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	// someone from another company in a flow doesn't come along into this company's task
-	bo, err := r.e.Hire(usecase.NewReplica{TeamID: other.ID, BlueprintID: r.owner.BlueprintID, Name: "Bo", Model: "fake"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	wf := *r.flow
-	wf.Nodes = append([]model.WorkflowNode{}, wf.Nodes...)
-	wf.Nodes[1].ReplicaIDs = []string{bo.ID}
-	if err := r.e.SaveWorkflow(wf.ID, wf); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := r.e.CreateTask(usecase.NewTask{Legacy: true, TeamID: r.team.ID, Title: "t", WorkflowID: wf.ID}); err == nil {
-		t.Fatal("a step with only someone from another company was staffed")
-	}
-	task := r.start(r.e.CreateTask(usecase.NewTask{Legacy: true, TeamID: r.team.ID, Title: "t", WorkflowID: wf.ID, Staff: map[string][]string{wf.Nodes[1].ID: {r.owner.ID}}}))
-	for _, n := range task.Workflow.Nodes {
-		if slices.Contains(n.ReplicaIDs, bo.ID) {
-			t.Fatal("staff from another company came along")
-		}
-	}
-	// the flow outlives a company, and companies on it move on when it goes
-	if err := r.e.DeleteTeam(other.ID, nil); err != nil {
-		t.Fatal(err)
-	}
-	if got := r.world().Workflows[wf.ID]; got == nil || slices.Contains(got.Nodes[1].ReplicaIDs, bo.ID) {
-		t.Fatal("the flow went with the company, or kept its people")
-	}
-	if err := r.e.DeleteWorkflow(wf.ID); err != nil {
-		t.Fatal(err)
-	}
-	if r.world().Workflows[wf.ID] != nil {
-		t.Fatal("the flow stayed")
 	}
 }
 
@@ -234,7 +119,7 @@ func TestThinkingLevelsComeFromTheProvider(t *testing.T) {
 		mu.Lock()
 		defer mu.Unlock()
 		sent = append(sent, req.Effort)
-		return call("submit_handoff", handoff), nil
+		return say("好"), nil
 	})
 	if got := r.owner.Effort; got != model.ThinkingDefault {
 		t.Fatalf("a new employee starts on %q", got)
@@ -244,12 +129,7 @@ func TestThinkingLevelsComeFromTheProvider(t *testing.T) {
 		t.Fatal("took a level the model does not report")
 	}
 	// the default sends no level
-	r.task(r.flow.ID)
-	r.wait("the employee to start", func(*model.World) bool {
-		mu.Lock()
-		defer mu.Unlock()
-		return len(sent) > 0
-	})
+	r.chat(r.owner.ID, "嗨")
 	mu.Lock()
 	if sent[0] != "" {
 		t.Fatalf("%q", sent[0])
@@ -278,7 +158,7 @@ func TestThinkingLevelsComeFromTheProvider(t *testing.T) {
 // Claude ones, then skills from GitHub repos: picked ones, but all of a repo for Matt Pocock's and Poteto's.
 func TestPresetsUseTheAgentFolders(t *testing.T) {
 	t.Parallel()
-	r := newRig(t, func(model.ModelRequest) (model.ModelReply, error) { return call("submit_handoff", handoff), nil })
+	r := newRig(t, func(model.ModelRequest) (model.ModelReply, error) { return say("好"), nil })
 	w := r.world()
 	found := 0
 	for id, b := range w.Blueprints {
@@ -335,7 +215,7 @@ func TestRestartKeepsTheUsersOwn(t *testing.T) {
 // OpenAI's /v1/models reports no levels, so a key-paid OpenAI provider offers OpenAI's own set.
 func TestOpenAIKeyFallbackLevels(t *testing.T) {
 	t.Parallel()
-	r := newRig(t, func(model.ModelRequest) (model.ModelReply, error) { return call("submit_handoff", handoff), nil })
+	r := newRig(t, func(model.ModelRequest) (model.ModelReply, error) { return say("好"), nil })
 	r.fake.mu.Lock()
 	r.fake.models = []model.ModelSpec{{ID: "gpt-x"}}
 	r.fake.mu.Unlock()
@@ -363,7 +243,7 @@ func TestOpenAIKeyFallbackLevels(t *testing.T) {
 // reasoning_effort takes.
 func TestGoogleKeyFallbackLevels(t *testing.T) {
 	t.Parallel()
-	r := newRig(t, func(model.ModelRequest) (model.ModelReply, error) { return call("submit_handoff", handoff), nil })
+	r := newRig(t, func(model.ModelRequest) (model.ModelReply, error) { return say("好"), nil })
 	r.fake.mu.Lock()
 	r.fake.models = []model.ModelSpec{{ID: "gemini-x"}}
 	r.fake.mu.Unlock()
@@ -395,7 +275,7 @@ func TestCompatibleFallbackLevelsValidateReloadAndRun(t *testing.T) {
 		mu.Lock()
 		sent = append(sent, req.Effort)
 		mu.Unlock()
-		return call("submit_handoff", handoff), nil
+		return say("好"), nil
 	})
 	r.fake.mu.Lock()
 	r.fake.models = []model.ModelSpec{{ID: "fake"}}
@@ -426,8 +306,7 @@ func TestCompatibleFallbackLevelsValidateReloadAndRun(t *testing.T) {
 		mu.Lock()
 		start := len(sent)
 		mu.Unlock()
-		task := r.task(r.flow.ID)
-		r.wait("handoffs", stage(task.ID, enum.StageAwaitMerge))
+		r.chat(r.owner.ID, "嗨")
 		mu.Lock()
 		want := level
 		if level == "default" {
@@ -527,7 +406,7 @@ func TestPresetSkillFoldersFollowPreferences(t *testing.T) {
 
 func TestPresetsFromGitHubKeepTheirReposAsSources(t *testing.T) {
 	t.Parallel()
-	r := newRig(t, func(model.ModelRequest) (model.ModelReply, error) { return call("submit_handoff", handoff), nil })
+	r := newRig(t, func(model.ModelRequest) (model.ModelReply, error) { return say("好"), nil })
 	want := map[string][2]string{
 		"team-work--matt-pocock": {"https://github.com/mattpocock/skills", ""},
 		"team-work--poteto":      {"https://github.com/cursor/plugins", "pstack"},

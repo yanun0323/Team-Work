@@ -43,7 +43,7 @@ type fileState struct {
 	working bool
 }
 
-// root is one folder searched: a company's folder or a task's work tree, with its own paths, lines and
+// root is one folder searched, such as a company's folder, with its own paths, lines and
 // fingerprints. Vectors live in the shared cache.
 type root struct {
 	dir    string

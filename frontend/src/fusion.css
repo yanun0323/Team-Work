@@ -354,16 +354,8 @@ body { margin: 0; overflow: hidden; }
   color: var(--ink); font-weight: 500;
   background: linear-gradient(100deg, transparent 2%, rgb(158 232 140 / 0.7) 4%, rgb(158 232 140 / 0.55) 96%, transparent 98%) 0 60% / 100% 62% no-repeat;
 }
-.fx-faces { display: flex; gap: 3px; flex-wrap: wrap; }
-.fx-faces svg { display: block; border-radius: 2px; }
 
 /* tasks: newspaper columns, each task a clipping pasted in */
-.fx-board { display: grid; grid-template-columns: repeat(4, minmax(112px, 1fr)); min-width: 480px; }
-.fx-lane { display: flex; flex-direction: column; gap: 14px; min-height: 200px; padding: 0 10px 10px; }
-.fx-lane + .fx-lane { border-inline-start: 1px solid var(--rule); }
-.fx-lane:first-child { padding-inline-start: 0; }
-.fx-lane:last-child { padding-inline-end: 0; }
-.fx-lane h3 { justify-content: space-between; padding: 2px 0 4px; }
 .fx-count { font: 500 11px/1 var(--font-mono); color: var(--muted); }
 .fx-task {
   position: relative; display: grid; gap: 8px; padding: 10px 10px 11px;
@@ -376,134 +368,8 @@ body { margin: 0; overflow: hidden; }
 .fx-task-title { font-size: 13.5px; line-height: 1.4; font-weight: 600; overflow-wrap: anywhere; }
 .fx-task-no { margin-inline-end: 5px; font: 500 11px/1 var(--font-mono); color: var(--muted); }
 .fx-task .fx-pill { justify-self: start; }
-/* progress on its own line above the tokens, both to the right; a long step name gives way, not the count */
-.fx-task-foot { display: grid; justify-items: end; gap: 4px; min-width: 0; }
-.fx-task-progress { display: flex; max-width: 100%; min-width: 0; font-size: 12px; line-height: 1.2; color: var(--muted); white-space: pre; }
-.fx-task-step { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.fx-task-tokens { font: 500 11px/1.2 var(--font-mono); color: var(--muted); text-align: end; }
 
-/* flows: left to right, each step a sticky note; space, not rules, between flows */
-.fx-flows { display: grid; gap: 30px; }
-.fx-flow { display: grid; gap: 12px; }
-.fx-flow h3 { font-size: 17px; letter-spacing: 0.01em; align-items: center; }
-/* in the company file a flow opens as a whole: its title is a button stretched over the flow, and the whole
-   flow shades on hover like anything else that opens */
-.fx-flow-card {
-  position: relative; margin: -8px; padding: 8px 8px 0;
-  box-shadow: inset 0 0 0 100vmax var(--unshade); transition: box-shadow 140ms ease;
-}
-.fx-flow-card:has(.fx-flow-open:hover), .fx-flow-card:has(.fx-flow-scroll:hover),
-.fx-flow-card:has(.fx-flow-open[aria-expanded="true"]) {
-  box-shadow: inset 0 0 0 100vmax var(--shade);
-}
-.fx-flow-open { border: 0; padding: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; cursor: pointer; }
-.fx-flow-open::after { content: ''; position: absolute; inset: 0; z-index: 1; }
-.fx-flow-open:focus-visible { outline: none; }
-/* the drawing lies above the click layer, so a flow wider than the card scrolls sideways; a click on it still
-   opens the flow (openCard) */
-.fx-flow-card .fx-flow-scroll { position: relative; z-index: 2; cursor: pointer; }
-.fx-flow-card:has(.fx-flow-open:focus-visible) { outline: 2px solid rgb(31 29 43 / 0.3); outline-offset: 2px; }
-/* room under the last row for the faces that hang below the notes */
-.fx-flow-scroll { overflow-x: auto; padding: 4px 0 26px; }
-.fx-flow .flow { position: relative; }
-.fx-flow .flow-edges { position: absolute; inset: 0; }
-.fx-flow .flow-edge { fill: none; stroke: var(--ink-2); stroke-width: 1.2; }
-/* work may not go this way (one of several next steps, or any one of several before): dashed */
-.fx-flow .flow-edge.fx-edge-maybe { stroke-dasharray: 3 3; }
-.fx-flow .flow-arrow { fill: var(--ink-2); }
-.fx-flow .flow-node { position: absolute; }
-.fx-node {
-  position: relative; box-sizing: border-box; width: 100%; height: 100%; display: grid; place-items: center; padding: 3px 5px;
-  background: var(--note-work); box-shadow: var(--lift), inset 0 0 0 100vmax var(--unshade); rotate: -1.2deg;
-}
-.fx-flow .flow-node:nth-child(even) .fx-node { rotate: 1deg; }
-.fx-node-talk { background: var(--note-talk); }
-.fx-node b {
-  font-size: 13px; font-weight: 600; line-height: 1.3; text-align: center; overflow-wrap: anywhere;
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
-}
-/* English names run longer than the note is wide */
-:lang(en) .fx-node { padding-inline: 2px; }
-:lang(en) .fx-node b { font-size: 11.5px; line-height: 1.2; letter-spacing: -0.01em; overflow-wrap: break-word; }
-/* who works this step: a row of faces under the note, from its left edge */
-.fx-node-crew {
-  position: absolute; top: calc(100% + 5px); left: 0; display: flex; gap: 3px;
-  /* level, undoing the note's tilt */
-  rotate: 1.2deg;
-}
-.fx-flow .flow-node:nth-child(even) .fx-node-crew { rotate: -1deg; }
-.fx-node-crew svg { display: block; border-radius: 2px; }
 /* a step nobody works yet: the note says so in the accent, under it */
-/* a step nobody works yet: a round ! on the note's top right corner */
-.fx-node-warn {
-  position: absolute; top: -8px; right: -8px; display: grid; place-items: center; width: 18px; height: 18px;
-  border-radius: 50%; background: var(--accent); color: #fff; font: 700 12px/1 var(--font-ui, inherit);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.2); rotate: 0deg;
-}
-.fx-node-done { background: #e6e3dc; }
-.fx-node-done b { color: var(--muted); }
-.fx-node-done .fx-node-crew { opacity: 0.55; }
-/* writing a flow: notes are pressed and dragged to draw arrows; a dot mid-arrow opens into ＋ and × */
-.fx-flow .flow-label { position: absolute; z-index: 1; translate: -50% -50%; }
-.fx-d-flowedit { display: grid; gap: 14px; }
-/* while written the drawing gets more room around it: empty space to let an arrow go on */
-.fx-flow-scroll.fx-flow-edit { position: relative; display: grid; align-content: center; min-height: 280px; }
-/* the arrow being drawn and the would-be note, over the whole block */
-.fx-drag-layer { position: absolute; left: 0; top: 0; z-index: 2; overflow: visible; pointer-events: none; }
-/* a bin at a note's top right corner, shown under the pointer or focus */
-.fx-node-del {
-  position: absolute; top: -11px; right: -11px; z-index: 2; display: grid; place-items: center; width: 24px; height: 24px;
-  padding: 0; border: 0; border-radius: 50%; background: var(--paper); color: var(--ink-2); cursor: pointer;
-  box-shadow: var(--lift); opacity: 0; scale: 0.8; transition: opacity 120ms ease, scale 120ms ease, color 120ms ease;
-}
-.flow-node:hover .fx-node-del, .fx-node-del:focus-visible { opacity: 1; scale: 1; }
-.fx-node-del:hover, .fx-node-del:focus-visible { color: var(--accent); outline: none; }
-/* pressed once: it widens leftwards into 確定刪除 in the accent, and stays shown until a second press or looking away */
-.fx-node-del.fx-node-del-ask {
-  width: auto; padding: 0 10px; border-radius: 12px; opacity: 1; scale: 1;
-  color: var(--accent); font-size: 12px; font-weight: 600; line-height: 1; white-space: nowrap;
-}
-.fx-drawing .fx-node-del { visibility: hidden; }
-.fx-flow-edit .fx-node { user-select: none; -webkit-user-select: none; touch-action: none; }
-/* at rest a small ring; under the pointer or focus it widens into a pill holding both buttons */
-.fx-mid {
-  position: relative; display: flex; align-items: center; gap: 2px; height: 26px; padding: 0 0;
-  max-width: 12px; max-height: 12px; overflow: hidden; border-radius: 13px;
-  background: var(--paper); box-shadow: inset 0 0 0 1.2px var(--muted);
-  transition: max-width 160ms ease, max-height 160ms ease, padding 160ms ease;
-}
-/* a bigger target than the dot it shows, so it is easy to land on */
-.fx-mid::before { content: ''; position: absolute; inset: -8px; }
-.fx-mid:is(:hover, :focus-within) { max-width: 60px; max-height: 26px; padding: 0 2px; overflow: visible; }
-.fx-mid-btn {
-  position: relative; display: grid; place-items: center; flex: none; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%;
-  background: none; color: var(--ink-2); cursor: pointer; opacity: 0; transition: opacity 120ms ease, color 120ms ease;
-}
-.fx-mid:is(:hover, :focus-within) .fx-mid-btn { opacity: 1; }
-.fx-mid-btn:hover, .fx-mid-btn:focus-visible { color: var(--ink); background: rgb(31 29 43 / 0.08); outline: none; }
-.fx-mid-cut:hover, .fx-mid-cut:focus-visible { color: var(--accent); }
-.fx-drag-edge { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 3 3; pointer-events: none; }
-.fx-drag-ghost { fill: rgb(255 244 184 / 0.5); stroke: var(--ink-2); stroke-width: 1.2; stroke-dasharray: 3 3; pointer-events: none; }
-.fx-drawing { user-select: none; cursor: crosshair; }
-.fx-drawing .fx-mid { visibility: hidden; }
-.fx-node { transition: opacity 140ms ease, box-shadow 140ms ease; }
-.fx-node-cant { opacity: 0.35; }
-.fx-node-over { box-shadow: var(--lift), inset 0 0 0 100vmax var(--shade); }
-/* a flow drawn as a blueprint, in the airport's list of flows and while writing one: work a white note dashed in
-   blue, talk a solid blue one written in white, blue lines; elsewhere a flow keeps its white and green notes */
-.fx-blueprint .fx-node {
-  background: #fff; color: var(--blueprint); box-shadow: none;
-  outline: 1.5px dashed var(--blueprint); outline-offset: -1.5px;
-}
-.fx-blueprint .fx-node-talk { background: var(--blueprint); color: #fff; outline: none; }
-.fx-blueprint .flow-edges .flow-edge { stroke: var(--blueprint); }
-.fx-blueprint .flow-edges .flow-arrow { fill: var(--blueprint); }
-.fx-blueprint .fx-mid { box-shadow: inset 0 0 0 1.2px var(--blueprint); }
-.fx-blueprint .fx-mid-btn { color: var(--blueprint); }
-.fx-blueprint .fx-mid-btn:is(:hover, :focus-visible) { background: rgb(64 123 207 / 0.12); }
-.fx-blueprint .fx-mid-cut:is(:hover, :focus-visible) { color: var(--accent); }
-.fx-blueprint .fx-drag-edge { stroke: var(--blueprint); }
-.fx-blueprint .fx-drag-ghost { fill: rgb(64 123 207 / 0.1); stroke: var(--blueprint); }
 
 /* employees and blueprints: a column of small portraits */
 .fx-list { margin: 0; padding: 0; list-style: none; }
@@ -537,7 +403,7 @@ body { margin: 0; overflow: hidden; }
 }
 .fx-row.fx-hit { background: none; }
 .fx-hit:hover, .fx-hit[aria-expanded="true"] { box-shadow: inset 0 0 0 100vmax var(--shade); }
-:is(.fx-task, .fx-node).fx-hit:hover, :is(.fx-task, .fx-node).fx-hit[aria-expanded="true"] {
+.fx-task.fx-hit:hover, .fx-task.fx-hit[aria-expanded="true"] {
   box-shadow: var(--lift), inset 0 0 0 100vmax var(--shade);
 }
 
@@ -628,12 +494,8 @@ a.fx-tool { text-decoration: none; }
 .fx-tool-text { padding: 0 12px; }
 /* the airport's app buttons beside its title */
 .fx-head-tools { display: flex; gap: 2px; }
-/* files handed on, each opening to read */
-.fx-d-files .fx-file { color: var(--ink-2); }
-.fx-d-files .fx-row-main > span { font-family: var(--font-mono); font-size: 11.5px; }
 /* a handed-on file: a note set like the drawer's text, or code on a lighter slip */
 .fx-doc-note .fx-md { font-size: 14px; color: var(--ink); }
-.fx-d-text-md { font-size: 14px; color: var(--ink-2); }
 .fx-doc-code {
   margin: 0; overflow-x: auto;
   font: 12.5px/1.6 var(--font-mono); color: var(--ink); white-space: pre; tab-size: 2;
@@ -657,44 +519,11 @@ a.fx-tool { text-decoration: none; }
 /* the notes on their sheet: the same flat yellow as the note on the file, with no shading; a click anywhere on it
    writes */
 .fx-doc-note.fx-notes { background: var(--note); }
-/* a handed file compared with how its step found it: the note goes dark as the code note does, each line on a row */
-.fx-doc-views .fx-tool[aria-pressed="true"] { color: var(--ink); font-weight: 700; }
 /* a long title wraps before the sheet's tools, room kept for each of them (36px a tool) */
 .fx-detail-body:has(> .fx-tools > :where(:nth-child(2))) > .fx-d-head h2 { padding-inline-end: 72px; }
 .fx-detail-body:has(> .fx-tools > :where(:nth-child(3))) > .fx-d-head h2 { padding-inline-end: 108px; }
 .fx-detail-body:has(> .fx-tools > :where(:nth-child(4))) > .fx-d-head h2 { padding-inline-end: 144px; }
-.fx-detail-body:has(> .fx-doc-views) > .fx-d-head h2 { padding-inline-end: 125px; }
-.fx-detail-body:has(> .fx-doc-views > :nth-child(3)) > .fx-d-head h2 { padding-inline-end: 175px; }
-.fx-diff-tally { font: 12.5px var(--font-mono); font-variant-numeric: tabular-nums; }
-.fx-diff-tally ins { color: #3d8a4a; text-decoration: none; }
-.fx-diff-tally del { color: var(--accent); text-decoration: none; }
-.fx-doc-note:has(> .fx-diff) { padding: 12px 0; background: linear-gradient(to bottom, transparent 90%, rgb(0 0 0 / 0.2)), #262431; }
-.fx-diff {
-  display: grid; grid-template-columns: auto auto auto minmax(max-content, 1fr); overflow-x: auto;
-  font: 12.5px/1.6 var(--font-mono); color: #e8e3d8; tab-size: 2;
-}
 /* side by side, each half the note and long lines wrapping, so the new side is never pushed out of sight */
-.fx-diff-split { grid-template-columns: auto auto minmax(0, 1fr) auto auto minmax(0, 1fr); }
-.fx-diff-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
-.fx-diff-row > span { white-space: pre; }
-.fx-diff-split .fx-diff-row > .fx-diff-text { white-space: pre-wrap; overflow-wrap: anywhere; }
-.fx-diff-no { padding-inline: 12px 6px; text-align: end; color: #8f8a9c; user-select: none; }
-.fx-diff-sign { padding-inline-end: 8px; user-select: none; }
-.fx-diff-text { padding-inline-end: 16px; }
-.fx-diff-split .fx-diff-no:nth-child(4) { border-inline-start: 1px solid rgb(255 255 255 / 0.12); }
-.fx-diff-add { background: rgb(120 200 110 / 0.16); }
-.fx-diff-add.fx-diff-sign { color: #a9d68a; }
-.fx-diff-del { background: rgb(214 64 43 / 0.24); }
-.fx-diff-del.fx-diff-sign { color: #f2836f; }
-.fx-diff-none { background: rgb(0 0 0 / 0.18); }
-.fx-diff-row.fx-diff-add > .fx-diff-sign { color: #a9d68a; }
-.fx-diff-row.fx-diff-del > .fx-diff-sign { color: #f2836f; }
-.fx-diff-fold {
-  position: sticky; left: 0; grid-column: 1 / -1; justify-self: start; margin: 2px 0; padding: 2px 12px;
-  border: 0; background: none; color: #8f8a9c; font: inherit; text-align: start; cursor: pointer;
-}
-.fx-diff-fold:hover { color: #e8e3d8; background: rgb(255 255 255 / 0.08); }
-.fx-diff ::selection { background: rgb(255 255 255 / 0.22); }
 .fx-notes-read { min-height: 180px; cursor: text; }
 .fx-notes-read a { cursor: pointer; }
 .fx-notes .fx-notes-empty { color: var(--muted); }
@@ -715,9 +544,6 @@ a.fx-tool { text-decoration: none; }
 /* an attached picture not yet sent: the print itself opens it, shaded like .fx-hit while it is open */
 .fx-thumb-open { display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; padding: 0; border: 0; background: none; cursor: pointer; }
 .fx-thumb:has(> .fx-thumb-open:is(:hover, [aria-expanded="true"])) { box-shadow: 0 1px 2px rgb(31 29 43 / 0.25), inset 0 0 0 100vmax var(--shade); }
-.fx-thumb-add { background: none; box-shadow: none; outline: 1.5px dashed var(--rule); outline-offset: -1px; color: var(--muted); font-size: 18px; }
-.fx-thumb-add:hover { color: var(--ink); }
-.fx-thumb-add:focus-within { outline: 2px solid rgb(31 29 43 / 0.3); }
 .fx-thumb-x {
   position: absolute; top: -7px; right: -7px; display: grid; place-items: center; width: 20px; height: 20px; padding: 0;
   border: 0; border-radius: 50%; background: var(--ink); color: #fff; font: 700 13px/1 var(--font-sans); cursor: pointer;
@@ -755,9 +581,8 @@ textarea.fx-control { height: auto; padding: 7px 10px; resize: vertical; }
    shows it again comes up at the right of a row while the pointer or the focus is on it */
 .fx-hidable { position: relative; }
 .fx-list .fx-hidable > .fx-row { padding-inline-end: 44px; }
-.fx-hidden-item > .fx-row > *, .fx-hidden-item > h3, .fx-hidden-item > .fx-flow-scroll { opacity: 0.45; filter: grayscale(1); }
+.fx-hidden-item > .fx-row > *, .fx-hidden-item > h3 { opacity: 0.45; filter: grayscale(1); }
 .fx-hide-on-hover { position: absolute; top: 50%; right: -4px; z-index: 3; translate: 0 -50%; opacity: 0; }
-.fx-flow-card > .fx-hide-on-hover { top: 4px; right: 4px; translate: none; }
 .fx-hidable:hover > .fx-hide-on-hover, .fx-hide-on-hover:focus-visible { opacity: 1; }
 /* a hidden one keeps its struck eye in sight: it says why the item is faded, and how to bring it back */
 .fx-hidden-item > .fx-hide-on-hover { opacity: 1; }
@@ -793,22 +618,17 @@ a.fx-save { text-decoration: none; }
 .fx-detail h2:focus { outline: none; }
 .fx-d-head { display: grid; gap: 8px; }
 /* a line under the title: the task's own branch */
-.fx-d-sub { margin: -4px 0 0; font: 500 12px/1.4 var(--font-mono); }
-.fx-d-sub code { font: inherit; overflow-wrap: anywhere; }
 .fx-d-who { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 16px; }
 .fx-d-who > svg { padding: 3px; background: var(--clip); box-shadow: var(--lift); transform: rotate(-2deg); }
 .fx-d-who > div { display: grid; gap: 6px; }
 .fx-d-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 13px; color: var(--ink-2); }
 /* a long owner/repo wraps rather than pushing the sheet wider */
-.fx-d-origin { min-width: 0; overflow-wrap: anywhere; }
 .fx-d-sec { display: grid; gap: 10px; }
 .fx-d-muted { color: var(--muted); font-size: 13px; }
 .fx-d-text { font-size: 14px; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 /* quoted instructions: a typed slip pasted in */
 .fx-d-quote { padding: 10px 12px; background: var(--clip); box-shadow: var(--lift); transform: skewY(-0.4deg); }
-.fx-d-people, .fx-d-memory, .fx-d-log { margin: 0; padding: 0; list-style: none; }
-.fx-d-run { display: flex; align-items: center; gap: 8px; font-size: 13px; }
-.fx-d-hand > .fx-d-noface { width: 32px; height: 32px; }
+.fx-d-people, .fx-d-memory { margin: 0; padding: 0; list-style: none; }
 /* sub-tasks under their step: space between steps, the step's name above its rows */
 .fx-d-groups { display: grid; gap: 18px; }
 .fx-prefs-groups { row-gap: 32px; }
@@ -830,75 +650,8 @@ a.fx-save { text-decoration: none; }
 }
 .fx-bp-head > span[aria-hidden] { display: block; line-height: 0; }
 .fx-bp-head svg { display: block; background: #fff; box-shadow: var(--lift); }
-/* the steps under a flow drawing, in the order it runs: space between steps, a finished one greyed */
-.fx-d-steps { display: grid; gap: 22px; margin: 0; padding: 0; list-style: none; }
-/* each step a whole sticky note, coloured as on the drawing: white work, green talk, grey once finished */
-.fx-d-steps > li.fx-step-note {
-  padding: 14px 16px 16px; background: var(--note-work); box-shadow: var(--lift); transform: skewY(-0.35deg);
-  /* the paper's grey is too light on a coloured note; the darker one keeps small text readable */
-  --muted: var(--ink-2);
-}
-.fx-d-steps > li.fx-step-note:nth-child(even) { transform: skewY(0.3deg); }
-/* each tilted note stacks on its own, so the next one would cover a list opened on this one: lift it while open */
-.fx-d-steps > li.fx-step-note:has([aria-expanded="true"]) { position: relative; z-index: 1; }
-.fx-d-steps > li.fx-node-talk { background: var(--note-talk); }
-.fx-d-steps > li.fx-node-done { background: #e6e3dc; }
-.fx-d-steps > li.fx-node-done > h4 { color: var(--muted); }
-/* writing a flow drawn as a blueprint: each step's form on its note, written in blue, a discussion's in white on
-   blue; a list it opens is still a paper slip in the usual ink */
-.fx-blueprint .fx-d-steps > li.fx-step-note {
-  background: #fff; color: var(--ink); outline: 1.5px dashed var(--blueprint); outline-offset: -1.5px;
-  --ink: var(--blueprint); --ink-2: var(--blueprint); --muted: rgb(64 123 207 / 0.75);
-}
-.fx-blueprint .fx-d-steps > li.fx-node-talk {
-  background: var(--blueprint); outline: none;
-  --ink: #fff; --ink-2: #fff; --muted: rgb(255 255 255 / 0.8);
-}
-.fx-blueprint li.fx-node-talk .fx-control { --wash: rgb(255 255 255 / 0.16); }
-.fx-blueprint li.fx-node-talk .fx-control:is(:hover, :focus, [aria-expanded="true"]) { --wash: rgb(255 255 255 / 0.26); }
-.fx-blueprint li.fx-node-talk .fx-d-picks button { background: rgb(255 255 255 / 0.16); }
-.fx-blueprint li.fx-node-talk .fx-switcher { background: rgb(255 255 255 / 0.16); }
-.fx-blueprint li.fx-node-talk .fx-switcher-option:has(input:checked) { color: var(--blueprint); }
-.fx-blueprint li.fx-node-talk .fx-switcher-option:has(input:focus-visible) { outline-color: rgb(255 255 255 / 0.6); }
-.fx-blueprint li.fx-node-talk .fx-d-picks button[aria-pressed="true"] { color: var(--blueprint); background: var(--clip); }
-.fx-blueprint .fx-d-facts dt { color: var(--muted); }
-.fx-blueprint .fx-d-steps > li > :is(h4, .fx-d-text, .fx-d-facts) { color: inherit; }
-/* a wrapper that only scopes its children, leaving the layout as if it were not there */
-.fx-contents { display: contents; }
-.fx-blueprint .fx-slip { --ink: #1f1d2b; --ink-2: #4a4656; --muted: #847d8c; color: var(--ink); }
-.fx-d-steps li { display: grid; gap: 8px; scroll-margin-top: 16px; }
-.fx-d-steps h4 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 14px; font-weight: 700; color: var(--ink); }
-/* each step's name on a sticky note, as in the drawing above */
-.fx-d-stepname {
-  padding: 7px 12px; font-size: 13px; font-weight: 600; line-height: 1.3;
-  background: var(--note-work); box-shadow: var(--lift); rotate: -1deg;
-}
-.fx-d-steps li:nth-child(even) .fx-d-stepname { rotate: 0.8deg; }
-.fx-d-stepname.fx-node-fixed { background: var(--note-fixed); }
-.fx-d-stepname.fx-node-talk { background: var(--note-talk); }
-/* a finished step: greyed like its note on the drawing, which says it is done */
-.fx-d-stepname.fx-node-done { background: #e6e3dc; color: var(--muted); }
-.fx-d-stepname-sm { padding: 3px 8px; font-size: 12px; }
-/* handoffs, oldest first: the face and the step's note lead each row, what was handed on under them */
-.fx-d-hand-head { display: flex; align-items: center; gap: 8px; }
-.fx-row-main .fx-d-hand-text { font-size: 13.5px; color: var(--ink-2); margin-top: 6px; }
-.fx-row-main .fx-d-hand-back { color: var(--accent); }
-.fx-d-hand time { align-self: start; font: 500 11px/1.6 var(--font-mono); color: var(--muted); }
 /* the step a note was clicked for, shaded a moment */
-.fx-d-flash { animation: fx-d-flash 1200ms ease-out; }
 @keyframes fx-d-flash { from { box-shadow: 0 0 0 10px var(--shade), inset 0 0 0 100vmax var(--shade); } to { box-shadow: 0 0 0 10px transparent, inset 0 0 0 100vmax transparent; } }
-/* a step written in place: its name (a field, unless it is the start or the end) with delete beside it */
-.fx-step-head { display: flex; align-items: center; gap: 8px; min-height: 32px; }
-.fx-step-head .fx-step-name { flex: 1; max-width: 240px; font-weight: 700; font-size: 14px; }
-/* a step's own sheet: its name field stands in for the title, which is kept for screen readers only */
-.fx-d-head > .fx-step-head > h2 { position: absolute; margin: 0; }
-.fx-d-picks { display: flex; flex-wrap: wrap; gap: 6px; }
-.fx-d-picks button { padding: 4px 10px; border: 0; font: inherit; font-size: 13px; color: var(--ink-2); background: rgb(31 29 43 / 0.05); cursor: pointer; }
-.fx-d-picks button[aria-pressed="true"] { color: var(--ink); background: var(--clip); box-shadow: var(--lift); }
-.fx-d-crew { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
-.fx-d-crew li { display: flex; align-items: center; gap: 6px; }
-.fx-d-crew svg { display: block; flex: none; border-radius: 2px; }
-.fx-d-crew button { display: flex; align-items: center; gap: 6px; margin: -3px -6px; padding: 3px 6px; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
 /* a flow names nobody for its two ends: the task's owner works them, whoever that is */
 .fx-d-crew-owner { color: var(--muted); }
 /* the task's owner, after its status: a face that opens the employee */
@@ -906,10 +659,8 @@ a.fx-save { text-decoration: none; }
 .fx-d-owner button { display: flex; align-items: center; gap: 6px; margin: -3px -2px; padding: 3px 6px; border: 0; background: none; font: inherit; color: var(--ink-2); cursor: pointer; }
 .fx-d-owner svg { display: block; flex: none; border-radius: 2px; }
 .fx-memory-from { max-width: 18em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fx-d-run svg, .fx-d-people svg { display: block; flex: none; border-radius: 2px; }
+.fx-d-people svg { display: block; flex: none; border-radius: 2px; }
 .fx-d-noface { width: 18px; height: 18px; border-radius: 2px; background: var(--wash, rgb(0 0 0 / 0.06)); }
-.fx-d-bar { flex: 0 1 80px; height: 5px; background: rgb(31 29 43 / 0.1); }
-.fx-d-bar i { display: block; height: 100%; background: var(--ink-2); }
 .fx-d-people { display: grid; gap: 8px; }
 .fx-d-people li { display: flex; align-items: center; gap: 10px; font-size: 13px; }
 .fx-d-people b { font-weight: 600; }
@@ -920,9 +671,6 @@ a.fx-save { text-decoration: none; }
 .fx-d-people .fx-d-effort { margin-inline-start: auto; font: 12px var(--font-mono); white-space: nowrap; }
 .fx-d-effort b { font-weight: 600; color: var(--ink); }
 .fx-row-model { font-family: var(--font-mono); font-size: 12.5px; overflow-wrap: anywhere; }
-.fx-d-facts { display: grid; grid-template-columns: 5em minmax(0, 1fr); gap: 6px 12px; margin: 0; font-size: 13.5px; }
-.fx-d-facts dt { color: var(--muted); }
-.fx-d-facts dd { margin: 0; }
 .fx-d-chips { display: flex; flex-wrap: wrap; gap: 6px 8px; }
 .fx-d-chips span { padding: 1px 8px; background: var(--clip); box-shadow: var(--lift); font-size: 12.5px; }
 /* a chip that opens what it names on the next sheet */
@@ -942,15 +690,6 @@ a.fx-save { text-decoration: none; }
 .fx-d-note-tools { display: flex; flex: none; gap: 2px; margin-block: -7px; opacity: 0; }
 .fx-d-note:hover .fx-d-note-tools, .fx-d-note-tools:focus-within { opacity: 1; }
 @media (hover: none) { .fx-d-note-tools { opacity: 1; } }
-.fx-d-log { display: grid; gap: 4px; font-size: 13px; }
-.fx-d-log > li { display: flex; gap: 8px; align-items: baseline; }
-.fx-d-log time { flex: none; font: 500 11px/1 var(--font-mono); color: var(--muted); }
-.fx-d-log b { flex: none; font-weight: 600; color: var(--ink-2); }
-.fx-d-log-text { flex: 1; min-width: 0; }
-.fx-d-log-plain { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.fx-d-log-think :is(span, .fx-d-log-text) { color: var(--muted); font-style: italic; }
-.fx-d-log-user { flex: none; font-weight: 700; color: #2a7330; }
-.fx-d-log-tool span { font-family: var(--font-mono); font-size: 12px; }
 
 /* settings: a printed form, filled in on the line */
 .fx-fields { display: grid; gap: 6px; max-width: 520px; }
@@ -1047,17 +786,6 @@ a.fx-save { text-decoration: none; }
 .fx-chevron { flex: none; color: var(--ink-2); transition: transform 160ms ease; }
 [aria-expanded="true"] > .fx-chevron { transform: rotate(180deg); }
 /* a group heading that opens and closes it: the chevron points at the items when open, to the side when closed */
-.fx-fold {
-  display: inline-flex; align-items: center; gap: 6px; min-width: 0; margin: -4px -6px; padding: 4px 6px;
-  border: 0; border-radius: 3px; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer;
-}
-.fx-fold:hover { background: var(--shade); }
-.fx-fold > .fx-chevron { transform: rotate(-90deg); }
-.fx-fold[aria-expanded="true"] > .fx-chevron { transform: none; }
-.fx-fold-name { min-width: 0; overflow-wrap: anywhere; }
-.fx-fold-count { font-size: 12.5px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
-.fx-fold-body { display: grid; gap: inherit; min-width: 0; }
-.fx-fold-body[hidden] { display: none; }
 .fx-slip {
   position: absolute; z-index: 3; inset-inline: 0; top: calc(100% + 6px);
   max-height: 220px; overflow: auto; margin: 0; padding: 5px; list-style: none;
@@ -1079,7 +807,6 @@ a.fx-save { text-decoration: none; }
 @keyframes fx-slip-up { from { opacity: 0; transform: translateY(6px) rotate(-1.4deg); } }
 /* a pick-list near the panel's foot opens upward, where there is more room */
 .fx-slip.fx-slip-up { top: auto; bottom: calc(100% + 6px); transform-origin: 50% 100%; animation-name: fx-slip-up; }
-.fx-mention-wrap { position: relative; display: grid; min-width: 0; }
 .fx-slip .fx-mention-row { gap: 10px; }
 .fx-mention-row:not(.fx-slip-row) > b { flex: none; max-width: 60%; overflow: hidden; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
 .fx-mention-row:not(.fx-slip-row) > span { min-width: 0; overflow: hidden; font-size: 12.5px; color: var(--muted); white-space: nowrap; text-overflow: ellipsis; }
@@ -1139,7 +866,7 @@ a.fx-save { text-decoration: none; }
 @media (prefers-reduced-motion: reduce) {
   .label, .fx-tag { animation: none; transition: none; }
   .fx-drawer, .fx-detail, .fx-page, .fx-slip { animation: none; }
-  .fx-hit, .fx-detail-cover, .fx-flow-card, .fx-node, .fx-mid, .fx-mid-btn, .fx-node-del, .fx-detail { transition: none; }
+  .fx-hit, .fx-detail-cover, .fx-detail { transition: none; }
   .fx-detail-cover { animation: none; }
   .fx-chevron { transition: none; }
   .fx-drawer.leaving, .fx-detail.leaving { animation: none; opacity: 0; }
@@ -1379,8 +1106,6 @@ button.fx-brand-version:focus-visible { outline: 2px solid #1f1d2b; outline-offs
 .fx-title-plain { grid-template-columns: minmax(0, 1fr) auto; }
 .fx-row > span > .fx-bp-icon { display: block; }
 /* a field's error, under its control */
-.fx-owner-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
-.fx-owner-apply { height: 34px; padding-block: 0; white-space: nowrap; }
 .fx-field-error { margin: 0 0 4px calc(8.5em + 12px) !important; font-size: 12.5px; color: var(--accent); }
 .fx-control[aria-invalid="true"] { box-shadow: inset 0 0 0 1.5px var(--accent); }
 
@@ -1391,11 +1116,7 @@ button.fx-brand-version:focus-visible { outline: 2px solid #1f1d2b; outline-offs
 .fx-plain { background: var(--clip); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); }
 .fx-plain:hover { background: #fff; box-shadow: inset 0 0 0 1px var(--muted); }
 /* a task's merge, under its steps: the owner's row, then what the user can do */
-.fx-d-merge { display: grid; gap: 10px; }
 .fx-d-merge-acts { display: flex; align-items: center; gap: 8px; padding-inline-start: 46px; }
-.fx-d-merge-back { display: grid; gap: 8px; padding-inline-start: 46px; }
-.fx-d-merge-back .fx-d-merge-acts { padding-inline-start: 0; }
-.fx-d-merge-back .fx-add { margin: 0; border: 0; cursor: pointer; }
 /* answering an employee who waits on the user: under their row, lined up with its text */
 .fx-row-main .fx-d-ask { color: var(--ink); white-space: pre-wrap; }
 .fx-d-reply { display: grid; gap: 8px; }
@@ -1477,10 +1198,10 @@ button.fx-brand-version:focus-visible { outline: 2px solid #1f1d2b; outline-offs
 
 /* a titled block: the title runs the full width, everything under it sits a step in. A first column does the
    indenting, so rows keep their own margins (the ones their hover shade reaches out with). */
-.fx-d-sec, .fx-d-group, .fx-d-steps li, .fx-src, .fx-flow { grid-template-columns: var(--indent) minmax(0, 1fr); column-gap: 0; }
-.fx-d-sec > *, .fx-d-group > *, .fx-d-steps li > *, .fx-src > *, .fx-flow > * { grid-column: 2; }
-.fx-d-sec > h3, .fx-d-group > h4, .fx-d-steps li > h4, .fx-d-steps li > .fx-step-head,
-.fx-src > .fx-src-head, .fx-src > .fx-src-note, .fx-src > .fx-src-note-bad, .fx-flow > h3 { grid-column: 1 / -1; }
+.fx-d-sec, .fx-d-group, .fx-src { grid-template-columns: var(--indent) minmax(0, 1fr); column-gap: 0; }
+.fx-d-sec > *, .fx-d-group > *, .fx-src > * { grid-column: 2; }
+.fx-d-sec > h3, .fx-d-group > h4,
+.fx-src > .fx-src-head, .fx-src > .fx-src-note, .fx-src > .fx-src-note-bad { grid-column: 1 / -1; }
 /* one place a blueprint's skills come from, on its own slip */
 /* a source's skills on a blueprint's form: its folders, each ticked whole or a skill at a time */
 .fx-skill-src { display: grid; gap: 8px; margin: 0 0 16px; }
@@ -1700,7 +1421,6 @@ button.fx-brand-version:focus-visible { outline: 2px solid #1f1d2b; outline-offs
 .fx-row > .fx-d-merge-acts { padding-inline-start: 0; }
 
 /* a 使用者討論 step's conversation: the employee's slips on the left, the user's green ones on the right */
-.fx-chat { display: grid; gap: 12px; }
 .fx-chat-log {
   display: grid; gap: 12px; max-height: 380px; margin: 0; padding: 6px 4px; list-style: none;
   overflow-y: auto; overscroll-behavior: contain;
@@ -1753,7 +1473,6 @@ button.fx-said-fact:hover { background: rgb(31 95 168 / 0.12); }
   30% { opacity: 1; transform: translateY(-4px); }
 }
 .fx-chat-say, .fx-chat-end { display: grid; gap: 8px; }
-:is(.fx-chat-say, .fx-chat-end) :is(.fx-d-merge-acts, .fx-d-merge-back) { padding-inline-start: 0; }
 .fx-chat-end .fx-d-merge-acts { flex-wrap: wrap; }
 .fx-chat-end .fx-add { margin: 0; border: 0; cursor: pointer; }
 /* a chat: who it is with, the notes between you, the message box; only the notes scroll */
@@ -1905,142 +1624,9 @@ button.fx-said-fact:hover { background: rgb(31 95 168 / 0.12); }
 
 /* a task its owner runs, as a ticket: title and owner, the steps as small notes, then the conversation; what waits on
    the user and the box to write in stay at the bottom */
-.fx-ticket { gap: 12px; }
-.fx-ticket-head { flex: none; }
-.fx-ticket-head h2 { padding-inline-end: 144px; }
-.fx-ticket-head .fx-d-meta { row-gap: 8px; }
 .fx-d-owner .fx-pill.fx-chair { font-size: 10.5px; }
-.fx-ticket-cost { font: 500 11.5px/1.2 var(--font-mono); color: var(--muted); }
-.fx-ticket-head .fx-branch { font: 500 11.5px/1.2 var(--font-mono); color: var(--muted); }
-.fx-ticket-head .fx-branch code { font: inherit; overflow-wrap: anywhere; }
-.fx-ticket-noowner { color: var(--accent); }
-/* each run a small note: the face, the step, where it stands; done ones greyed as on the flow drawing */
-.fx-ticket-steps { flex: none; }
-.fx-ticket-steps ol { display: flex; flex-wrap: wrap; gap: 8px 6px; margin: 0; padding: 2px 0 4px; list-style: none; }
-.fx-ticket-step {
-  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 30px; padding: 4px 9px 4px 5px; border: 0;
-  background: var(--note-work); color: var(--ink); box-shadow: var(--lift); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
-}
-.fx-ticket-steps li:nth-child(odd) .fx-ticket-step { rotate: -0.8deg; }
-.fx-ticket-steps li:nth-child(even) .fx-ticket-step { rotate: 0.6deg; }
-.fx-ticket-step svg { flex: none; display: block; border-radius: 2px; }
-.fx-ticket-step .fx-d-noface { width: 18px; height: 18px; }
-.fx-ticket-step-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fx-ticket-step-state { flex: none; font: 500 11px/1 var(--font-mono); color: var(--muted); }
-.fx-ticket-step:hover { box-shadow: var(--lift), inset 0 0 0 100vmax rgb(28 31 46 / 0.06); }
-.fx-ticket-step[aria-expanded="true"] { box-shadow: var(--lift), inset 0 0 0 1.5px var(--ink); }
-.fx-ticket-step-old { background: #e6e3dc; color: var(--muted); }
-.fx-ticket-step-old .fx-ticket-step-name { text-decoration: line-through; text-decoration-thickness: 1px; }
-.fx-ticket-step-alert .fx-ticket-step-state { color: var(--accent); font-weight: 700; }
-.fx-ticket-plan { padding-inline-start: 8px; background: none; box-shadow: inset 0 0 0 1.5px var(--rule); color: var(--ink-2); }
-.fx-ticket-plan:hover { box-shadow: inset 0 0 0 1.5px var(--muted); }
-/* what the task asks, first in the conversation; a long one folded to a few lines */
-.fx-ticket-log .fx-ticket-body { flex: none; display: grid; justify-items: start; gap: 8px; padding-bottom: 6px; }
-.fx-ticket-body .fx-doc-note { justify-self: stretch; padding: 14px 16px; }
-.fx-ticket-folded { max-height: 9.5em; overflow: hidden; mask-image: linear-gradient(to bottom, #000 65%, transparent); }
-/* what happened, as a short line between dashes; its step after it */
-.fx-room-log .fx-ticket-event {
-  flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px;
-  padding-inline: 8%; font-size: 12px; line-height: 1.45; color: var(--muted); text-align: center; overflow-wrap: anywhere;
-}
-.fx-ticket-event time { font: 500 10.5px/1 var(--font-mono); }
-.fx-ticket-event-more { display: block; }
-.fx-ticket-event-open { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: inherit; text-decoration: underline dotted; text-underline-offset: 2px; cursor: pointer; }
-.fx-ticket-event-open:hover { color: var(--ink); }
-.fx-ticket-tag {
-  display: inline-block; max-width: 16em; margin: 0; padding: 1px 6px; border: 0; border-radius: 2px; background: var(--note-work);
-  box-shadow: var(--lift); color: var(--ink-2); font: inherit; font-size: 11.5px; font-weight: 600; line-height: 1.5;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle;
-}
-button.fx-ticket-tag { cursor: pointer; }
-button.fx-ticket-tag:hover { color: var(--ink); }
-/* an employee's handoff: their note with its step, on white, as handed files are */
-.fx-room-log .fx-ticket-handoff .fx-chat-bubble { background: #fff; }
-.fx-ticket-waiting { color: var(--accent); font-weight: 700; }
-/* where something the user sent stands, after its time */
-.fx-ticket-op { font: 500 10.5px/1.3 var(--font-mono); color: var(--muted); }
-.fx-ticket-op-processing { color: var(--ink-2); }
-.fx-ticket-op-failed, .fx-ticket-op-uncertain { color: var(--accent); }
-.fx-ticket-unsent .fx-chat-bubble { opacity: 0.75; }
-/* a meeting: one line until opened, then its words indented under it */
-.fx-room-log .fx-ticket-meeting { flex: none; display: grid; gap: 10px; }
-.fx-ticket-fold {
-  display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 1.5px dashed var(--rule); border-radius: 4px;
-  background: none; color: var(--ink-2); font: inherit; font-size: 12.5px; text-align: start; cursor: pointer;
-}
-.fx-ticket-fold:hover { border-color: var(--muted); color: var(--ink); }
-.fx-ticket-fold[aria-expanded="false"] .fx-room-fold-mark { rotate: -90deg; }
-.fx-ticket-fold .fx-room-fold-mark { margin-inline-start: auto; transition: rotate 0.15s; }
-@media (prefers-reduced-motion: reduce) { .fx-ticket-fold .fx-room-fold-mark { transition: none; } }
-.fx-ticket-faces { display: inline-flex; }
-.fx-ticket-faces > svg { border-radius: 2px; box-shadow: 0 0 0 1.5px var(--clip); }
-.fx-ticket-faces > svg + svg { margin-inline-start: -5px; }
-.fx-ticket-fold-text { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
-.fx-ticket-meeting-lines { display: grid; gap: 10px; margin: 0; padding: 0 0 0 14px; border-inline-start: 1.5px dashed var(--rule); list-style: none; }
 /* a meeting held in the conversation: its words marked as the meeting's, the colour of a talk step */
-.fx-ticket-meet-tag {
-  display: inline-block; flex: none; padding: 1px 6px; border-radius: 2px; background: var(--note-talk); box-shadow: var(--lift);
-  color: var(--ink); font-size: 11.5px; font-weight: 600; line-height: 1.5; white-space: nowrap;
-}
-.fx-room-log .fx-ticket-meet { padding-inline-start: 10px; border-inline-start: 4px solid var(--note-talk); }
 .fx-chat-name .fx-pill.fx-chair { margin-inline-start: 6px; font-size: 10px; }
-.fx-ticket-meeting-end { display: grid; margin: 0; padding: 0; list-style: none; }
-.fx-ticket-meeting-none { margin: 0; font-size: 12.5px; }
-/* the meeting under way, above the box: what it is about, who is in it, and how to end it */
-.fx-ticket-meet-bar {
-  flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px;
-  border: 1.5px solid var(--note-talk); border-radius: 4px;
-}
-.fx-ticket-meet-topic { flex: 1 1 8em; min-width: 0; font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
-.fx-ticket-meet-bar .fx-ticket-faces > span { display: inline-flex; }
-.fx-ticket-meet-bar .fx-ticket-faces > span + span { margin-inline-start: -4px; }
-.fx-ticket-meet-bar .fx-ticket-faces svg { border-radius: 2px; box-shadow: 0 0 0 1.5px var(--clip); }
-.fx-ticket-meet-state { font: 500 11.5px/1.3 var(--font-mono); color: var(--ink-2); }
-.fx-ticket-meet-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-inline-start: auto; }
-.fx-ticket-meet-error { flex: 0 0 100%; margin: 0; font-size: 12.5px; }
-.fx-ticket-to { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.fx-ticket-empty { flex: none; display: grid; justify-items: center; padding-block: 18px; }
-/* above the box: notices, then the questions waiting on the user, each answered on its own */
-.fx-ticket-notices { flex: none; display: grid; gap: 6px; }
-.fx-ticket-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; font-size: 13px; color: var(--accent); }
-.fx-ticket-notice p { flex: 1 1 14em; margin: 0; }
-.fx-ticket-merge { color: var(--ink-2); }
-/* why a merge failed: the word in red, why and what next, the files in the way, and in the conversation git's own words */
-.fx-merge-fail { flex: 1 1 14em; min-width: 0; display: grid; gap: 6px; color: var(--ink-2); text-align: start; }
-.fx-merge-fail p { margin: 0; }
-.fx-merge-fail-head { color: var(--accent); }
-.fx-merge-fail-files { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 0; padding: 0; list-style: none; }
-.fx-merge-fail-files code { font: 500 12px/1.4 var(--font-mono); overflow-wrap: anywhere; }
-.fx-merge-fail-git summary { width: fit-content; font-size: 12px; color: var(--muted); cursor: pointer; }
-.fx-merge-fail-git pre { max-height: 14em; margin: 4px 0 0; padding: 8px 10px; overflow: auto; border-radius: 3px; background: var(--note-work); font: 500 11.5px/1.45 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
-.fx-room-log .fx-ticket-event-merge { justify-content: stretch; padding-inline: 0; text-align: start; font-size: 12.5px; }
-.fx-ticket-event-merge .fx-merge-fail { flex-basis: 100%; }
-.fx-d-merge > .fx-merge-fail { padding-inline-start: 46px; font-size: 13px; }
-.fx-ticket-asks { flex: none; display: flex; flex-direction: column; gap: 8px; max-height: 42%; padding: 10px; border: 1.5px dashed var(--accent); border-radius: 4px; }
-.fx-ticket-count { font: 600 11px/1 var(--font-mono); color: var(--accent); }
-.fx-ticket-ask-list { min-height: 0; display: grid; gap: 14px; margin: -3px; padding: 3px; overflow-y: auto; overscroll-behavior: contain; }
-.fx-ticket-ask { display: grid; gap: 8px; }
-.fx-ticket-ask + .fx-ticket-ask { padding-top: 12px; border-top: 1px dashed var(--rule); }
-.fx-ticket-ask-head { display: flex; align-items: flex-start; gap: 8px; }
-.fx-ticket-ask-head > svg { flex: none; margin-top: 2px; border-radius: 2px; }
-.fx-ticket-ask-head > .fx-d-text-md { flex: 1; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
-.fx-ticket-ask-head > .fx-chat-act { flex: none; }
-.fx-ticket-ask .fx-choice { text-align: start; text-wrap: pretty; }
-.fx-ticket-ask-crew { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--ink); }
-.fx-ticket-ask-crew li { display: inline-flex; align-items: center; gap: 5px; }
-.fx-ticket-ask-crew svg { border-radius: 2px; }
-.fx-ticket-ask-say { display: flex; gap: 8px; }
-.fx-ticket-ask-say .fx-control { flex: 1; min-width: 0; }
-.fx-ticket-said { flex: none; margin: 0; font-size: 12.5px; color: var(--ink-2); }
-.fx-ticket-closed { flex: none; margin: 0; }
-/* sending a run back, on its own sheet */
-.fx-ticket-return { display: grid; gap: 8px; }
-.fx-ticket-return :is(.fx-d-merge-back, .fx-d-merge-acts) { padding-inline-start: 0; }
-.fx-ticket-return p { margin: 0; }
-@media (max-width: 560px) {
-  .fx-ticket-head h2 { padding-inline-end: 0; padding-top: 30px; }
-  .fx-ticket-asks { max-height: 50%; }
-}
 /* a chat on the list: the model after the name, the opening cut to one line */
 .fx-row.fx-chat-row { grid-template-columns: 22px auto minmax(0, 1fr); gap: 10px; }
 .fx-row.fx-src-row { grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; }

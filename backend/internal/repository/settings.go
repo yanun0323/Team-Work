@@ -42,7 +42,9 @@ func settingPath(path string) bool {
 	if path == "provider.json" || path == "preferences.yaml" || path == retiredTutorial || path == "sources.yaml" {
 		return true
 	}
-	if len(p) == 2 && (p[0] == "blueprints" || p[0] == "workflows") {
+	// workflows/ held task flows until tasks were removed: no longer read, and left as they are, but still a path an
+	// unfinished settings batch from then may name
+	if len(p) == 2 && (p[0] == "blueprints" || p[0] == retiredWorkflows) {
 		return strings.HasSuffix(p[1], ".yaml") && validID(strings.TrimSuffix(p[1], ".yaml"))
 	}
 	if len(p) == 3 && p[0] == "company" && validID(p[1]) && p[2] == "config.yaml" {
@@ -118,7 +120,7 @@ func (s *Store) readFiles() (map[string][]byte, error) {
 			files[path] = raw
 		}
 	}
-	for _, dir := range []string{"company", "blueprints", "workflows"} {
+	for _, dir := range []string{"company", "blueprints"} {
 		root := filepath.Join(s.dataDir, dir)
 		err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
 			if errors.Is(err, os.ErrNotExist) && path == root {
@@ -162,7 +164,28 @@ func (s *Store) readFiles() (map[string][]byte, error) {
 const retiredTutorial = "tutorial.yaml"
 
 // Preferences no longer kept, left in older files: read past, and gone from the file at the next save.
-var retiredPreferences = []string{"soundTutorial"}
+var retiredPreferences = []string{"soundTutorial", "logOrder", "hiddenWorkflows"}
+
+// The folder task flows were kept in until tasks were removed.
+const retiredWorkflows = "workflows"
+
+// A company's settings no longer kept since tasks were removed, left in older files: read past, and gone from the
+// file at the next save.
+var retiredTeamSettings = []string{"costLimitUsd", "retries"}
+
+// withoutRetiredTeamSettings is a company's config.yaml without retiredTeamSettings, as JSON (which YAML reads too).
+func withoutRetiredTeamSettings(path string, raw []byte) ([]byte, error) {
+	var fields map[string]any
+	if err := decodeFile(path, raw, &fields); err != nil {
+		return nil, err
+	}
+	if settings, ok := fields["settings"].(map[string]any); ok {
+		for _, key := range retiredTeamSettings {
+			delete(settings, key)
+		}
+	}
+	return json.Marshal(fields)
+}
 
 // withoutRetired is a settings file without the given top-level fields, as JSON (which YAML reads too).
 func withoutRetired(path string, raw []byte, retired []string) ([]byte, error) {
@@ -214,7 +237,7 @@ func assemble(files map[string][]byte) ([]byte, error) {
 	if len(files) == 0 {
 		return nil, nil
 	}
-	c := model.Settings{Version: 1, Preferences: model.DefaultPreferences(), Teams: map[string]model.TeamConfig{}, Replicas: map[string]model.ReplicaConfig{}, Providers: map[string]model.ProviderConfig{}, Blueprints: map[string]*model.Blueprint{}, Sources: map[string]*model.Source{}, Workflows: map[string]*model.Workflow{}}
+	c := model.Settings{Version: 1, Preferences: model.DefaultPreferences(), Teams: map[string]model.TeamConfig{}, Replicas: map[string]model.ReplicaConfig{}, Providers: map[string]model.ProviderConfig{}, Blueprints: map[string]*model.Blueprint{}, Sources: map[string]*model.Source{}}
 	if files["provider.json"] == nil {
 		return nil, fileError("provider.json", i18n.Errorf("設定檔遺失"))
 	}
@@ -258,15 +281,11 @@ func assemble(files map[string][]byte) ([]byte, error) {
 			id := strings.TrimSuffix(p[1], ".yaml")
 			v.ID = id // the file name is the id
 			c.Blueprints[id] = &v
-		case p[0] == "workflows":
-			var v model.Workflow
-			if err := decodeFile(path, raw, &v); err != nil {
+		case len(p) == 3:
+			raw, err := withoutRetiredTeamSettings(path, raw)
+			if err != nil {
 				return nil, err
 			}
-			id := strings.TrimSuffix(p[1], ".yaml")
-			v.ID = id // the file name is the id
-			c.Workflows[id] = &v
-		case len(p) == 3:
 			var v model.TeamConfig
 			if err := decodeFile(path, raw, &v); err != nil {
 				return nil, err
@@ -320,7 +339,7 @@ func splitSettingsCached(raw []byte, cache map[string]splitFile) (files map[stri
 		// The path names these ids, so the file does not repeat them.
 		var implied []string
 		switch p := strings.Split(path, "/"); {
-		case p[0] == "blueprints" || p[0] == "workflows" || len(p) == 3:
+		case p[0] == "blueprints" || len(p) == 3:
 			implied = []string{"id"}
 		case len(p) == 4:
 			implied = []string{"id", "teamId"}
@@ -389,11 +408,6 @@ func splitSettingsCached(raw []byte, cache map[string]splitFile) (files map[stri
 	}
 	for id, v := range c.Blueprints {
 		if err := put("blueprints/"+id+".yaml", v); err != nil {
-			return nil, nil, err
-		}
-	}
-	for id, v := range c.Workflows {
-		if err := put("workflows/"+id+".yaml", v); err != nil {
 			return nil, nil, err
 		}
 	}

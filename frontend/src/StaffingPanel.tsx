@@ -1,6 +1,6 @@
 // The staffing agency's file (移民署): a drawer over the right half of the map, like a company's, holding only its
 // employees, whom every company on the island can pick to work. They are hired here, and moved in from a company or
-// out to one from each one's sheet. It has no folder, tasks or settings: it is the island's own, not a company.
+// out to one from each one's sheet. It has no folder or settings: it is the island's own, not a company.
 
 import { useEffect, useRef } from 'react'
 import { usePaste } from './paste'

@@ -3,7 +3,6 @@ package usecase
 import (
 	"context"
 	"errors"
-	"fmt"
 	"maps"
 	"net/url"
 	"os"
@@ -71,7 +70,7 @@ func (e *Engine) CreateTeam(ctx context.Context, in NewTeam) (*model.Team, error
 		}
 		id := e.uid("team")
 		t := &model.Team{ID: id, Name: in.Name, Folder: in.Folder, TargetBranch: in.TargetBranch, Branches: branches, InitializedGit: initialized,
-			Plot: clone(plot), CreatedAt: e.w.Now, Settings: model.TeamSettings{TimeoutMin: 120, CostLimitUSD: 3, Retries: 1}, Memory: []model.MemoryEntry{}}
+			Plot: clone(plot), CreatedAt: e.w.Now, Settings: model.TeamSettings{TimeoutMin: 120}, Memory: []model.MemoryEntry{}}
 		e.readPrompt(t)
 		e.w.Teams[id] = t
 		e.growLandmarks()
@@ -185,65 +184,6 @@ func (e *Engine) GitStatus(ctx context.Context) adapter.GitStatus { return e.git
 // InstallGit opens the system's installer of git. Its caller answers for the user having asked for it.
 func (e *Engine) InstallGit(ctx context.Context) error { return e.git.InstallTool(ctx) }
 
-// HandedFile reads a file a sub-task handed on, as it was at that sub-task's commit.
-func (e *Engine) HandedFile(ctx context.Context, subID, path string) (string, error) {
-	folder, commit, path, err := e.handedAt(subID, path)
-	if err != nil {
-		return "", err
-	}
-	return e.git.ReadFile(ctx, folder, commit, path)
-}
-
-// HandedDiff compares a handed file with how it was when its sub-task first ran. It is nil when there is nothing to
-// compare with: the file is new, or the sub-task ran before where it began was kept.
-func (e *Engine) HandedDiff(ctx context.Context, subID, path string) ([]model.DiffLine, error) {
-	folder, commit, path, err := e.handedAt(subID, path)
-	if err != nil {
-		return nil, err
-	}
-	e.mu.Lock()
-	base := ""
-	if s := e.w.SubTasks[subID]; s != nil {
-		base = s.BaseCommit
-	}
-	e.mu.Unlock()
-	if base == "" {
-		return nil, nil
-	}
-	return e.git.Diff(ctx, folder, base, commit, path)
-}
-
-// HandedImage is a picture from a sub-task's handoff commit, with its media type.
-func (e *Engine) HandedImage(ctx context.Context, subID, path string) ([]byte, string, error) {
-	folder, commit, path, err := e.handedAt(subID, path)
-	if err != nil {
-		return nil, "", err
-	}
-	return e.git.ReadImage(ctx, folder, commit, path)
-}
-
-// handedAt is where a sub-task's handed file can be read: its company's folder and handoff commit.
-func (e *Engine) handedAt(subID, path string) (folder, commit, clean string, err error) {
-	path = strings.TrimSpace(path)
-	if clean := filepath.ToSlash(filepath.Clean(path)); path == "" || filepath.IsAbs(path) || strings.HasPrefix(path, "-") || clean == ".." || strings.HasPrefix(clean, "../") {
-		return "", "", "", model.Errorf(model.CodeInvalid, "檔案路徑不正確：%s", path)
-	}
-	e.mu.Lock()
-	if s := e.w.SubTasks[subID]; s != nil && s.Handoff != nil {
-		if t := e.w.Tasks[s.TaskID]; t != nil && e.w.Teams[t.TeamID] != nil {
-			folder, commit = e.w.Teams[t.TeamID].Folder, s.Handoff.Commit
-		}
-	}
-	e.mu.Unlock()
-	if commit == "" {
-		return "", "", "", model.Errorf(model.CodeInvalid, "這個子任務沒有交接的檔案")
-	}
-	if info, err := os.Stat(folder); err != nil || !info.IsDir() {
-		return "", "", "", model.Errorf(model.CodeInvalid, "找不到專案資料夾 %s", folder)
-	}
-	return folder, commit, path, nil
-}
-
 // TeamPatch changes a company; a nil field stays as it is.
 type TeamPatch struct {
 	Plot         *model.Plot         `json:"plot"`
@@ -265,7 +205,7 @@ func (e *Engine) UpdateTeam(id string, p TeamPatch) error {
 		if p.TargetBranch != nil && !slices.Contains(t.Branches, *p.TargetBranch) {
 			return model.Errorf(model.CodeInvalid, "目標分支不存在")
 		}
-		if s := p.Settings; s != nil && (s.TimeoutMin < 0 || s.CostLimitUSD < 0 || s.Retries < 0) {
+		if s := p.Settings; s != nil && s.TimeoutMin < 0 {
 			return model.Errorf(model.CodeInvalid, "設定不能是負數")
 		}
 		if p.Plot != nil {
@@ -295,8 +235,7 @@ func (e *Engine) UpdateTeam(id string, p TeamPatch) error {
 	})
 }
 
-// DeleteTeam closes a company: its people, flows and tasks go, as do the tasks' work trees and branches, its notes and
-// its chats. Its own employees named in keep move to the staffing agency first, hired anew there as moveTo does, keeping
+// DeleteTeam closes a company: its people, its notes and its chats go. Its own employees named in keep move to the staffing agency first, hired anew there as moveTo does, keeping
 // their own notes; anyone else in keep, or anyone twice, fails it before anything changes. The folder itself stays.
 func (e *Engine) DeleteTeam(id string, keep []string) error {
 	return e.doSettings(func() error {
@@ -317,26 +256,12 @@ func (e *Engine) DeleteTeam(id string, keep []string) error {
 			moving = append(moving, r)
 		}
 		for _, r := range moving {
-			e.moveTo(r, nil, model.StaffingID)
-		}
-		for _, t := range e.w.Tasks {
-			if t.TeamID == id {
-				e.stopRun("merge:" + t.ID)
-				e.dropSubs(t)
-				e.removeTree(t)
-				delete(e.w.Tasks, t.ID)
-			}
+			e.moveTo(r, model.StaffingID)
 		}
 		for rid, r := range e.w.Replicas {
 			if r.TeamID == id {
 				e.dropOwnBlueprint(r)
 				delete(e.w.Replicas, rid)
-			}
-		}
-		// flows are shared by every company: a step loses the people who are gone, or the flow would no longer load
-		for _, wf := range e.w.Workflows {
-			for i := range wf.Nodes {
-				wf.Nodes[i].ReplicaIDs = slices.DeleteFunc(wf.Nodes[i].ReplicaIDs, func(rid string) bool { return e.w.Replicas[rid] == nil })
 			}
 		}
 		for _, c := range e.w.Chats {
@@ -349,14 +274,12 @@ func (e *Engine) DeleteTeam(id string, keep []string) error {
 	})
 }
 
-// ---------- flows ----------
-
 // errPreset answers any attempt to change what is built into the app.
 func errPreset() error {
 	return model.Errorf(model.CodeConflict, "內建的項目不能修改，請複製後再改")
 }
 
-// errLocked is why a blueprint or flow by id cannot be changed or deleted, or nil when it can.
+// errLocked is why a blueprint by id cannot be changed or deleted, or nil when it can.
 func errLocked(id string) error {
 	if model.IsPresetID(id) {
 		return errPreset()
@@ -367,147 +290,6 @@ func errLocked(id string) error {
 	return nil
 }
 
-// newWorkflow is a flow of one blank step, to be written.
-func (e *Engine) newWorkflow(name string) *model.Workflow {
-	wf := &model.Workflow{ID: e.uid("wf"), Name: name,
-		Nodes: []model.WorkflowNode{{ID: e.uid("n"), Kind: enum.NodeWork, Name: i18n.T("新步驟%d", 1), Prompt: "", ReplicaIDs: []string{},
-			Handoff: enum.HandoffAll, Join: enum.JoinAll}},
-		Edges: []model.WorkflowEdge{},
-	}
-	e.w.Workflows[wf.ID] = wf
-	return wf
-}
-
-func (e *Engine) CreateWorkflow(name string) (*model.Workflow, error) {
-	var out *model.Workflow
-	err := e.doSettings(func() error {
-		if strings.TrimSpace(name) == "" {
-			return model.Errorf(model.CodeInvalid, "任務藍圖要有名稱")
-		}
-		out = clone(e.newWorkflow(strings.TrimSpace(name)))
-		return nil
-	})
-	return out, err
-}
-
-// SaveWorkflow replaces a flow. Running tasks keep the copy they started with.
-func (e *Engine) SaveWorkflow(id string, wf model.Workflow) error {
-	return e.doSettings(func() error { return e.saveWorkflow(id, wf) })
-}
-
-// saveWorkflow does it holding the lock, inside a change.
-func (e *Engine) saveWorkflow(id string, wf model.Workflow) error {
-	if e.w.Workflows[id] == nil {
-		return model.Errorf(model.CodeNotFound, "找不到任務藍圖")
-	}
-	if err := errLocked(id); err != nil {
-		return err
-	}
-	wf.ID = id
-	settleStarts(&wf)
-	if err := e.checkFlow(&wf); err != nil {
-		return err
-	}
-	e.localize(&wf, e.w.Language)
-	e.w.Workflows[id] = &wf
-	return nil
-}
-
-// checkFlow is everything a flow has to be before it is kept.
-func (e *Engine) checkFlow(wf *model.Workflow) error {
-	if strings.TrimSpace(wf.Name) == "" {
-		return model.Errorf(model.CodeInvalid, "任務藍圖要有名稱")
-	}
-	if name := crowdedStep(wf); name != "" {
-		return model.Errorf(model.CodeInvalid, "工作步驟「%s」只能有一位員工", name)
-	}
-	wf.Nodes = slices.Clone(wf.Nodes)
-	settleStaff(wf) // drops what an older client still sends
-	if err := checkWorkflow(wf); err != nil {
-		return err
-	}
-	for _, n := range wf.Nodes {
-		// the same as the settings file takes, so what is saved here loads again
-		if !slices.Contains([]enum.NodeKind{enum.NodeTask, enum.NodeWork, enum.NodeTalk}, n.Kind) {
-			return model.Errorf(model.CodeInvalid, "節點「%s」的種類不認識", n.Name)
-		}
-		if !slices.Contains([]enum.HandoffMode{enum.HandoffAll, enum.HandoffPickOne}, n.Handoff) {
-			return model.Errorf(model.CodeInvalid, "節點「%s」的交接模式不認識", n.Name)
-		}
-		if !slices.Contains([]enum.JoinMode{enum.JoinAll, enum.JoinAny}, n.Join) {
-			return model.Errorf(model.CodeInvalid, "節點「%s」的匯合模式不認識", n.Name)
-		}
-		for _, r := range n.ReplicaIDs {
-			if e.w.Replicas[r] == nil {
-				return model.Errorf(model.CodeInvalid, "節點「%s」指派了不存在的員工", n.Name)
-			}
-		}
-	}
-	ids, ends := map[string]bool{}, map[string]bool{}
-	for _, edge := range wf.Edges {
-		if edge.ID == "" || ids[edge.ID] {
-			return model.Errorf(model.CodeInvalid, "任務藍圖的連線 id 不能空白或重複")
-		}
-		if ends[edge.From+"\x00"+edge.To] {
-			return model.Errorf(model.CodeInvalid, "任務藍圖的連線重複")
-		}
-		ids[edge.ID], ends[edge.From+"\x00"+edge.To] = true, true
-	}
-	return nil
-}
-
-// DuplicateWorkflow copies a flow, named after it with the first free -1, -2…; it is not the default.
-func (e *Engine) DuplicateWorkflow(id string) (*model.Workflow, error) {
-	var out *model.Workflow
-	err := e.doSettings(func() error {
-		from := e.w.Workflows[id]
-		if from == nil {
-			return model.Errorf(model.CodeNotFound, "找不到任務藍圖")
-		}
-		taken := map[string]bool{}
-		for _, wf := range e.w.Workflows {
-			taken[wf.Name] = true
-		}
-		n := 1
-		for taken[fmt.Sprintf("%s-%d", from.Name, n)] {
-			n++
-		}
-		wf := clone(from)
-		wf.ID, wf.Name, wf.Order = e.uid("wf"), fmt.Sprintf("%s-%d", from.Name, n), nil
-		e.w.Workflows[wf.ID] = wf
-		out = clone(wf)
-		return nil
-	})
-	return out, err
-}
-
-// DeleteWorkflow removes a flow.
-func (e *Engine) DeleteWorkflow(id string) error {
-	return e.doSettings(func() error {
-		if e.w.Workflows[id] == nil {
-			return model.Errorf(model.CodeNotFound, "找不到任務藍圖")
-		}
-		if err := errLocked(id); err != nil {
-			return err
-		}
-		delete(e.w.Workflows, id)
-		e.w.Preferences.HiddenWorkflows = markHidden(e.w.Preferences.HiddenWorkflows, id, false)
-		return nil
-	})
-}
-
-// HideWorkflow leaves a flow out of every list to pick from and out of employees' tools, or puts it back. Tasks
-// already on it keep it.
-func (e *Engine) HideWorkflow(id string, hidden bool) error {
-	return e.doSettings(func() error {
-		if e.w.Workflows[id] == nil {
-			return model.Errorf(model.CodeNotFound, "找不到任務藍圖")
-		}
-		e.w.Preferences.HiddenWorkflows = markHidden(e.w.Preferences.HiddenWorkflows, id, hidden)
-		return nil
-	})
-}
-
 // markHidden adds id to a list of hidden ones, or takes it out.
 func markHidden(list []string, id string, hidden bool) []string {
 	list = slices.DeleteFunc(slices.Clone(list), func(x string) bool { return x == id })
@@ -515,10 +297,6 @@ func markHidden(list []string, id string, hidden bool) []string {
 		list = append(list, id)
 	}
 	return list
-}
-
-func (e *Engine) workflowHidden(id string) bool {
-	return slices.Contains(e.w.Preferences.HiddenWorkflows, id)
 }
 
 func (e *Engine) blueprintHidden(id string) bool {
@@ -535,9 +313,6 @@ func (e *Engine) SetLanguage(language string) error {
 		i18n.Set(language)
 		e.installPresets()
 		e.installSourced()
-		for _, t := range e.w.Tasks {
-			e.localize(&t.Workflow, language)
-		}
 		return nil
 	})
 	if err != nil {
@@ -1648,51 +1423,17 @@ func (e *Engine) updateReplica(id string, p ReplicaPatch) error {
 	return nil
 }
 
-// Fire lets an employee go, handing everything still theirs to the heir; a job under way starts again with them.
-// A company's employee always needs an heir, and a company keeps at least one employee able to work there: one of its
-// own, or one of the staffing agency's. One of the staffing agency's needs an heir only while they still have work to
-// hand over.
-func (e *Engine) Fire(id, heirID string) error {
+// Fire lets an employee go. Their chats stay to read, and a meeting goes on without them. A company keeps at least
+// one employee able to work there: one of its own, or one of the staffing agency's.
+func (e *Engine) Fire(id string) error {
 	return e.doSettings(func() error {
-		r, heir, err := e.checkFire(id, heirID)
+		r, err := e.checkLeave(id, "")
 		if err != nil {
 			return err
 		}
-		e.letGo(r, heir)
+		e.letGo(r)
 		return nil
 	})
-}
-
-// pendingTeams are the companies where employee id has work to hand over: a step, the ownership or the merge of a task
-// not yet finished, or a run not done. Sorted, each once.
-func (e *Engine) pendingTeams(id string) []string {
-	var out []string
-	add := func(teamID string) {
-		if !slices.Contains(out, teamID) {
-			out = append(out, teamID)
-		}
-	}
-	for _, t := range e.w.Tasks {
-		if t.Stage == enum.StageDone || t.Stage == enum.StageCancelled {
-			continue
-		}
-		owns := t.OwnerID != nil && *t.OwnerID == id
-		merges := t.Merge != nil && t.Merge.ReplicaID != nil && *t.Merge.ReplicaID == id
-		staffed := slices.ContainsFunc(t.Workflow.Nodes, func(n model.WorkflowNode) bool { return slices.Contains(n.ReplicaIDs, id) })
-		if owns || merges || staffed {
-			add(t.TeamID)
-		}
-	}
-	for _, s := range e.w.SubTasks {
-		if s.ReplicaID == nil || *s.ReplicaID != id || s.Cancelled || s.Status == enum.StatusComplete {
-			continue
-		}
-		if t := e.w.Tasks[s.TaskID]; t != nil {
-			add(t.TeamID)
-		}
-	}
-	slices.Sort(out)
-	return out
 }
 
 // strands reports whether a company other than stays would have nobody able to work there once employee id is gone.
@@ -1714,120 +1455,32 @@ next:
 	return false
 }
 
-// checkFire refuses letting employee id go to heirID, or with no heir when heirID is empty, and finds them both.
-// Call it holding the lock; it writes nothing.
-func (e *Engine) checkFire(id, heirID string) (r, heir *model.Replica, err error) {
-	return e.checkLeave(id, heirID, "")
-}
-
-// checkLeave is checkFire for employee id leaving every company but stays, where they go on working and keep their work
-// there: only what they have elsewhere is handed over.
-func (e *Engine) checkLeave(id, heirID, stays string) (r, heir *model.Replica, err error) {
-	r = e.w.Replicas[id]
+// checkLeave refuses employee id leaving every company but stays, where they go on working, and finds them. Call it
+// holding the lock; it writes nothing.
+func (e *Engine) checkLeave(id, stays string) (*model.Replica, error) {
+	r := e.w.Replicas[id]
 	if r == nil {
-		return nil, nil, model.Errorf(model.CodeNotFound, "找不到員工")
+		return nil, model.Errorf(model.CodeNotFound, "找不到員工")
 	}
-	shared := r.TeamID == model.StaffingID
 	if e.strands(id, stays) {
-		return nil, nil, model.Errorf(model.CodeInvalid, "公司至少要有一位員工")
+		return nil, model.Errorf(model.CodeInvalid, "公司至少要有一位員工")
 	}
-	teams := slices.DeleteFunc(e.pendingTeams(id), func(t string) bool { return t == stays })
-	if heirID == "" {
-		if !shared || len(teams) > 0 {
-			return nil, nil, model.Errorf(model.CodeInvalid, "還有工作要交接，請選擇接手的員工")
-		}
-		return r, nil, nil
-	}
-	heir = e.w.Replicas[heirID]
-	if heir == nil {
-		return nil, nil, model.Errorf(model.CodeNotFound, "找不到員工")
-	}
-	if !shared {
-		teams = []string{r.TeamID}
-	}
-	if id == heirID {
-		return nil, nil, model.Errorf(model.CodeInvalid, "要交接給另一位員工")
-	}
-	for _, teamID := range teams {
-		if !model.WorksIn(heir, teamID) {
-			name := teamID
-			if t := e.w.Teams[teamID]; t != nil {
-				name = t.Name
-			}
-			return nil, nil, model.Errorf(model.CodeInvalid, "%s 不能在 %s 工作，請改選能接手的員工", heir.Name, name)
-		}
-	}
-	return r, heir, nil
+	return r, nil
 }
 
-// letGo removes r once checkFire allowed it, handing what is still theirs to heir; with no heir, they are only taken
-// off the flows' steps, having nothing else. Call it holding the lock, inside a change to the settings.
-func (e *Engine) letGo(r, heir *model.Replica) {
-	id := r.ID
-	e.endChatsOf(id)
-	swap := func(ids []string) []string {
-		out := make([]string, 0, len(ids))
-		for _, x := range ids {
-			if x == id {
-				if heir == nil {
-					continue
-				}
-				x = heir.ID
-			}
-			if !slices.Contains(out, x) {
-				out = append(out, x)
-			}
-		}
-		return out
-	}
-	for _, wf := range e.w.Workflows {
-		for i := range wf.Nodes {
-			wf.Nodes[i].ReplicaIDs = swap(wf.Nodes[i].ReplicaIDs)
-		}
-	}
-	if heir != nil {
-		heirID := heir.ID
-		for _, t := range e.w.Tasks {
-			if t.Stage == enum.StageDone || t.Stage == enum.StageCancelled {
-				continue
-			}
-			for i := range t.Workflow.Nodes {
-				t.Workflow.Nodes[i].ReplicaIDs = swap(t.Workflow.Nodes[i].ReplicaIDs)
-			}
-			if t.OwnerID != nil && *t.OwnerID == id {
-				t.OwnerID = ptr(heirID)
-			}
-			if m := t.Merge; m != nil && m.ReplicaID != nil && *m.ReplicaID == id {
-				m.ReplicaID = ptr(heirID)
-				if m.StartedAt != nil && t.Stage == enum.StageMerging {
-					e.stopRun("merge:" + t.ID)
-					m.StartedAt = nil
-				}
-			}
-		}
-		for _, s := range e.w.SubTasks {
-			if s.ReplicaID == nil || *s.ReplicaID != id || s.Cancelled || s.Status == enum.StatusComplete {
-				continue
-			}
-			e.stopRun(s.ID)
-			s.ReplicaID = ptr(heirID)
-			if s.Status == enum.StatusProgressing {
-				s.Status = enum.StatusTodo
-			}
-			e.logLine(s, enum.LogSystem, i18n.T("%s 離職，交給 %s", r.Name, heir.Name), "handover", map[string]any{"from": r.Name, "to": heir.Name})
-		}
-	}
+// letGo removes r once checkLeave allowed it. Call it holding the lock, inside a change to the settings.
+func (e *Engine) letGo(r *model.Replica) {
+	e.endChatsOf(r.ID)
 	e.dropOwnBlueprint(r)
-	delete(e.w.Replicas, id)
+	delete(e.w.Replicas, r.ID)
 }
 
 // MoveReplica moves an employee between a company and the staffing agency, either way. Into the staffing agency they
-// stay who they are, with their work, chats and notes, since they can still work for the company; heirID is not
-// needed. Out of it, they are let go, as Fire does, and someone new is hired at to with the same name, look, settings,
-// model, thinking level and their own notes, which are not any company's, but none of their conversations: their work
-// at to stays theirs, and only what they have at other companies goes to heirID, needed only then. The company's notes stay where they are. It all happens, or none of it.
-// A second call for the same move finds them moved already, so it never makes two.
-func (e *Engine) MoveReplica(id, to, heirID string) (*model.Replica, error) {
+// stay who they are, with their chats and notes, since they can still work for the company. Out of it, they are let
+// go, as Fire does, and someone new is hired at to with the same name, look, settings, model, thinking level and their
+// own notes, which are not any company's, but none of their conversations. The company's notes stay where they are. It
+// all happens, or none of it. A second call for the same move finds them moved already, so it never makes two.
+func (e *Engine) MoveReplica(id, to string) (*model.Replica, error) {
 	var out *model.Replica
 	err := e.doSettings(func() error {
 		old := e.w.Replicas[id]
@@ -1840,82 +1493,31 @@ func (e *Engine) MoveReplica(id, to, heirID string) (*model.Replica, error) {
 		if (old.TeamID == model.StaffingID) == (to == model.StaffingID) {
 			return model.Errorf(model.CodeInvalid, "只能在公司和移民署之間移動員工")
 		}
-		if to == model.StaffingID { // they can still work for the company: nothing to hand over
+		if to == model.StaffingID { // they can still work for the company
 			old.TeamID = to
 			out = clone(old)
 			return nil
 		}
-		r, heir, err := e.checkLeave(id, heirID, to)
+		r, err := e.checkLeave(id, to)
 		if err != nil {
 			return err
 		}
-		out = clone(e.moveTo(r, heir, to))
+		out = clone(e.moveTo(r, to))
 		return nil
 	})
 	return out, err
 }
 
-// keepWork gives r's unfinished work at company teamID to id, who r is once moved there: their steps, the tasks they
-// own or merge, and their sub-tasks, a job under way starting again. Call it holding the lock.
-func (e *Engine) keepWork(r *model.Replica, id, teamID string) {
-	swap := func(ids []string) []string {
-		out := make([]string, 0, len(ids))
-		for _, x := range ids {
-			if x == r.ID {
-				x = id
-			}
-			if !slices.Contains(out, x) {
-				out = append(out, x)
-			}
-		}
-		return out
-	}
-	for _, t := range e.w.Tasks {
-		if t.TeamID != teamID || t.Stage == enum.StageDone || t.Stage == enum.StageCancelled {
-			continue
-		}
-		for i := range t.Workflow.Nodes {
-			t.Workflow.Nodes[i].ReplicaIDs = swap(t.Workflow.Nodes[i].ReplicaIDs)
-		}
-		if t.OwnerID != nil && *t.OwnerID == r.ID {
-			t.OwnerID = ptr(id)
-		}
-		if m := t.Merge; m != nil && m.ReplicaID != nil && *m.ReplicaID == r.ID {
-			m.ReplicaID = ptr(id)
-			if m.StartedAt != nil && t.Stage == enum.StageMerging {
-				e.stopRun("merge:" + t.ID)
-				m.StartedAt = nil
-			}
-		}
-	}
-	for _, s := range e.w.SubTasks {
-		t := e.w.Tasks[s.TaskID]
-		if t == nil || t.TeamID != teamID || s.ReplicaID == nil || *s.ReplicaID != r.ID || s.Cancelled || s.Status == enum.StatusComplete {
-			continue
-		}
-		e.stopRun(s.ID)
-		s.ReplicaID = ptr(id)
-		if s.Status == enum.StatusProgressing {
-			s.Status = enum.StatusTodo
-			e.logLine(s, enum.LogSystem, i18n.T("%s 移到這間公司，這一步重新開始", r.Name), "movedIn", map[string]any{"name": r.Name})
-		}
-	}
-}
-
-// moveTo lets r go, handing their work to heir, and hires them again at to under a new id, with their own notes and a
-// copy of the blueprint only they use; their chats stay behind. Moving into a company, their work there stays theirs.
-// Call it holding the lock, with what was checked.
-func (e *Engine) moveTo(r, heir *model.Replica, to string) *model.Replica {
+// moveTo lets r go and hires them again at to under a new id, with their own notes and a copy of the blueprint only
+// they use; their chats stay behind. Call it holding the lock, with what was checked.
+func (e *Engine) moveTo(r *model.Replica, to string) *model.Replica {
 	var own *model.Blueprint
 	if b := e.w.Blueprints[r.BlueprintID]; b != nil && b.Owner == r.ID {
 		own = clone(b)
 	}
 	moved := &model.Replica{ID: e.uid("rep"), TeamID: to, BlueprintID: r.BlueprintID, Name: r.Name, Look: r.Look,
 		Model: r.Model, Effort: r.Effort, Memory: append([]model.MemoryEntry{}, r.Memory...), HiredAt: e.w.Now}
-	if to != model.StaffingID {
-		e.keepWork(r, moved.ID, to)
-	}
-	e.letGo(r, heir)
+	e.letGo(r)
 	for k, v := range e.w.Copies {
 		if v == r.ID { // a copy sent again finds who it hired where they went
 			e.w.Copies[k] = moved.ID

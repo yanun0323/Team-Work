@@ -54,23 +54,6 @@ func TestLongCommandOutputGoesWithItsChat(t *testing.T) {
 	}
 }
 
-func TestCommandOutputGoesWithItsTask(t *testing.T) {
-	t.Parallel()
-	r := newRig(t, func(model.ModelRequest) (model.ModelReply, error) { return say("好"), nil })
-	task := r.task(r.flow.ID)
-	dir := filepath.Join(r.data, "cache", "outputs", task.ID)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	os.WriteFile(filepath.Join(dir, "command-1.log"), []byte("x"), 0o600)
-	if err := r.e.DeleteTask(task.ID); err != nil {
-		t.Fatal(err)
-	}
-	if outputFiles(t, dir) != 0 {
-		t.Fatal("the output outlived its task")
-	}
-}
-
 func TestChatShowsARunningCommandAndClearsIt(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, func(req model.ModelRequest) (model.ModelReply, error) {

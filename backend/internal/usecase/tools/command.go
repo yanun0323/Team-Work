@@ -32,7 +32,7 @@ type Command struct {
 func (Command) Spec() model.ToolSpec {
 	return model.ToolSpec{Name: "run_command", Description: "Run a shell command in the working directory. Returns stdout and stderr together. Long output is cut to its last 2000 lines or 50KB, with the whole of it saved to a file. " +
 		"With background true it starts the command and returns a job_id at once; you are told when it ends, with its output. Then job_id with action status, wait or kill checks it, waits for it or stops it. " +
-		"A task step's background commands stop when the step ends; a chat's go on after your reply.",
+		"Background commands go on after your reply, until the chat is deleted or the app quits.",
 		Parameters: json.RawMessage(`{"type":"object","properties":{"command":{"type":"string"},"timeout":{"type":"integer","description":"Seconds; none when omitted. With background, stops the command after that long; with action wait, the longest to wait"},` +
 			`"background":{"type":"boolean","description":"Start the command and return at once with a job_id"},` +
 			`"job_id":{"type":"string","description":"A background command, with action"},` +

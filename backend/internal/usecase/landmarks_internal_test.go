@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/yanun0323/Team-Work/internal/model"
-	"github.com/yanun0323/Team-Work/internal/model/enum"
 )
 
 func landmarkEngine() *Engine {
@@ -26,27 +25,33 @@ func stepsOf(kind string) []int {
 
 var parkSteps = stepsOf(model.LandmarkPark)
 
-func finishTasks(e *Engine, n int) {
+// reply adds a chat in company teamID where an employee replied n times.
+func reply(e *Engine, teamID string, n int) {
+	id := fmt.Sprintf("chat-%d", len(e.w.Chats)+1)
+	c := &model.Chat{ID: id, TeamID: teamID}
 	for range n {
-		id := fmt.Sprintf("task-%d", len(e.w.Tasks)+1)
-		e.w.Tasks[id] = &model.Task{ID: id, Stage: enum.StageDone}
+		c.Messages = append(c.Messages, model.ChatMessage{From: "user"}, model.ChatMessage{From: "agent"})
 	}
+	e.w.Chats[id] = c
 }
 
 // The park appears at the first milestone on the first free plot, grows with each one after, and never shrinks back
 // or moves once there.
-func TestParkGrowsWithFinishedTasks(t *testing.T) {
+func TestParkGrowsWithReplies(t *testing.T) {
 	t.Parallel()
 	e := landmarkEngine()
 	e.w.Teams["team-1"] = &model.Team{ID: "team-1", Plot: e.defaultPlot()}
 
-	finishTasks(e, parkSteps[0]-1)
+	reply(e, "team-1", parkSteps[0]-1)
+	// neither replies at the airport nor ones that failed count
+	reply(e, "", 5)
+	e.w.Chats["failed"] = &model.Chat{ID: "failed", TeamID: "team-1", Messages: []model.ChatMessage{{From: "agent", Failed: true}}}
 	e.growLandmarks()
 	if len(e.w.Landmarks) != 0 {
 		t.Fatalf("a park before its first milestone: %+v", e.w.Landmarks[model.LandmarkPark])
 	}
 
-	finishTasks(e, 1)
+	reply(e, "team-1", 1)
 	free := e.firstFreePlot()
 	e.growLandmarks()
 	park := e.w.Landmarks[model.LandmarkPark]
@@ -58,20 +63,36 @@ func TestParkGrowsWithFinishedTasks(t *testing.T) {
 	}
 	at := park.At
 
-	finishTasks(e, parkSteps[2]-parkSteps[0])
+	reply(e, "team-1", parkSteps[2]-parkSteps[0])
 	e.growLandmarks()
 	if park.Stage != 3 || !reflect.DeepEqual(park.At, at) {
 		t.Fatalf("grown park: %+v", park)
 	}
 
-	// the tasks that grew it go: it stays as it grew
-	clear(e.w.Tasks)
+	// the chats that grew it go: it stays as it grew
+	clear(e.w.Chats)
 	e.growLandmarks()
 	if park.Stage != 3 {
 		t.Fatalf("the park shrank: %+v", park)
 	}
 	if roads := e.landmarkRoads(); len(roads) != len(landmarkSteps) || roads[0].Kind != model.LandmarkPark || roads[0].Stage != 3 || roads[0].Value != 0 || !reflect.DeepEqual(roads[0].Steps, parkSteps) {
 		t.Fatalf("roads: %+v", roads)
+	}
+}
+
+// The reply that reaches a milestone grows the park then, not at the user's next message.
+func TestParkGrowsWithTheReplyThatReachesItsMilestone(t *testing.T) {
+	t.Parallel()
+	e := landmarkEngine()
+	e.w.Teams["team-1"] = &model.Team{ID: "team-1", Plot: e.defaultPlot()}
+	reply(e, "team-1", parkSteps[0]-1)
+	e.growLandmarks()
+	if len(e.w.Landmarks) != 0 {
+		t.Fatalf("a park before its first milestone: %+v", e.w.Landmarks[model.LandmarkPark])
+	}
+	e.chatSays(e.w.Chats["chat-1"], "done")
+	if park := e.w.Landmarks[model.LandmarkPark]; park == nil || park.Stage != 1 {
+		t.Fatalf("park: %+v, want stage 1", park)
 	}
 }
 
@@ -104,7 +125,7 @@ func TestLandmarksGrowByTheirOwnMilestones(t *testing.T) {
 	if v := road(model.LandmarkHill).Value; v != 7 {
 		t.Fatalf("days in use %d, want 7", v)
 	}
-	e.w.Tasks["task-1"] = &model.Task{ID: "task-1", CreatedAt: now - 29*daySeconds - 5}
+	e.w.Chats["chat-0"] = &model.Chat{ID: "chat-0", Messages: []model.ChatMessage{{At: now - 29*daySeconds - 5, From: "user"}}}
 	e.growLandmarks()
 	if stage(model.LandmarkHill) != 2 || stage(model.LandmarkClock) != 0 {
 		t.Fatalf("30 days in use: hill %d, clock %d", stage(model.LandmarkHill), stage(model.LandmarkClock))
@@ -175,7 +196,7 @@ func TestFlowerFieldIsTakenAway(t *testing.T) {
 func TestParkGroundIsKeptClear(t *testing.T) {
 	t.Parallel()
 	e := landmarkEngine()
-	finishTasks(e, parkSteps[0])
+	reply(e, "team-0", parkSteps[0])
 	e.growLandmarks()
 	park := e.w.Landmarks[model.LandmarkPark]
 	if park == nil {

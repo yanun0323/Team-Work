@@ -9,12 +9,12 @@ import (
 	"github.com/yanun0323/Team-Work/internal/usecase"
 )
 
-// Tasks finished before the island grew landmarks grow the park when the server starts; the park is saved, kept as it
-// is over the next restart, and the profile shows how far along its road it is, with every other landmark's.
+// Replies made before the park grew by them grow the park when the server starts; the park is saved, kept as it is
+// over the next restart, and the profile shows how far along its road it is, with every other landmark's.
 func TestParkGrownOnStartAndKept(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, func(model.ModelRequest) (model.ModelReply, error) { return say("ok"), nil })
-	if err := r.e.AddFinishedTasks(r.team.ID, 12); err != nil {
+	if err := r.e.AddReplies(r.team.ID, r.owner.ID, 120); err != nil {
 		t.Fatal(err)
 	}
 	if len(r.world().Landmarks) != 0 {
@@ -38,10 +38,10 @@ func TestParkGrownOnStartAndKept(t *testing.T) {
 	if want := []string{"park", "hill", "pond", "dock", "clock"}; !reflect.DeepEqual(kinds, want) {
 		t.Fatalf("roads %v, want %v", kinds, want)
 	}
-	if want := (model.LandmarkRoad{Kind: model.LandmarkPark, Stage: 1, Value: 12, Steps: []int{10, 50, 200}}); !reflect.DeepEqual(stats.Landmarks[0], want) {
+	if want := (model.LandmarkRoad{Kind: model.LandmarkPark, Stage: 1, Value: 120, Steps: []int{100, 1000, 10000}}); !reflect.DeepEqual(stats.Landmarks[0], want) {
 		t.Fatalf("park's road %+v, want %+v", stats.Landmarks[0], want)
 	}
-	// the tasks were made today: the first day in use
+	// the replies were made today: the first day in use
 	if hill := stats.Landmarks[1]; hill.Value != 1 || hill.Stage != 0 || !reflect.DeepEqual(hill.Steps, []int{7, 30}) {
 		t.Fatalf("hill's road %+v", hill)
 	}
@@ -91,7 +91,7 @@ func TestDockGrowsWithCompanies(t *testing.T) {
 func TestLandmarkAndStaffingAgencyMove(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, func(model.ModelRequest) (model.ModelReply, error) { return say("ok"), nil })
-	if err := r.e.AddFinishedTasks(r.team.ID, 12); err != nil {
+	if err := r.e.AddReplies(r.team.ID, r.owner.ID, 120); err != nil {
 		t.Fatal(err)
 	}
 	r.e.Close()

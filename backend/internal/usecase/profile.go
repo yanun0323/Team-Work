@@ -7,11 +7,10 @@ import (
 	"strings"
 
 	"github.com/yanun0323/Team-Work/internal/model"
-	"github.com/yanun0323/Team-Work/internal/model/enum"
 )
 
-// ProfileStats sums the user's milestones on this island: since when it was used, tasks finished, chats and what
-// the user said in them, the employees worked with most, every model call's usage, and how far along its road each
+// ProfileStats sums the user's milestones on this island: since when it was used, chats, what the user said in them
+// and what employees said back, the employees worked with most, every model call's usage, and how far along its road each
 // landmark is.
 func (e *Engine) ProfileStats(ctx context.Context) (model.ProfileStats, error) {
 	records, err := e.store.LoadUsage(ctx, 0)
@@ -33,20 +32,10 @@ func (e *Engine) ProfileStats(ctx context.Context) (model.ProfileStats, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	together := map[string]int{}
-	for _, t := range e.w.Tasks {
-		seen(t.CreatedAt)
-		if t.Stage == enum.StageDone {
-			out.TasksDone++
-		}
-	}
-	for _, s := range e.w.SubTasks {
-		if s.ReplicaID != nil && s.Status == enum.StatusComplete && !s.Skipped && !s.Cancelled {
-			together[*s.ReplicaID]++
-		}
-	}
 	for _, c := range e.w.Chats {
 		out.Chats++
 		together[c.ReplicaID]++
+		out.Replies += replies(c)
 		for _, m := range c.Messages {
 			seen(m.At)
 			if m.From == "user" {

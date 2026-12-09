@@ -14,12 +14,10 @@ import { remoteIsland, useIsland } from './island'
 import { seenChats } from './seen'
 
 /** Screens every design has. Each design lays them out its own way. */
-export type View = 'teams' | 'home' | 'workflow' | 'roster' | 'blueprints' | 'settings'
+export type View = 'teams' | 'home' | 'roster' | 'blueprints' | 'settings'
 
 export type Panel =
-  | { kind: 'task'; id: string; subId?: string }
   | { kind: 'replica'; id: string }
-  | { kind: 'newTask' }
   | { kind: 'hire'; blueprintId?: string }
   | { kind: 'newTeam' }
   | { kind: 'newBlueprint' }
@@ -37,9 +35,6 @@ interface State {
   home: World | null
   view: View
   teamId: string | null
-  workflowId: string | null
-  /** Node to select when the workflow screen opens. */
-  nodeId: string | null
   panel: Panel
   speed: number
   toasts: Toast[]
@@ -56,7 +51,7 @@ interface State {
   /** Change the world. Domain functions from sim.ts mutate in place and run inside this. */
   act: (fn: (w: World) => void) => void
   step: (dt: number) => void
-  set: (patch: Partial<Pick<State, 'view' | 'teamId' | 'workflowId' | 'nodeId' | 'panel' | 'speed'>>) => void
+  set: (patch: Partial<Pick<State, 'view' | 'teamId' | 'panel' | 'speed'>>) => void
   dismiss: (id: number) => void
   /** Take in what the backend sends. */
   receive: (ev: ServerEvent) => void
@@ -87,8 +82,6 @@ export const useStore = create<State>()(
     // Open straight into the first team; the team list is one click away.
     view: firstTeam ? 'home' : 'teams',
     teamId: firstTeam?.id ?? null,
-    workflowId: null,
-    nodeId: null,
     panel: null,
     speed: 1,
     toasts: [],
@@ -140,26 +133,10 @@ export const useStore = create<State>()(
             break
           case 'patch': {
             // what was being written has become a message
-            const said = (id: string) => s.world.chats[id]?.history?.count ?? (s.world.chats[id]?.messages ?? s.world.subTasks[id]?.talk?.messages ?? []).length
+            const said = (id: string) => s.world.chats[id]?.history?.count ?? (s.world.chats[id]?.messages ?? []).length
             const before = (ev.upserts ?? []).map((p) => [p.id, said(p.id)] as const)
-            // an owner's words stream under owner:<task id> until they are a line of the task's conversation
-            const owned = (id: string) => s.world.tasks[id]?.coordination?.history.count ?? 0
-            // a meeting's words stream under its run's id. The backend clears the speaker in the patch that saves their
-            // words, and stops or ends the meeting in the patch that drops them; each try at the model opens with
-            // deltaReset. The revision alone says nothing: the user's words and each call bump it while one speaks on
-            const owners = (ev.upserts ?? []).filter((p) => p.kind === 'task').map((p) => [p.id, owned(p.id), s.world.tasks[p.id]?.coordination?.activeMeetingId] as const)
-            const meetings = (ev.upserts ?? []).filter((p) => p.kind === 'subTask' && s.world.subTasks[p.id]?.meeting)
-              .map((p) => [p.id, s.world.subTasks[p.id].meeting!.speakerId, s.world.subTasks[p.id].meeting!.state] as const)
             applyPatches(s.world, ev, (kind, id) => kind === 'team' && editing(id))
             for (const [id, n] of before) if (said(id) > n) clearLive(id)
-            for (const [id, n, meeting] of owners) {
-              if (owned(id) > n) clearLive(`owner:${id}`)
-              if (meeting && s.world.tasks[id]?.coordination?.activeMeetingId !== meeting) clearLive(meeting)
-            }
-            for (const [id, speaker, state] of meetings) {
-              const now = s.world.subTasks[id]?.meeting
-              if (!now || now.state !== state || (speaker && now.speakerId !== speaker)) clearLive(id)
-            }
             if (!s.teamId) {
               const first = Object.values(s.world.teams).sort((a, b) => a.createdAt - b.createdAt)[0]
               if (first) {
@@ -169,10 +146,6 @@ export const useStore = create<State>()(
             }
             break
           }
-          case 'notice':
-            s.toasts.push({ id: ++toastSeq, event: ev.kind === 'review' ? { kind: 'review', taskId: ev.taskId, subId: ev.subId ?? '' } : { kind: ev.kind, taskId: ev.taskId } })
-            s.toasts = s.toasts.slice(-4)
-            break
         }
         // an open ghost company's chats read here stay read, whatever its computer still says
         if (island?.ghost && (ev.type === 'snapshot' || ev.type === 'patch')) {

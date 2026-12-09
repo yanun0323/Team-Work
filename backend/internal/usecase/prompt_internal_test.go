@@ -13,34 +13,10 @@ import (
 // Findings left in the model's thinking never reach the user, so every employee must be told to write them out.
 func TestEveryEmployeeIsToldTheUserCannotSeeTheirThinking(t *testing.T) {
 	t.Parallel()
-	for name, rules := range map[string]string{"task step": systemRules, "chat": chatRules, "airport chat": airportChatRules} {
+	for name, rules := range map[string]string{"chat": chatRules, "airport chat": airportChatRules} {
 		if !strings.Contains(rules, unseenThinkingRule) {
 			t.Errorf("%s rules lack unseenThinkingRule", name)
 		}
-	}
-}
-
-// The owner reads runs and employees by id, and the user would read those ids back unless told to use names.
-func TestOwnerIsToldToNameEmployeesNotIds(t *testing.T) {
-	t.Parallel()
-	if !strings.Contains(ownerRules, "call employees by their names") {
-		t.Error("ownerRules do not tell the owner to name employees, not their ids, to the user")
-	}
-}
-
-// The model decides what to ask while filling in the prompt, so the reminder to spell out its findings sits on that field.
-func TestAskUserPromptMustMakeSenseOnItsOwn(t *testing.T) {
-	t.Parallel()
-	var schema struct {
-		Properties map[string]struct {
-			Description string `json:"description"`
-		} `json:"properties"`
-	}
-	if err := json.Unmarshal([]byte(askUserSchema), &schema); err != nil {
-		t.Fatalf("askUserSchema is not valid JSON: %v", err)
-	}
-	if got := schema.Properties["prompt"].Description; got != askPromptHow {
-		t.Errorf("prompt description = %q, want askPromptHow", got)
 	}
 }
 
@@ -124,15 +100,6 @@ func TestLanguageRuleNamesEveryLanguage(t *testing.T) {
 	}
 }
 
-func TestReviewMayPrepareIgnoredDependenciesButNotChangeSource(t *testing.T) {
-	t.Parallel()
-	for _, want := range []string{"including read-only code review", "without changing tracked source, manifests or lockfiles", "Discussion steps remain read-only", "Report environment preparation failures separately", "If package manifests or lockfiles change"} {
-		if !strings.Contains(workTreeRule, want) {
-			t.Errorf("missing environment rule: %s", want)
-		}
-	}
-}
-
 func TestNewMemoryLeavesThePromptBeforeItUnchanged(t *testing.T) {
 	t.Parallel()
 	parts := func(notes ...string) promptParts {
@@ -140,7 +107,7 @@ func TestNewMemoryLeavesThePromptBeforeItUnchanged(t *testing.T) {
 		for i, n := range notes {
 			r.Memory = append(r.Memory, model.MemoryEntry{ID: fmt.Sprint("m", i), Text: n, Source: "work", At: 86400})
 		}
-		return promptParts{rules: "fixed rules\n", shared: "\n# Company rules\nshared\n", role: "\n# Your role\nrole\n", memory: (&Engine{w: model.NewWorld()}).memorySection(&model.Team{}, r), step: "\n# This step: x\ndo it\n"}
+		return promptParts{rules: "fixed rules\n", shared: "\n# Company rules\nshared\n", role: "\n# Your role\nrole\n", memory: (&Engine{w: model.NewWorld()}).memorySection(&model.Team{}, r)}
 	}
 	skills := []skill{{name: "tdd", description: "tests first", path: "/s/tdd/SKILL.md"}}
 	before, after := parts("old note"), parts("old note", "new note")
@@ -150,12 +117,12 @@ func TestNewMemoryLeavesThePromptBeforeItUnchanged(t *testing.T) {
 		t.Fatalf("memory must come last, after an unchanged start:\n%s\n---\n%s", a, b)
 	}
 	// Only the order changed: the employee is told the same sections as before.
-	for _, part := range []string{before.rules, before.shared, before.role, "\n# Repo role\n", skillsPrompt(skills), before.memory, before.step} {
+	for _, part := range []string{before.rules, before.shared, before.role, "\n# Repo role\n", skillsPrompt(skills), before.memory} {
 		if strings.Count(a, part) != 1 {
 			t.Fatalf("%q should appear once in:\n%s", part, a)
 		}
 	}
-	if len(a) != len(before.rules+before.shared+before.role+"\n# Repo role\n"+skillsPrompt(skills)+before.memory+before.step) {
+	if len(a) != len(before.rules+before.shared+before.role+"\n# Repo role\n"+skillsPrompt(skills)+before.memory) {
 		t.Fatal("compose added or dropped text")
 	}
 }

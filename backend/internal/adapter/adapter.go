@@ -11,7 +11,8 @@ import (
 
 // Store keeps entities as documents, and provider keys apart from them.
 type Store interface {
-	// With lazyConversations, conversation documents and tasks' conversations (taskActs) contain only kind and id.
+	// With lazyConversations, conversation documents, and the task conversations (taskActs) left from before tasks were
+	// removed, contain only kind and id.
 	LoadDocs(ctx context.Context, lazyConversations ...bool) ([]model.Doc, error)
 	LoadConversation(ctx context.Context, id string) ([]byte, error)
 	// LoadDoc reads one document, such as one LoadDocs left without its data.
@@ -146,28 +147,9 @@ type Git interface {
 	// Ignored says which of paths (relative, "/" separators, a folder ending in "/") git's ignore rules leave out; none
 	// when folder is no repo.
 	Ignored(ctx context.Context, folder string, paths []string) map[string]bool
-	// Worktree makes, or finds, the task's work tree at dir on a new branch off target. A tree it makes starts with
-	// the files git ignores in folder, cloned where the disk allows.
-	Worktree(ctx context.Context, folder, dir, branch, target string) error
-	// PrepareEnvironment prepares locked Node dependencies in the worktree, reporting progress before employees run.
-	PrepareEnvironment(ctx context.Context, folder, dir string, report func(string)) error
-	// Commit commits everything in the work tree under the user's own identity and returns HEAD. Nothing to commit is
-	// no failure.
-	Commit(ctx context.Context, dir, message string) (string, error)
-	// MergeTarget merges target into the work tree. conflict leaves the merge open for someone to resolve.
-	MergeTarget(ctx context.Context, dir, target string) (conflict bool, err error)
-	// FinishMerge commits a resolved merge; it fails while files are still unmerged.
-	FinishMerge(ctx context.Context, dir string) error
-	// Land moves target up to branch, fast-forward only.
-	Land(ctx context.Context, folder, branch, target string) error
-	// Remove deletes the work tree and its branch.
-	Remove(ctx context.Context, folder, dir, branch string) error
-	// ReadFile returns a text file's content as it was at commit.
-	ReadFile(ctx context.Context, folder, commit, path string) (string, error)
-	// Diff returns a text file at commit against the same file at base, every line kept; nil when base has no such file.
-	Diff(ctx context.Context, folder, base, commit, path string) ([]model.DiffLine, error)
-	// ReadImage returns a PNG, JPEG, GIF or WebP as it was at commit, with its media type.
-	ReadImage(ctx context.Context, folder, commit, path string) ([]byte, string, error)
+	// DropWorktree takes away a work tree left by a task from before tasks were removed, when it holds no change left
+	// uncommitted; its branch stays. removed is false when dir is no work tree or has such changes.
+	DropWorktree(ctx context.Context, dir string) (removed bool, err error)
 	// Fetch makes a local copy of repo at commit (or at its default branch) and returns where it is.
 	Fetch(ctx context.Context, repo, commit string) (string, error)
 	// Cached says whether repo at commit is already here, so Fetch would read it without the network.

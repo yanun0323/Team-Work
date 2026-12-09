@@ -84,6 +84,18 @@ func TestSummaryKeepsLatestReplyAndMentionsDetached(t *testing.T) {
 	}
 }
 
+// A chat's summary counts the replies employees wrote in it, the ones that failed aside, for its company's building.
+func TestSummaryCountsReplies(t *testing.T) {
+	t.Parallel()
+	c := &model.Chat{Messages: []model.ChatMessage{
+		{From: "user", Text: "嗨"}, {From: "agent", Text: "好"}, {From: "tool", Text: "read_file"},
+		{From: "agent", Text: "壞了", Failed: true}, {From: "agent", Text: "再一次"},
+	}}
+	if got := summarizeChat(c, nil, ChatHistory{}).History.Replies; got != 2 {
+		t.Fatalf("replies = %d", got)
+	}
+}
+
 func BenchmarkChatSummaryWork(b *testing.B) {
 	text := strings.Repeat("history 界 ", 3000)
 	b.Run("preview", func(b *testing.B) {

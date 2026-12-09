@@ -15,7 +15,7 @@ import (
 func TestDeletingABlueprintInUseMovesItsEmployees(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, func(req model.ModelRequest) (model.ModelReply, error) {
-		return call("submit_handoff", handoff), nil
+		return say("好"), nil
 	})
 	ctx := context.Background()
 	bp := r.owner.BlueprintID
@@ -100,8 +100,7 @@ func TestDeletingABlueprintInUseMovesItsEmployees(t *testing.T) {
 	projectCode(t, r.e.DeleteBlueprint(bp, to.ID), model.CodeNotFound)
 
 	// work from now on is by the new blueprint
-	r.task(r.flow.ID)
-	r.wait("a step asked", func(*model.World) bool { return len(r.fake.requests()) > 0 })
+	r.chat(r.owner.ID, "嗨")
 	if system := r.fake.requests()[0].System; !strings.Contains(system, "你是審查者") || strings.Contains(system, "你是開發者") {
 		t.Fatalf("not on the new blueprint:\n%s", system)
 	}

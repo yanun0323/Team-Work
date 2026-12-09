@@ -58,7 +58,7 @@ describe("the user's look", () => {
 })
 
 describe("the user's milestones", () => {
-  const stats = (s: Partial<ProfileStats> = {}): ProfileStats => ({ since: 0, tasksDone: 0, chats: 0, messages: 0, partners: [], usage, landmarks: [], ...s })
+  const stats = (s: Partial<ProfileStats> = {}): ProfileStats => ({ since: 0, chats: 0, messages: 0, replies: 0, partners: [], usage, landmarks: [], ...s })
 
   it('says there are none on a new island', () => {
     expect(renderToStaticMarkup(<MilestoneList stats={stats()} />)).toContain('還沒有使用紀錄')
@@ -73,10 +73,10 @@ describe("the user's milestones", () => {
   it('shows the big numbers and who the user works with most', () => {
     const look = defaultLook('ivy')
     const html = renderToStaticMarkup(<MilestoneList now={1 + 86400 * 3} stats={stats({
-      since: 1, tasksDone: 12, chats: 34, messages: 560, usage: { ...usage, calls: 3, tokens: 12_345, costUsd: 1.5 },
+      since: 1, chats: 34, messages: 560, replies: 1200, usage: { ...usage, calls: 3, tokens: 12_345, costUsd: 1.5 },
       partners: [{ id: 'ivy', name: 'Ivy', look, count: 7 }, { id: 'bo', name: 'Bo', look, count: 3 }],
     })} />)
-    for (const [label, value] of [['使用天數', '4'], ['完成任務', '12'], ['對話', '34'], ['你說的話', '560'], ['Token', '12.3K'], ['費用', '$1.50']]) {
+    for (const [label, value] of [['使用天數', '4'], ['對話', '34'], ['你說的話', '560'], ['員工回話', '1,200'], ['Token', '12.3K'], ['費用', '$1.50']]) {
       expect(html).toContain(`<dt>${label}</dt><dd>${value}</dd>`)
     }
     expect(html).toContain('最常合作')
@@ -84,16 +84,16 @@ describe("the user's milestones", () => {
   })
 
   it("shows the landmarks' roads: each stage reached by name and picture, the rest as question marks", () => {
-    const road = { kind: 'park' as const, stage: 1, value: 12, steps: [10, 50, 200] }
-    const html = renderToStaticMarkup(<MilestoneList stats={stats({ since: 1, tasksDone: 12, landmarks: [road] })} />)
+    const road = { kind: 'park' as const, stage: 1, value: 120, steps: [100, 1000, 10000] }
+    const html = renderToStaticMarkup(<MilestoneList stats={stats({ since: 1, replies: 120, landmarks: [road] })} />)
     expect(html).toContain('島上建設')
     expect(html).toContain('小型公園')
     expect(html).not.toContain('中型公園')
     expect(html.match(/<svg/g)).toHaveLength(1)
     expect(html.match(/>\?</g)).toHaveLength(2)
     // what each stage asks for, for a screen reader; the note shown on pointing says the same
-    expect(html).toContain('完成 10 個任務：已解鎖')
-    expect(html).toContain('完成 50 個任務：12 / 50')
+    expect(html).toContain('員工回話 100 次：已解鎖')
+    expect(html).toContain('員工回話 1,000 次：120 / 1,000')
     // with nowhere to show it, a stop reached is not a button that does something
     expect(html).not.toContain('aria-pressed')
     const shown = renderToStaticMarkup(<MilestoneList stats={stats({ since: 1, landmarks: [road] })} sight={{ shown: 'park', onShow: () => {} }} />)
@@ -106,12 +106,15 @@ describe("the user's milestones", () => {
     const w = useStore.getState().world
     const s = mockProfileStats(w)
     expect(s.chats).toBe(Object.keys(w.chats).length)
-    expect(s.tasksDone).toBe(Object.values(w.tasks).filter((t) => t.stage === 'done').length)
+    expect(s.replies).toBe(Object.values(w.chats).reduce((n, c) => n + c.messages.filter((m) => m.from === 'agent' && !m.failed).length, 0))
     expect(s.partners.length).toBeLessThanOrEqual(5)
     for (const p of s.partners) expect(w.replicas[p.id]?.name).toBe(p.name)
     expect(s.partners.map((p) => p.count)).toEqual(s.partners.map((p) => p.count).sort((a, b) => b - a))
     expect(s.landmarks.map((r) => r.kind)).toEqual(['park', 'hill', 'pond', 'dock', 'clock'])
-    expect(s.landmarks[0]).toEqual({ kind: 'park', stage: w.landmarks?.park?.stage ?? 0, value: s.tasksDone, steps: [10, 50, 200] })
+    // the park grows with the companies' chats alone, the airport's aside
+    const inCompanies = Object.values(w.chats).filter((c) => c.teamId).reduce((n, c) => n + c.messages.filter((m) => m.from === 'agent' && !m.failed).length, 0)
+    expect(inCompanies).toBeLessThan(s.replies)
+    expect(s.landmarks[0]).toEqual({ kind: 'park', stage: w.landmarks?.park?.stage ?? 0, value: inCompanies, steps: [100, 1000, 10000] })
     expect(s.landmarks.find((r) => r.kind === 'pond')?.value).toBe(s.chats)
   })
 })

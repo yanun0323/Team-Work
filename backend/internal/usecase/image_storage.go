@@ -177,13 +177,6 @@ func (e *Engine) storeHistoryImages(loading bool) error {
 				c.Queue[i].Images = images
 			}
 		}
-		for _, t := range e.w.Tasks {
-			images, err := e.storeImages(t.Images)
-			if err != nil {
-				return err
-			}
-			t.Images = images
-		}
 	}
 	for id, conv := range e.w.Conversations {
 		if !loading && !e.dirty[id] {

@@ -68,12 +68,9 @@ func TestAChangeThatCannotBeSavedFails(t *testing.T) {
 	if _, err := r.e.CreateChat(usecase.NewChat{TeamID: r.team.ID, ReplicaID: r.owner.ID, Text: "嗨"}); err == nil {
 		t.Fatal("a chat that was not saved was made")
 	}
-	if _, err := r.e.CreateTask(usecase.NewTask{Legacy: true, TeamID: r.team.ID, Title: "沒存到", WorkflowID: r.flow.ID}); err == nil {
-		t.Fatal("a task that was not saved was made")
-	}
 	time.Sleep(200 * time.Millisecond)
-	if w := r.world(); len(w.Chats) > 0 || len(w.Tasks) > 0 {
-		t.Fatalf("chats %v, tasks %v", w.Chats, w.Tasks)
+	if w := r.world(); len(w.Chats) > 0 {
+		t.Fatalf("chats %v", w.Chats)
 	}
 
 	// once the disk takes it again, the same change goes through and stays

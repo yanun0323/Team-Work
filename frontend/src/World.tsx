@@ -10,7 +10,7 @@ import { version } from '../package.json'
 import { guardUnload, leaveTeam } from './fileDrafts'
 import { placeOf, useOpenRequest, useSystemNotices } from './notices'
 import * as THREE from 'three'
-import { inTerminal, keepsEscape, officePeople, teamAlerts, teamWork } from './core/model'
+import { inTerminal, keepsEscape, officePeople, teamAlerts, teamReplies, teamWork } from './core/model'
 import { homeWorld, useStore } from './core/store'
 import { closeGhost as leaveGhost, usePeers } from './core/towers'
 import { createGhost, ghostsOf, ghostState, moveGhost, openGhost, opens, seedFeed, useFeeds, watchGhosts, type Feed } from './core/ghosts'
@@ -47,7 +47,7 @@ import { FADE_SECONDS } from './Fade'
 import { Island, useLand } from './Island'
 import { MapGrid } from './MapGrid'
 import { useProjectBytes, useProjectSizePolling, useSizesKnown } from './projectSize'
-import { canMove, dockFace, placeProblem, siteId, STAFFING_ID, STAFFING_LOT, CELL, cellCenter, POWER_TOWER, STAFFING, floorsOf, layoutTown, sameSpot, PLOT_CELLS, REACH_CELLS, randomLook, HALL_LIFT, TERMINAL, rectCenter, spotCenter, TREE_CELLS, type BuildingLook, type Spot, type Town } from './layout'
+import { canMove, decorOf, dockFace, placeProblem, siteId, STAFFING_ID, STAFFING_LOT, CELL, cellCenter, POWER_TOWER, STAFFING, floorsOf, layoutTown, sameSpot, PLOT_CELLS, REACH_CELLS, randomLook, HALL_LIFT, TERMINAL, rectCenter, spotCenter, TREE_CELLS, type BuildingLook, type Spot, type Town } from './layout'
 import { NewCompanySheet, Placer, PlotOutline, type GhostPick } from './NewCompany'
 import { request } from './core/backend'
 import { createTeam } from './core/domain/sim'
@@ -106,30 +106,26 @@ const NO_LABELS: LabelSpec[] = []
 /** The longest the screen's controls stay off it at startup waiting for the plane to bring the camera in. */
 const AWAY_LIMIT_MS = 15000
 
-/** Finished tasks per company. */
-const doneOf = (w: ReturnType<typeof useStore.getState>['world'], teamId: string) =>
-  Object.values(w.tasks).filter((t) => t.teamId === teamId && t.stage === 'done').length
-
 /**
  * Only what decides the town's shape: companies and ghost companies in order, their names, and the employees and
- * finished tasks that size and dress their buildings; and the landmarks grown. A ghost company's come from its
+ * replies that size and dress their buildings; and the landmarks grown. A ghost company's come from its
  * computer's follow (`ghostShape`).
  */
 function townKey(s: ReturnType<typeof useStore.getState>) {
   const w = homeWorld(s)
   return [
-    ...Object.values(w.teams).map((t) => [t.createdAt, `${t.id}\t${t.name}\t${Object.values(w.replicas).filter((r) => r.teamId === t.id).length}\t${doneOf(w, t.id)}\t${JSON.stringify(t.plot)}`] as const),
+    ...Object.values(w.teams).map((t) => [t.createdAt, `${t.id}\t${t.name}\t${Object.values(w.replicas).filter((r) => r.teamId === t.id).length}\t${decorOf(teamReplies(w, t.id))}\t${JSON.stringify(t.plot)}`] as const),
     ...ghostsOf(w).map((g) => [g.createdAt, `${g.id}\t${g.name}\t${g.peerId}\t${g.teamId}\t${JSON.stringify(g.plot)}`] as const),
   ].sort((a, b) => a[0] - b[0]).map((x) => x[1]).join('\n') + `\n${JSON.stringify(landmarksOf(w))}\n${staffingSpotOf(w)}`
 }
 
-/** The head count, finished tasks and name of each ghost company's company, as its computer's follow has them. */
+/** The head count, replies and name of each ghost company's company, as its computer's follow has them. */
 function ghostShape(home: WorldData, feeds: Record<string, Feed>) {
   return ghostsOf(home).map((g) => {
     const there = feeds[g.peerId]?.world
     const team = there?.teams[g.teamId]
     if (!there || !team) return `${g.id}`
-    return `${g.id}\t${team.name}\t${Object.values(there.replicas).filter((r) => r.teamId === g.teamId).length}\t${doneOf(there, g.teamId)}`
+    return `${g.id}\t${team.name}\t${Object.values(there.replicas).filter((r) => r.teamId === g.teamId).length}\t${decorOf(teamReplies(there, g.teamId))}`
   }).join('\n')
 }
 
@@ -142,7 +138,7 @@ function useRises(n: number) {
   return last.rises + (n > last.n ? 1 : 0)
 }
 
-/** Before a company's name, clear of the alerts on its corner: a grey ring spinning round how many chats and tasks it has under way; nothing while idle. */
+/** Before a company's name, clear of the alerts on its corner: a grey ring spinning round how many of its chats are being replied to; nothing while idle. */
 /**
  * Which corners of the main screen slide away. The top right goes under anything over the map; the top left stays beside
  * a drawer on the right, and goes only once a sheet covers the left too, the help is open, or the screen is too narrow
@@ -164,8 +160,8 @@ function useNarrow() {
   }, () => typeof matchMedia === 'function' && matchMedia(NARROW).matches)
 }
 
-export function TagWork({ chats, tasks }: ReturnType<typeof teamWork>) {
-  const n = chats + tasks
+/** On a company's tag: how many of its chats are being replied to now. */
+export function TagWork({ n }: { n: number }) {
   if (!n) return null
   const label = tr('{n} 件工作進行中', { n })
   return (
@@ -198,7 +194,7 @@ export function GhostTag({ name, right, ghost, state, there, face, owner }: {
   const said = GHOST_STATE[state]
   return (
     <span className={`fx-tag fx-tag-ghost${right ? ' fx-tag-right' : ''}${reached ? '' : ' fx-tag-ghost-off'}`}>
-      {reached && <TagWork {...teamWork(there!, ghost.teamId)} />}
+      {reached && <TagWork n={teamWork(there!, ghost.teamId)} />}
       <PeerFace look={face} name={owner} size={14} />
       {name}
       {state === 'view' && (
@@ -213,10 +209,10 @@ export function GhostTag({ name, right, ghost, state, there, face, owner }: {
   )
 }
 
-/** On a company's tag: its unread chats and the tasks waiting for a reply, apart. */
-export function TagAlerts({ waitingChats, waitingTasks }: ReturnType<typeof teamAlerts>) {
-  const chatRises = useRises(waitingChats), taskRises = useRises(waitingTasks)
-  if (!waitingChats && !waitingTasks) return null
+/** On a company's tag: its chats waiting on the user. */
+export function TagAlerts({ waitingChats }: ReturnType<typeof teamAlerts>) {
+  const chatRises = useRises(waitingChats)
+  if (!waitingChats) return null
   return (
     <span className="fx-tag-alerts">
       {waitingChats > 0 && (
@@ -224,12 +220,6 @@ export function TagAlerts({ waitingChats, waitingTasks }: ReturnType<typeof team
           <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M1.5 2h9v6.5H5L2.5 10.8V8.5h-1z" fill="currentColor" /></svg>
           <span aria-hidden="true">{count(waitingChats)}</span>
           <span className="fx-sr">{tr('{n} 則對話待處理', { n: waitingChats })}</span>
-        </span>
-      )}
-      {waitingTasks > 0 && (
-        <span key={`task-${taskRises}`} className="fx-badge fx-tag-alert" title={tr('{n} 個任務待回覆', { n: waitingTasks })}>
-          <span aria-hidden="true">{count(waitingTasks)}</span>
-          <span className="fx-sr">{tr('{n} 個任務待回覆', { n: waitingTasks })}</span>
         </span>
       )}
     </span>
@@ -260,9 +250,9 @@ export function World() {
   // the simulation changes the world ten times a second; rebuild the town only when its shape changes
   const key = useStore(townKey)
   const ghostKey = useFeeds((f) => ghostShape(homeWorld(useStore.getState()), f))
-  // each project's size, asked again whenever a task is finished; only a change of storeys reshapes the town
+  // each project's size, asked again whenever an employee has replied, as they may have committed; only a change of storeys reshapes the town
   const teamIds = useStore((s) => Object.keys(homeWorld(s).teams).sort().join('\n'))
-  useProjectSizePolling(teamIds, useStore((s) => String(Object.values(homeWorld(s).tasks).filter((t) => t.stage === 'done').length)))
+  useProjectSizePolling(teamIds, useStore((s) => { const w = homeWorld(s); return String(Object.keys(w.teams).reduce((n, id) => n + teamReplies(w, id), 0)) }))
   const landing = useLanding(teamIds)
   const floorsKey = useProjectBytes((b) => Object.keys(b).sort().map((id) => `${id}:${floorsOf(b[id])}`).join())
   const town = useMemo(() => {
@@ -274,7 +264,7 @@ export function World() {
     const bytes = useProjectBytes.getState()
     const members = (w: WorldData, id: string) => Object.values(w.replicas).filter((r) => r.teamId === id).length
     const lots = [
-      ...Object.values(w.teams).map((t) => ({ createdAt: t.createdAt, lot: { id: t.id, name: t.name, members: members(w, t.id), done: doneOf(w, t.id), bytes: bytes[t.id], ...t.plot } })),
+      ...Object.values(w.teams).map((t) => ({ createdAt: t.createdAt, lot: { id: t.id, name: t.name, members: members(w, t.id), replies: teamReplies(w, t.id), bytes: bytes[t.id], ...t.plot } })),
       // a ghost company's building is sized and dressed as its company is, on its own computer
       ...ghostsOf(w).map((g) => {
         const there = feeds[g.peerId]?.world
@@ -282,7 +272,7 @@ export function World() {
         return {
           createdAt: g.createdAt,
           lot: {
-            id: g.id, name: team?.name ?? g.name, members: team ? members(there!, g.teamId) : 0, done: team ? doneOf(there!, g.teamId) : 0,
+            id: g.id, name: team?.name ?? g.name, members: team ? members(there!, g.teamId) : 0, replies: team ? teamReplies(there!, g.teamId) : 0,
             bytes: bytes[g.id], ...g.plot, ghost: { peerId: g.peerId, teamId: g.teamId },
           },
         }
@@ -434,7 +424,7 @@ export function World() {
   }, [])
   useEffect(() => presence.current?.tell(), [place])
   // a clicked notification: whatever is under way on the map gives way, then its company or the airport opens, which
-  // opens the task or chat itself. One gone by now opens nothing; declining to leave unsaved files stays put
+  // opens the chat itself. One gone by now opens nothing; declining to leave unsaved files stays put
   const asked = useOpenRequest((s) => s.asked)
   const loaded = useStore((s) => s.loaded)
   useEffect(() => {
@@ -659,7 +649,7 @@ export function World() {
   // the empty id is the airport's chats
   const alerts = useStore((s) => ['', ...Object.keys(homeWorld(s).teams)].map((id) => {
     const a = teamAlerts(homeWorld(s), id), b = teamWork(homeWorld(s), id)
-    return `${id}\t${a.waitingChats}\t${a.waitingTasks}\t${b.chats}\t${b.tasks}`
+    return `${id}\t${a.waitingChats}\t${b}`
   }).join('\n'))
   // the ghost companies' tags, from their computers' follows and how each computer stands
   const peers = usePeers((s) => s.peers)
@@ -691,7 +681,7 @@ export function World() {
     const airport: LabelSpec = {
       id: 'fusion-airport', at: [ax + AIRPORT_TAG[0], AIRPORT_TAG[1], az + AIRPORT_TAG[2]],
       tone: hovered === AIRPORT_ID && !open && !settingsOpen && !placing && !editing ? 'fusion lifted' : 'fusion',
-      text: <span className={visitorsAt(visitors, 'airport').length ? 'fx-tag fx-tag-visited' : 'fx-tag'}><TagWork {...teamWork(homeWorld(useStore.getState()), '')} />{tr('機場')}<TagAlerts {...teamAlerts(homeWorld(useStore.getState()), '')} /><TagVisitors names={visitorsAt(visitors, 'airport')} /></span>,
+      text: <span className={visitorsAt(visitors, 'airport').length ? 'fx-tag fx-tag-visited' : 'fx-tag'}><TagWork n={teamWork(homeWorld(useStore.getState()), '')} />{tr('機場')}<TagAlerts {...teamAlerts(homeWorld(useStore.getState()), '')} /><TagVisitors names={visitorsAt(visitors, 'airport')} /></span>,
       onClick: selectAirport,
     }
     const tower: LabelSpec = {
@@ -720,7 +710,7 @@ export function World() {
         // the slip is an inner element: tilting the button itself would swing it round the screen corner,
         // because its tilt applies after the transform that places it. The tilt goes by the company's place
         // in town, so it doesn't change when the open company's tag leaves
-        text: <span className={`${i % 2 ? 'fx-tag' : 'fx-tag fx-tag-right'}${visitorsAt(visitors, `team:${l.id}`).length ? ' fx-tag-visited' : ''}`}><TagWork {...teamWork(homeWorld(useStore.getState()), l.id)} />{l.name}<TagAlerts {...teamAlerts(homeWorld(useStore.getState()), l.id)} /><TagVisitors names={visitorsAt(visitors, `team:${l.id}`)} /></span>,
+        text: <span className={`${i % 2 ? 'fx-tag' : 'fx-tag fx-tag-right'}${visitorsAt(visitors, `team:${l.id}`).length ? ' fx-tag-visited' : ''}`}><TagWork n={teamWork(homeWorld(useStore.getState()), l.id)} />{l.name}<TagAlerts {...teamAlerts(homeWorld(useStore.getState()), l.id)} /><TagVisitors names={visitorsAt(visitors, `team:${l.id}`)} /></span>,
         // with a company open, another company's tag goes straight to that company
         onClick: () => (helpOpen ? close() : editing ? pickMoving(l.id) : placing ? close() : settingsOpen ? close() : setSelected(l.id)),
       }

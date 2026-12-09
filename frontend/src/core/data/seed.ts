@@ -1,15 +1,10 @@
-// Fake starting world. Tasks are pre-run so the board opens with something in every column.
+// Fake starting world: two companies with their employees, and chats under way in them and at the airport.
 
-import { autoLayout } from '../domain/graph'
 import { mockThinking } from '../../providers'
-import { fixedSteps, installPresets } from './presets'
+import { installPresets } from './presets'
 import { mockText } from './mockText'
-import {
-  adoptSources, AIRPORT_STAFF_LOOK, controlOwnerTask, createTask, createTeam, hire, mergeTask, newWorkflow, ownerSeed, pauseTask, postActivity, remember, resumeTask, REPLY_TIME, sayInTalk, sayToOwner, subsOf, tick,
-} from '../domain/sim'
-import { makeHandoff, roleOf } from '../domain/content'
-import { nodeOf } from '../domain/graph'
-import type { Blueprint, GitSource, Locale, Look, ModelProvider, Replica, Workflow, WorkflowNode, World } from '../domain/types'
+import { adoptSources, AIRPORT_STAFF_LOOK, createTeam, hire, remember, tick } from '../domain/sim'
+import type { Blueprint, GitSource, Locale, Look, ModelProvider, Replica, World } from '../domain/types'
 
 const look = (shirt: string, pants: string, extra: Look['extra']): Look => ({
   skin: '#f2c9a0', hair: '#2b1d14', shirt, pants, extra,
@@ -103,23 +98,12 @@ const blueprints = (L: Pick): Blueprint[] => [
   },
 ]
 
-function node(
-  id: string, kind: WorkflowNode['kind'], name: string, prompt: string, replicaIds: string[],
-  extra: Partial<WorkflowNode> = {},
-): WorkflowNode {
-  return {
-    id, kind, name, prompt, replicaIds, handoff: 'all', join: 'all',
-    pos: { x: 0, y: 0 }, ...extra,
-  }
-}
-
 /** The sample world, written in `language`; both run the same, with the same random draws. */
 export function seedWorld(language: Locale = 'zh'): World {
   const L = inLanguage(language)
-  const { startName, startPrompt: START_PROMPT, endName, endPrompt: END_PROMPT, talkPrompt: TALK_PROMPT } = fixedSteps(language)
   const BLUEPRINTS = blueprints(L)
   const w: World = {
-    now: 0, seq: 100, language, teams: {}, providers: {}, blueprints: {}, sources: {}, replicas: {}, workflows: {}, tasks: {}, subTasks: {}, chats: {},
+    now: 0, seq: 100, language, teams: {}, providers: {}, blueprints: {}, sources: {}, replicas: {}, chats: {},
     nextDriftAt: 75, rng: 20261028, events: [],
   }
   for (const p of providers(L)) w.providers[p.id] = structuredClone(p)
@@ -141,50 +125,11 @@ export function seedWorld(language: Locale = 'zh'): World {
   const juno = hire(w, shop.id, 'bp-developer', 'Juno', { ...BLUEPRINTS[1].look, hair: '#c99a4a' }, { model: 'gpt-5.5-codex' })
   const ivy = hire(w, shop.id, 'bp-writer', 'Ivy', { ...BLUEPRINTS[2].look, skin: '#8d5a3b', hair: '#1c1c1c' }, { model: 'claude-sonnet-5' })
   const rex = hire(w, shop.id, 'bp-reviewer', 'Rex', { ...BLUEPRINTS[3].look, hair: '#5a3a22' }, { model: 'gpt-5.5' })
-  remember(w, mira.id, L('使用者偏好先看一句話結論，再看細節。', 'The user likes a one-line conclusion first, then the details.'), 'review', undefined, true)
-  remember(w, mira.id, L('專案的 UI 元件都在 src/components，樣式用 CSS Modules。', 'UI components live in src/components and use CSS Modules.'), 'retro')
+  remember(w, mira.id, L('使用者偏好先看一句話結論，再看細節。', 'The user likes a one-line conclusion first, then the details.'), 'chat', true)
+  remember(w, mira.id, L('專案的 UI 元件都在 src/components，樣式用 CSS Modules。', 'UI components live in src/components and use CSS Modules.'), 'chat')
   remember(w, kai.id, L('src/legacy/ 不要改，之後會整個移除。', 'Leave src/legacy/ alone; it will be removed.'), 'user')
-  remember(w, kai.id, L('測試指令是 npm test，快照過期要先確認再用 -u 更新。', 'Tests run with npm test; check an out-of-date snapshot before updating it with -u.'), 'work')
+  remember(w, kai.id, L('測試指令是 npm test，快照過期要先確認再用 -u 更新。', 'Tests run with npm test; check an out-of-date snapshot before updating it with -u.'), 'chat')
   remember(w, rex.id, L('公司規定 PR 不能有 console.log。', 'Company rule: no console.log in a PR.'), 'user')
-
-  // The workflow from the hand-drawn sketch: task → research → report / dev, plus a review join.
-  const main = newWorkflow(w, L('研究後開發', 'Research, then build'))
-  const start = node('n-start', 'work', startName, START_PROMPT, [mira.id])
-  const review = node('n-review', 'work', endName, END_PROMPT, [rex.id], { join: 'any' })
-  main.nodes = [start, review]
-  main.nodes.push(
-    node('n-research', 'work', L('研究', 'Research'), L('調查現有程式與做法，比較方案並給出建議。', 'Look into the code and how things are done, compare options and recommend one.'), [mira.id], { handoff: 'pickOne' }),
-    node('n-report', 'work', L('報告', 'Report'), L('把研究結果寫成給人看的報告，放在 docs/reports/。', 'Write the research up as a report people can read, in docs/reports/.'), [ivy.id]),
-    node('n-dev', 'work', L('開發', 'Develop'), L('依研究結論實作，附測試，小步提交。', 'Build what the research concluded, with tests, in small commits.'), [kai.id]),
-  )
-  main.edges = [
-    { id: 'e1', from: start.id, to: 'n-research', condition: '' },
-    { id: 'e2', from: 'n-research', to: 'n-report', condition: L('只需要結論或建議，不需要改程式', 'Only a conclusion or advice is needed; no code changes') },
-    { id: 'e3', from: 'n-research', to: 'n-dev', condition: L('需要修改程式', 'The code needs to change') },
-    { id: 'e4', from: 'n-report', to: review.id, condition: '' },
-    { id: 'e5', from: 'n-dev', to: review.id, condition: '' },
-  ]
-  autoLayout(main)
-
-  const bugfix: Workflow = {
-    id: 'wf-bugfix', name: L('修 Bug', 'Fix a bug'),
-    nodes: [
-      node('b-start', 'work', startName, START_PROMPT, [juno.id]),
-      node('b-repro', 'work', L('重現', 'Reproduce'), L('寫一個會失敗的測試重現 bug。', 'Write a failing test that reproduces the bug.'), [juno.id]),
-      node('b-logs', 'work', L('查紀錄', 'Check logs'), L('查錯誤紀錄與最近的 commit，找出可能原因。', 'Check the error logs and recent commits for likely causes.'), [theo.id]),
-      node('b-fix', 'work', L('修正', 'Fix'), L('讓失敗的測試通過，不改無關的程式。', 'Make the failing test pass without touching unrelated code.'), [kai.id], { join: 'all' }),
-      node('b-review', 'work', endName, END_PROMPT, [rex.id]),
-    ],
-    edges: [
-      { id: 'be1', from: 'b-start', to: 'b-repro', condition: '' },
-      { id: 'be2', from: 'b-start', to: 'b-logs', condition: '' },
-      { id: 'be3', from: 'b-repro', to: 'b-fix', condition: '' },
-      { id: 'be4', from: 'b-logs', to: 'b-fix', condition: '' },
-      { id: 'be5', from: 'b-fix', to: 'b-review', condition: '' },
-    ],
-  }
-  autoLayout(bugfix)
-  w.workflows[bugfix.id] = bugfix
 
   // ---------- team 2: docs site ----------
   const docs = createTeam(w, {
@@ -192,98 +137,14 @@ export function seedWorld(language: Locale = 'zh'): World {
   })
   const ada = hire(w, docs.id, 'bp-writer', 'Ada', { ...BLUEPRINTS[2].look, hair: '#d9d4c7' }, { model: 'claude-sonnet-5' })
   const leo = hire(w, docs.id, 'bp-reviewer', 'Leo', { ...BLUEPRINTS[3].look, skin: '#e0ac7e' }, { model: 'gpt-5.5' })
-  const dwf = newWorkflow(w, L('寫文件', 'Write docs'))
-  const dstart = node('d-start', 'work', startName, START_PROMPT, [leo.id])
-  const dreview = node('d-review', 'work', endName, END_PROMPT, [leo.id])
-  dwf.nodes = [dstart, dreview]
-  dwf.nodes.push(
-    node('d-talk', 'talk', L('討論大綱', 'Discuss the outline'), TALK_PROMPT, [ada.id, leo.id]),
-    node('d-write', 'work', L('撰寫文件', 'Write docs'), L('依需求撰寫或更新文件頁面。', 'Write or update the doc pages the task asks for.'), [ada.id]),
-  )
-  dwf.edges = [
-    { id: 'de1', from: dstart.id, to: 'd-talk', condition: '' },
-    { id: 'de3', from: 'd-talk', to: 'd-write', condition: '' },
-    { id: 'de2', from: 'd-write', to: dreview.id, condition: '' },
-  ]
-  autoLayout(dwf)
 
-  // ---------- tasks at different stages ----------
-  const run = (seconds: number) => {
-    for (let i = 0; i < seconds * 2; i++) tick(w, 0.5)
-  }
-  const calm = { ask: undefined, fail: undefined, sendBack: undefined }
-  // a new task waits in 待辦; the demo's tasks are already under way
-  const begin = (input: Parameters<typeof createTask>[1]) => {
-    const t = createTask(w, input)
-    resumeTask(w, t.id)
-    return t
-  }
-  const quick = { ...calm, duration: 14 }
-
-  const done = begin({
-    teamId: shop.id, title: L('首頁加上季節活動橫幅', 'Add a seasonal banner to the home page'), description: L('首頁頂部放活動橫幅，可以關閉。', 'Put a promotion banner at the top of the home page, one people can close.'),
-    workflowId: main.id, ownerId: rex.id,
-    // the review sends 開發 back once, and 開發 sends it on back to 研究
-    overrides: {
-      '*': { ...quick, route: 1, costRate: 0.01 },
-      [review.id]: { sendBack: { roll: 0.2, reason: L('空購物車時橫幅位置會跑掉，修正後再送審。', 'The banner moves out of place when the cart is empty; fix it and send it again.') } },
-      'n-dev': { sendBack: { roll: 0.1, reason: L('研究結論沒提到可以關閉橫幅，要重新確認做法。', 'The research never said the banner can be closed; the approach needs checking again.') } },
-    },
-  })
-  const report = begin({
-    teamId: shop.id, title: L('評估結帳頁改版', 'Assess a checkout redesign'), description: L('評估把結帳改成單頁的成本與風險，先不要動程式。', 'Weigh the cost and risk of a one-page checkout; no code changes yet.'),
-    workflowId: main.id, ownerId: ivy.id, overrides: { '*': { ...quick, route: 0 } },
-  })
-  run(170)
-  mergeTask(w, done.id)
-  run(30)
-
-  begin({
-    teamId: shop.id, title: L('購物車數量不會更新', 'Cart count does not update'), description: L('加入商品後，右上角的數量要重新整理才會變。', 'After adding an item, the count at the top right only changes after a reload.'),
-    workflowId: bugfix.id, ownerId: rex.id,
-    overrides: {
-      '*': { ...calm, duration: 26 },
-      'b-review': { sendBack: { roll: 0.2, reason: L('少了數量為 0 時的測試，補上再送審。', 'No test for a count of 0; add one and send it again.') } },
-    },
-  })
-  begin({
-    teamId: shop.id, title: L('商品頁加上評論區', 'Add reviews to product pages'), description: L('商品頁下方顯示評論與星等，可以分頁。', 'Show reviews and star ratings under each product, with pages.'),
-    workflowId: main.id, ownerId: mira.id,
-    overrides: {
-      '*': { ...calm, route: 1, duration: 20 },
-      [start.id]: { ...calm, duration: 8, ask: { p: 0.5, prompt: L('任務沒有寫完成期限，要以什麼為準？', 'The task gives no deadline. What should I aim for?'), options: L(['本週內', '下個版本', '不急，品質優先'], ['This week', 'The next release', 'No rush, quality first']) } },
-    },
-    mergeConflict: true,
-  })
-  const quickstart = begin({
-    teamId: docs.id, title: L('新增快速開始頁', 'Add a quick start page'), description: L('五分鐘內跑起第一個範例。', 'Get the first example running in five minutes.'),
-    workflowId: dwf.id, ownerId: leo.id,
-    overrides: { '*': { ...calm, duration: 30 }, [dstart.id]: { ...calm, duration: 8 }, 'd-talk': { duration: 6 } },
-  })
-  const paused = begin({
-    teamId: shop.id, title: L('整理 API 錯誤訊息', 'Tidy up API error messages'), description: L('所有錯誤訊息統一格式，並補上英文。', 'Give every error message one format, and add translations.'),
-    workflowId: main.id, ownerId: ivy.id, overrides: { '*': { ...calm, route: 1 } },
-  })
-  run(16)
-  pauseTask(w, paused.id)
-  // the question about a deadline stays open: it waits on the user's reply
-  run(6)
-  const talkSub = Object.values(w.subTasks).find((s) => s.taskId === quickstart.id && s.review?.kind === 'talk')
-
-  begin({
-    teamId: shop.id, title: L('搜尋支援注音輸入', 'Support IME input in search'), description: L('輸入注音時不要觸發搜尋，等選字完成。', 'Do not search while an IME is composing; wait until the word is picked.'),
-    workflowId: main.id, ownerId: juno.id, overrides: { '*': { ...calm, route: 1 } },
-  })
-  // the outline is talked over with the user and Leo: Ada opens it as chair, the user has asked them both, and both have replied
-  run(4)
-  if (talkSub) sayInTalk(w, talkSub.id, L('@All 主要讀者是第一次用的開發者，只要涵蓋安裝和第一個範例。', '@All The readers are developers new to it; just cover installing and the first example.'), [leo.id, ada.id])
-  run(2 * REPLY_TIME + 1)
-  void report
+  // some time in use, so the chats below are not the island's first moment
+  for (let i = 0; i < 400; i++) tick(w, 0.5)
 
   // a meeting under way: @All, the chair alone, someone mentioned in, and the chair's question waiting on the user
   const said = (by: string, text: string) => ({ at: w.now, from: 'agent' as const, by, text })
   const asked = (text: string, mentions?: string[]) => ({ at: w.now, from: 'user' as const, text, ...(mentions ? { mentions } : {}) })
-  const guest = (r: typeof kai) => ({ replicaId: r.id, name: r.name, look: r.look, model: r.model })
+  const guest = (r: Replica) => ({ replicaId: r.id, name: r.name, look: r.look, model: r.model })
   w.chats['chat-meeting'] = {
     id: 'chat-meeting', teamId: shop.id, replicaId: mira.id, name: mira.name, look: mira.look, model: mira.model,
     title: L('結帳頁改版討論', 'Checkout redesign'), tokens: 18400, createdAt: w.now, unread: true,
@@ -318,115 +179,32 @@ export function seedWorld(language: Locale = 'zh'): World {
     ],
   }
 
-  // a task its owner runs, written partway: Mira took in two steps and gave Kai the third; the user set a limit, and
-  // Mira asks the user whether someone outside the task may join
-  const coupon = createTask(w, {
-    teamId: shop.id, title: L('結帳頁加上優惠碼', 'Add promo codes to checkout'), description: L('結帳頁可以輸入優惠碼，折扣即時反映在總額。', 'Let people enter a promo code at checkout, with the discount in the total at once.'),
-    workflowId: main.id, ownerId: mira.id, orchestration: 'owner', overrides: { '*': { ...calm, route: 1, duration: 40 } },
-  })
-  const c = coupon.coordination!
-  const { dispatchStep, handBack, ownerSays, taskEvent, holdMeeting, endMeeting } = ownerSeed
-  const step = (id: string) => nodeOf(coupon.workflow, id)!
-  let clock = w.now - 1500
-  // each line a minute or two after the last
-  const stamp = <T extends { at: number }>(x: T, gap = 90) => { clock += gap; x.at = clock; return x }
-  const last = () => stamp(w.mockActivity![coupon.id].at(-1)!)
-  controlOwnerTask(w, coupon.id, { requestId: 'seed-start', action: 'resume', planVersion: c.planVersion, controlVersion: c.controlVersion })
-  c.startedAt = stamp({ at: 0 }).at
-  for (const a of w.mockActivity![coupon.id]) a.at = clock
-  stamp(ownerSays(w, coupon, L('我先請自己整理需求，確認優惠碼的規則後再決定怎麼做。', 'I will sort out the requirements myself first, then decide how to go about the promo code rules.')), 30)
-  const finish = (nodeId: string) => {
-    const s = subsOf(w, coupon.id).find((x) => x.nodeId === nodeId)!
-    last()
-    s.startedAt = clock
-    s.status = 'complete'
-    s.progress = 1
-    s.attempts = 1
-    s.costUsd = 0.21
-    s.tokens = 21400
-    s.routed = true
-    s.endedAt = (clock += 240)
-    s.handoff = makeHandoff(w, roleOf(step(nodeId)), coupon, step(nodeId))
-    delete s.executionState
-    handBack(w, coupon, s)
-    last()
-    s.ownerReview = 'accepted'
-    taskEvent(w, coupon, 'accepted', L('{owner} 接受「{step}」的交付', '{owner} accepted "{step}"'), { owner: mira.name, step: step(nodeId).name }, { subId: s.id, nodeId })
-    last()
-    return s
+  // a chat in the docs company, read, with Leo checking Ada's page
+  w.chats['chat-docs'] = {
+    id: 'chat-docs', teamId: docs.id, replicaId: ada.id, name: ada.name, look: ada.look, model: ada.model,
+    title: L('新增快速開始頁', 'A quick start page'), tokens: 9100, createdAt: w.now,
+    guests: [guest(leo)],
+    messages: [
+      asked(L('幫我寫一頁快速開始，讓人五分鐘內跑起第一個範例。', 'Write a quick start page that gets the first example running in five minutes.')),
+      said(ada.id, L('寫好了，放在 docs/quick-start.md：安裝、建立專案、跑第一個範例，共三步。', 'Done, in docs/quick-start.md: install, make a project, run the first example. Three steps.')),
+      asked(L('@Leo 幫忙看一下', '@Leo Have a look'), [leo.id]),
+      said(leo.id, L('照著跑過一次，第二步少了 cd 進資料夾，其他沒問題。', 'Ran through it once: step two is missing the cd into the folder; the rest works.')),
+      said(ada.id, L('已補上 cd 那一行。', 'Added the cd line.')),
+    ],
   }
-  dispatchStep(w, coupon, start.id, [])
-  const scoped = finish(start.id)
-  dispatchStep(w, coupon, 'n-research', [scoped])
-  const researched = finish('n-research')
-  stamp(ownerSays(w, coupon, L('研究結論是要改程式，報告這步略過，我派 Kai 開發。', 'The research says the code has to change, so the report step is left out; Kai develops it.')))
-  // Mira holds a meeting in the conversation: the words in it, said in turn, the user's too
-  type Said = [by: Replica | null, zh: string, en: string, mentions?: Replica[]]
-  const meet = (id: string, topic: string, guests: Replica[], words: Said[]) => {
-    coupon.workflow.nodes.push({ id, kind: 'talk', name: topic, prompt: '', replicaIds: guests.map((g) => g.id), handoff: 'all', join: 'any', pos: { x: 0, y: 0 } })
-    const s = holdMeeting(w, coupon, id, topic, guests.map((g) => g.id))
-    last()
-    delete w.mockMeetingQueue![s.id]
-    for (const [by, zh, en, mentions] of words) {
-      postActivity(w, coupon, {
-        kind: 'meeting', from: by ? 'agent' : 'user', text: L(zh, en), meetingVersion: 2, meetingPart: 'speech', meetingId: s.id, subId: s.id, nodeId: id,
-        ...(by ? { by: by.id, name: by.name, look: { ...by.look } } : {}), ...(mentions ? { mentions: mentions.map((r) => r.id) } : {}),
-      })
-      last()
-      if (by) { s.meeting!.callsInBatch++; s.meeting!.callsTotal++; s.costUsd += 0.01; s.tokens += 1200 }
-    }
-    s.meeting!.speakerId = undefined
-    return s
+
+  // a chat at the shop, the reply on its way
+  w.chats['chat-cart'] = {
+    id: 'chat-cart', teamId: shop.id, replicaId: kai.id, name: kai.name, look: kai.look, model: kai.model,
+    title: L('購物車數量不會更新', 'Cart count does not update'), tokens: 4300, createdAt: w.now,
+    messages: [
+      asked(L('加入商品後，右上角的數量要重新整理才會變，幫我修。', 'After adding an item, the count at the top right only changes after a reload. Please fix it.')),
+    ],
+    replyAt: w.now + 30,
   }
-  const rules = meet('n-meet-rules', L('優惠碼規則', 'Promo code rules'), [kai, rex], [
-    [mira, '要先定下優惠碼能不能疊加，Kai、Rex 各說一下看法。', 'We need to settle whether promo codes stack. Kai, Rex, your views?'],
-    [kai, '不疊加比較好做，總額計算只要處理一個折扣。', 'Not stacking is simpler: the total handles one discount.'],
-    [rex, '同意，但要測試同時輸入兩組碼時的錯誤訊息。', 'Agreed, but test the error when two codes are entered.'],
-  ])
-  const ruled = stamp(postActivity(w, coupon, {
-    kind: 'meeting', from: 'agent', text: L('結論：一次只能用一組優惠碼；輸入第二組時取代第一組並提示。', 'Conclusion: one promo code at a time; a second replaces the first, with a notice.'),
-    meetingVersion: 2, meetingPart: 'summary', meetingId: rules.id, subId: rules.id, nodeId: rules.nodeId, by: mira.id, name: mira.name, look: { ...mira.look },
-  }))
-  endMeeting(w, coupon, rules as typeof rules & { meeting: NonNullable<typeof rules.meeting> }, ruled.text, ruled.id)
-  last()
-  rules.ownerReview = 'accepted'
-  rules.routed = true
-  dispatchStep(w, coupon, 'n-dev', [researched])
-  last()
-  const told = sayToOwner(w, coupon.id, { requestId: 'seed-limit', text: L('優惠碼不要分大小寫，過期的要說明原因。', 'Promo codes ignore case, and an expired one says why.') })
-  stamp(told.activity, 200)
-  for (const op of c.operations) op.status = 'applied'
-  stamp(ownerSays(w, coupon, L('收到，已記成這個任務的限制，也轉告 Kai。', 'Got it. That is now a limit on this task, and I have told Kai.')), 40)
-  c.facts.push({ id: 'fact-case', kind: 'constraint', text: told.activity.text, sourceActivityIds: [told.activity.id] })
-  const prompt = L('Kai 想請 Theo 一起補付款流程的測試，但 Theo 不在這個任務的人員名單。要讓 Theo 加入嗎？', 'Kai would like Theo to help test the payment flow, but Theo is not on this task. May Theo join?')
-  const ask = stamp(postActivity(w, coupon, { kind: 'question', from: 'agent', text: prompt, by: mira.id, name: mira.name, look: { ...mira.look }, questionId: 'q-theo' }), 60)
-  c.questions.push({
-    id: 'q-theo', activityId: ask.id, prompt, options: [{ id: 'approve' }, { id: 'reject' }], kind: 'approval', audience: 'user', planVersion: c.planVersion, createdAt: ask.at,
-  })
-  // a meeting under way now, which Mira chairs: the user asked Ivy, who answered, and Mira went on
-  meet('n-meet-errors', L('過期優惠碼的錯誤訊息', 'The error for an expired code'), [ivy, kai], [
-    [mira, '過期的優惠碼要說明原因，我們來定錯誤訊息怎麼寫。', 'An expired code says why. Let us settle how the error reads.'],
-    [null, '@Ivy 你覺得要不要寫出過期日期？', '@Ivy Should it show the date it expired?', [ivy]],
-    [ivy, '要，寫「這組優惠碼已在 3 月 1 日到期」，比只說無效清楚。', 'Yes: "This code expired on 1 March" says more than "invalid".'],
-    [mira, '好，Kai 確認一下日期格式能跟著語言走嗎？', 'Good. Kai, can the date follow the language?'],
-  ])
-  c.ownerCostUsd = 0.09
-  c.ownerTokens = 11800
-  c.ownerState = 'idle'
-  // the sample clock has run only a few minutes: fit the times written above into them, the last a moment ago
-  const first = c.startedAt!
-  const fit = (t: number) => Math.round(w.now * 0.15 + ((t - first) / Math.max(1, clock - first)) * (w.now * 0.85 - 20))
-  for (const a of w.mockActivity![coupon.id]) a.at = fit(a.at)
-  for (const s of subsOf(w, coupon.id)) {
-    if (s.startedAt !== undefined && s.status === 'complete') s.startedAt = fit(s.startedAt)
-    if (s.endedAt !== undefined) s.endedAt = fit(s.endedAt)
-  }
-  c.startedAt = fit(first)
-  for (const q of c.questions) q.createdAt = fit(q.createdAt)
+  void juno; void theo
 
   installPresets(w)
-  // the tasks above took their staff from the flows; shared flows name nobody
-  for (const wf of Object.values(w.workflows)) for (const n of wf.nodes) n.replicaIds = []
 
   w.events = []
   return w

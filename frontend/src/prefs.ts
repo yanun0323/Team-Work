@@ -13,7 +13,6 @@ export const AIRPORT_TABS = [
   { id: 'chats', label: '對話#tab' },
   { id: 'providers', label: '模型供應商' },
   { id: 'blueprints', label: '員工藍圖' },
-  { id: 'flows', label: '任務藍圖#tab' },
   { id: 'sources', label: '來源#tab' },
   { id: 'stats', label: '統計' },
   { id: 'terminal', label: '終端機' },
@@ -47,8 +46,8 @@ export const MAP_CLICKS = { home: '直接回到主畫面', sheets: '先關閉頁
 /** What a click on the map does while a company or the airport is open: close it at once, or first put away its open detail sheets. */
 export type MapClick = keyof typeof MAP_CLICKS
 
-export const AUTO_TABS = { off: '關#switch', chats: '開：未讀對話優先', tasks: '開：待處理任務優先' } as const
-/** Opens a company or the airport on a tab with something waiting, the one named first when both are; off always opens the default tab. */
+export const AUTO_TABS = { off: '關#switch', chats: '開：未讀對話優先' } as const
+/** Opens a company or the airport on its chats while one waits on the user; off always opens the default tab. */
 export type AutoTab = keyof typeof AUTO_TABS
 
 export const BUSY_ANIMATIONS = { off: '關閉#view', money: '撒錢', shout: '粗線條' } as const
@@ -56,8 +55,6 @@ export const BUSY_ANIMATIONS = { off: '關閉#view', money: '撒錢', shout: '�
 export type BusyAnimation = keyof typeof BUSY_ANIMATIONS
 
 export const DAYLIGHTS = { real: '跟隨真實時間', minecraft: 'Minecraft', day: '永遠白天', night: '永遠夜晚' } as const satisfies Record<Daylight, string>
-
-export type LogOrder = 'newestFirst' | 'newestLast'
 
 export interface Prefs {
   /** Music and effects stop while the app or page is not the one in use. */
@@ -83,8 +80,6 @@ export interface Prefs {
   soundOpenStaffing: boolean
   /** The sea round the island, looping in the background. */
   soundWaves: boolean
-  /** Which way task and sub-task logs run. */
-  logOrder: LogOrder
   /** Small decorations: desk items, plants, street lamps and planters, airport fittings, foam on the sea. */
   detail: boolean
   /** The sun casts shadows. */
@@ -133,7 +128,6 @@ export interface Prefs {
   claudeSkills: boolean
   /** Left out of every list to pick from and out of employees' tools; whatever is already on them keeps them. */
   hiddenBlueprints: string[]
-  hiddenWorkflows: string[]
   /** How full, in percent, a chat on a model of 1M tokens or more, 256K or more, 128K or more, or less may get before it is summed up. */
   compact1M: number
   compact256K: number
@@ -149,7 +143,7 @@ export interface Prefs {
 export const COMPACT_DEFAULTS = { compact1M: 40, compact256K: 90, compact128K: 95, compactSmall: 95 } satisfies Partial<Prefs>
 export const COMPACT_SHARE = { min: 10, max: 100 }
 
-export const DEFAULT_PREFS: Prefs = { muteInBackground: true, systemNotices: true, musicStyle: 'bossa', soundNotice: true, soundOpenTeam: true, soundOpenAirport: true, soundOpenTower: true, soundOpenStaffing: true, soundWaves: true, musicVolume: 50, effectsVolume: 100, musicMuted: false, effectsMuted: false, soundTakeoff: true, soundLanding: true, soundFlyover: true, soundUI: true, logOrder: 'newestFirst', detail: true, shadows: true, crowd: true, planes: true, clouds: true, daylight: 'minecraft', keepTerminals: false, debug: false, wideSheets: false, mapClick: 'sheets', autoView: 'panZoom', busyAnimation: 'money', zoomSensitivity: 100, idleFollow: 15, idleFollowTarget: 'map', terminalCommand: '', defaultTab: 'tasks', defaultAirportTab: 'providers', autoTab: 'chats', chatTitleModel: '', chatTitleEffort: '', imageProvider: '', imageModel: '', codexSkills: true, claudeSkills: true, hiddenBlueprints: [], hiddenWorkflows: [], ...COMPACT_DEFAULTS, semanticSearch: false, codeMode: true }
+export const DEFAULT_PREFS: Prefs = { muteInBackground: true, systemNotices: true, musicStyle: 'bossa', soundNotice: true, soundOpenTeam: true, soundOpenAirport: true, soundOpenTower: true, soundOpenStaffing: true, soundWaves: true, musicVolume: 50, effectsVolume: 100, musicMuted: false, effectsMuted: false, soundTakeoff: true, soundLanding: true, soundFlyover: true, soundUI: true, detail: true, shadows: true, crowd: true, planes: true, clouds: true, daylight: 'minecraft', keepTerminals: false, debug: false, wideSheets: false, mapClick: 'sheets', autoView: 'panZoom', busyAnimation: 'money', zoomSensitivity: 100, idleFollow: 15, idleFollowTarget: 'map', terminalCommand: '', defaultTab: 'chats', defaultAirportTab: 'providers', autoTab: 'chats', chatTitleModel: '', chatTitleEffort: '', imageProvider: '', imageModel: '', codexSkills: true, claudeSkills: true, hiddenBlueprints: [], ...COMPACT_DEFAULTS, semanticSearch: false, codeMode: true }
 
 /** The debug strip shows in dev builds, and elsewhere once the `debug` preference turns it on. */
 export const showDebug = (on: boolean) => import.meta.env.DEV || on
@@ -180,7 +174,7 @@ export const usePrefs = create<Prefs & { set: (p: Partial<Prefs>) => void }>()((
  * Every other preference is about this screen, and stays this computer's wherever it looks.
  */
 export const ISLAND_PREFS = ['terminalCommand', 'chatTitleModel', 'chatTitleEffort', 'imageProvider', 'imageModel', 'codexSkills', 'claudeSkills',
-  'hiddenBlueprints', 'hiddenWorkflows', 'compact1M', 'compact256K', 'compact128K', 'compactSmall', 'codeMode'] as const satisfies ReadonlyArray<keyof Prefs>
+  'hiddenBlueprints', 'compact1M', 'compact256K', 'compact128K', 'compactSmall', 'codeMode'] as const satisfies ReadonlyArray<keyof Prefs>
 
 /**
  * Saves some of the island's work settings, as `set` does, for a control that waits on the answer: true once saved,
@@ -200,6 +194,3 @@ export function splitPrefs(p: Partial<Prefs>): [Partial<Prefs>, Partial<Prefs>] 
   for (const [k, v] of Object.entries(p)) ((ISLAND_PREFS as readonly string[]).includes(k) ? island : own)[k] = v
   return [island as Partial<Prefs>, own as Partial<Prefs>]
 }
-
-/** Log lines in the order the preference asks for; they come oldest first. */
-export const ordered = <T,>(lines: T[], order: LogOrder) => (order === 'newestFirst' ? [...lines].reverse() : lines)

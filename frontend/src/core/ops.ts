@@ -1,13 +1,13 @@
 // What the user can do to the world. Every function has the simulator's signature, so a screen calls
-// `act((x) => mergeTask(x, id))` the same way in both modes: under `make dev-mock` it runs the simulator, and
+// `act((x) => deleteChat(x, id))` the same way in both modes: under `make dev-mock` it runs the simulator, and
 // otherwise it asks the backend, and the answer comes back as a change to the world.
 
-import { idempotencyKey, localRequest, request } from './backend'
+import { localRequest, request } from './backend'
 import { apiBase, remoteIsland } from './island'
 import { tr } from './i18n'
 import { seedWorld } from './data/seed'
 import * as sim from './domain/sim'
-import type { Attachment, Blueprint, Chat, Source, SourceChanges, SourceItem, SourcePreview, Effort, FileInfo, Locale, Look, MemoryEntry, Replica, SkillInfo, SkillText, TalkEnd, Task, TaskActivity, TaskOperation, Team, Workflow, World } from './domain/types'
+import type { Attachment, Blueprint, Chat, Source, SourceChanges, SourceItem, SourcePreview, Effort, FileInfo, Locale, Look, MemoryEntry, Replica, SkillInfo, SkillText, Team, World } from './domain/types'
 import { MOCK } from './mode'
 import { usePrefs } from '../prefs'
 import { markSeen } from './seen'
@@ -44,40 +44,6 @@ export const setLanguage = MOCK
     localRequest('PUT', '/settings/language', { language }).catch((e: Error) => onFailure(e.message))
   }
 
-// ---------- tasks ----------
-
-// every new task is run by its owner; the backend decides that itself
-export const createTask = MOCK
-  ? (w: World, i: sim.NewTask) => sim.createTask(w, { ...i, orchestration: 'owner' })
-  : (_w: World, i: sim.NewTask) => fire_('POST', '/tasks', i)
-export const deleteTask = pick('deleteTask', (_w: World, id: string) => fire_('DELETE', `/tasks/${id}`))
-export const pauseTask = pick('pauseTask', (_w: World, id: string) => fire_('POST', `/tasks/${id}/pause`))
-export const resumeTask = pick('resumeTask', (_w: World, id: string) => fire_('POST', `/tasks/${id}/resume`))
-export const mergeTask = pick('mergeTask', (_w: World, id: string) => fire_('POST', `/tasks/${id}/merge`))
-/** Asks to merge, for a button that waits on it: true once taken, false when refused, the refusal shown as any other. */
-export const requestMerge = MOCK
-  ? (act: (fn: (w: World) => void) => void, id: string) => { act((w) => sim.mergeTask(w, id)); return Promise.resolve(true) }
-  : (_act: (fn: (w: World) => void) => void, id: string) =>
-    request('POST', `/tasks/${id}/merge`).then(() => true, (e: Error) => { onFailure(e.message); return false })
-export const returnTask = pick('returnTask', (_w: World, id: string, feedback: string) => fire_('POST', `/tasks/${id}/return`, { feedback }))
-export const resolveReview = pick('resolveReview', (_w: World, id: string, optionId: string, note = '') =>
-  fire_('POST', `/subtasks/${id}/review`, { optionId, note }))
-export const sayInTalk = pick('sayInTalk', (_w: World, id: string, text: string, mentions: string[] = []) => fire_('POST', `/subtasks/${id}/talk`, { text, mentions }))
-export const endTalk = pick('endTalk', (_w: World, id: string, end: TalkEnd) => fire_('POST', `/subtasks/${id}/talk/end`, end))
-
-// ---------- tasks their owner runs ----------
-// These are waited on: the screen shows each one received, being worked on, taken effect or failed. A failed one is
-// sent again with the same requestId, so one that did go through is not done twice.
-
-/** One user action's id, made once and kept across retries of it. */
-export const newRequestId = idempotencyKey
-
-export type OwnerMessage = sim.OwnerMessage
-export type OwnerControl = sim.OwnerControl
-export interface ActivityPage { version: string; total: number; items: TaskActivity[]; hasMore: boolean }
-
-const taskPath = (id: string) => `/tasks/${encodeURIComponent(id)}`
-
 /** Runs a simulator call in the world and hands back a copy of what it returned, or its refusal. */
 function simulate<T>(act: (fn: (w: World) => void) => void, fn: (w: World) => T): Promise<T> {
   let out: { ok: T } | { error: Error } | undefined
@@ -91,60 +57,6 @@ function simulate<T>(act: (fn: (w: World) => void) => void, fn: (w: World) => T)
   if (!out) return Promise.reject(new Error('simulate'))
   return 'error' in out ? Promise.reject(out.error) : Promise.resolve(out.ok)
 }
-
-/** Tells the task's owner something; only the owner reads it. */
-export const sayToOwner = (act: (fn: (w: World) => void) => void, taskId: string, m: OwnerMessage) => (MOCK
-  ? simulate(act, (w) => sim.sayToOwner(w, taskId, m))
-  : request<{ operation: TaskOperation; activity: TaskActivity }>('POST', `${taskPath(taskId)}/messages`, m))
-
-/** Pauses, starts or resumes, sends a step back, retries the owner or answers one of its questions. */
-export const controlTask = (act: (fn: (w: World) => void) => void, taskId: string, body: OwnerControl) => (MOCK
-  ? simulate(act, (w) => sim.controlOwnerTask(w, taskId, body))
-  : request<{ operation: TaskOperation }>('POST', `${taskPath(taskId)}/control`, body))
-
-/** The versions an action other than a pause is decided on: what the screen showed. */
-export const seenVersions = (t: Task) => ({ planVersion: t.coordination?.planVersion ?? 0, controlVersion: t.coordination?.controlVersion ?? 0 })
-
-/** A page of a task's conversation, oldest first; `version` pins the pages to one version of it. */
-export function readTaskActivity(w: World, taskId: string, q: { before?: number; limit?: number; version?: string }, signal?: AbortSignal): Promise<ActivityPage> {
-  if (MOCK) return Promise.resolve().then(() => sim.activityPage(w, taskId, q))
-  const params = new URLSearchParams()
-  if (q.before !== undefined) params.set('before', String(q.before))
-  params.set('limit', String(q.limit ?? 50))
-  if (q.version) params.set('version', q.version)
-  return request<ActivityPage>('GET', `${taskPath(taskId)}/activity?${params}`, undefined, signal)
-}
-
-export type MeetingControl = sim.MeetingControl
-
-/** Goes on with a paused meeting for another batch of model calls, ends it, or asks again for its conclusion. */
-export const controlMeeting = (act: (fn: (w: World) => void) => void, taskId: string, meetingId: string, body: MeetingControl) => (MOCK
-  ? simulate(act, (w) => sim.controlMeeting(w, taskId, meetingId, body))
-  : request<{ operation: TaskOperation }>('POST', `${taskPath(taskId)}/meetings/${encodeURIComponent(meetingId)}/control`, body))
-
-/** A page of one meeting's words and conclusion, oldest first; `version` pins the pages to one version of it. */
-export function readMeetingActivity(w: World, taskId: string, meetingId: string, q: { before?: number; limit?: number; version?: string }, signal?: AbortSignal): Promise<ActivityPage> {
-  if (MOCK) return Promise.resolve().then(() => sim.meetingActivityPage(w, taskId, meetingId, q))
-  const params = new URLSearchParams()
-  if (q.before !== undefined) params.set('before', String(q.before))
-  params.set('limit', String(q.limit ?? 50))
-  if (q.version) params.set('version', q.version)
-  return request<ActivityPage>('GET', `${taskPath(taskId)}/meetings/${encodeURIComponent(meetingId)}/activity?${params}`, undefined, signal)
-}
-
-/** One message of a task's conversation, to go back to what a question was asked in. */
-export const readTaskActivityItem = (w: World, taskId: string, id: string, signal?: AbortSignal) => (MOCK
-  ? Promise.resolve().then(() => sim.activityItem(w, taskId, id))
-  : request<TaskActivity>('GET', `${taskPath(taskId)}/activity/${encodeURIComponent(id)}`, undefined, signal))
-
-/** Where an action stands, when the task no longer lists it (it closed while the connection was down). */
-export const readTaskOperation = (w: World, taskId: string, id: string, signal?: AbortSignal) => (MOCK
-  ? Promise.resolve().then(() => {
-    const op = w.tasks[taskId]?.coordination?.operations.find((o) => o.id === id)
-    if (!op) throw new sim.TaskRefusal('not found', 'not_found')
-    return op
-  })
-  : request<TaskOperation>('GET', `${taskPath(taskId)}/operations/${encodeURIComponent(id)}`, undefined, signal))
 
 // ---------- chats ----------
 
@@ -208,11 +120,6 @@ export async function handOffChat(act: (fn: (w: World) => void) => void, id: str
   return made
 }
 
-/** A task written from a chat, for the new-task sheet. */
-export const chatTaskDraft = (w: World, id: string) => (MOCK
-  ? Promise.resolve(sim.chatTaskDraft(w, id))
-  : request<{ title: string; description: string }>('POST', `/chats/${id}/task-draft`))
-
 /** The skills "$" offers in a chat with this employee. */
 export const replicaSkills = (w: World, replicaId: string, signal?: AbortSignal) => (MOCK
   ? Promise.resolve(sim.replicaSkills(w, replicaId))
@@ -241,44 +148,10 @@ export const hasUncommitted = (teamId: string) => (MOCK
   ? Promise.resolve(false)
   : request<{ uncommitted: boolean }>('GET', `/teams/${teamId}/uncommitted`).then((r) => r.uncommitted))
 
-/**
- * Change a task's title, description, staff and owner, and with `workflow` its own flow; with `swap`, steps under way go
- * to their new employee at once. Answers whether it took: a refusal is shown, and the sheet waiting on it stays open.
- */
-export async function updateTask(w: World, act: (fn: (w: World) => void) => void, id: string, p: sim.TaskEdit): Promise<boolean> {
-  if (MOCK) return (await attempt(() => simulate(act, (x) => { sim.updateTask(x, id, p); return true }))) === true
-  // a task its owner runs is changed only as the user saw it, so an edit cannot undo what happened since
-  const t = w.tasks[id]
-  const body = t?.coordination ? { ...seenVersions(t), ...p } : p
-  return (await attempt(async () => { await request('PATCH', `/tasks/${id}`, body); return true })) === true
-}
-
-// ---------- flows ----------
-
-/** Hides a blueprint or flow from every list to pick from and from employees' tools, or shows it again. */
-const markHidden = (key: 'hiddenBlueprints' | 'hiddenWorkflows', id: string, hidden: boolean) =>
-  usePrefs.setState((p) => ({ [key]: [...p[key].filter((x) => x !== id), ...(hidden ? [id] : [])] }))
-export const hideWorkflow = MOCK
-  ? (_w: World, id: string, hidden: boolean) => markHidden('hiddenWorkflows', id, hidden)
-  : (_w: World, id: string, hidden: boolean) => fire_('PUT', `/workflows/${id}/hidden`, { hidden })
+/** Hides a blueprint from every list to pick from and from employees' tools, or shows it again. */
 export const hideBlueprint = MOCK
-  ? (_w: World, id: string, hidden: boolean) => markHidden('hiddenBlueprints', id, hidden)
+  ? (_w: World, id: string, hidden: boolean) => usePrefs.setState((p) => ({ hiddenBlueprints: [...p.hiddenBlueprints.filter((x) => x !== id), ...(hidden ? [id] : [])] }))
   : (_w: World, id: string, hidden: boolean) => fire_('PUT', `/blueprints/${id}/hidden`, { hidden })
-export const deleteWorkflow = pick('deleteWorkflow', (_w: World, id: string) => fire_('DELETE', `/workflows/${id}`))
-export const duplicateWorkflow = pick('duplicateWorkflow', (_w: World, id: string) => fire_('POST', `/workflows/${id}/duplicate`))
-
-/** Save a flow (`id` null makes a new one). */
-export function saveWorkflow(w: World, id: string | null, flow: Pick<Workflow, 'name' | 'nodes' | 'edges'>) {
-  if (MOCK) {
-    const wf = id ? w.workflows[id] : sim.newWorkflow(w, '')
-    if (wf) Object.assign(wf, flow)
-    return
-  }
-  void attempt(async () => {
-    const wid = id ?? (await request<Workflow>('POST', '/workflows', { name: flow.name })).id
-    await request('PUT', `/workflows/${wid}`, flow)
-  })
-}
 
 // ---------- companies ----------
 
@@ -385,23 +258,23 @@ export const deleteTeam = (act: (fn: (w: World) => void) => void, id: string, ke
 
 export const hire = pick('hire', (_w: World, teamId: string, blueprintId: string, name: string, look: Look | undefined, mind: { model?: string; effort?: Effort } = {},
   custom?: sim.OwnSettings, copyOf?: string) => fire_('POST', '/replicas', { teamId, blueprintId, name, look, ...mind, custom, copyOf }))
-export const fire = pick('fire', (_w: World, id: string, heir: string) => fire_('DELETE', `/replicas/${id}?heir=${encodeURIComponent(heir)}`))
+export const fire = pick('fire', (_w: World, id: string) => fire_('DELETE', `/replicas/${id}`))
 
 // ---------- the staffing agency ----------
 // These are waited on, so the sheet stays open with what went wrong; each is all or nothing.
 
-/** Lets an employee go, handing their work to `heir`; '' for one of the staffing agency's with nothing to hand over. */
-export const fireNow = (act: (fn: (w: World) => void) => void, id: string, heir: string): Promise<void> => (MOCK
-  ? simulate(act, (w) => { sim.fire(w, id, heir) })
-  : request('DELETE', `/replicas/${encodeURIComponent(id)}?heir=${encodeURIComponent(heir)}`))
+/** Lets an employee go. */
+export const fireNow = (act: (fn: (w: World) => void) => void, id: string): Promise<void> => (MOCK
+  ? simulate(act, (w) => { sim.fire(w, id) })
+  : request('DELETE', `/replicas/${encodeURIComponent(id)}`))
 
 /**
- * Moves an employee between a company and the staffing agency. Into the agency they stay who they are, with no heir
- * (`heir` ''); out of it, who arrives is someone new, keeping their own memory but not their chats.
+ * Moves an employee between a company and the staffing agency. Into the agency they stay who they are; out of it, who
+ * arrives is someone new, keeping their own memory but not their chats.
  */
-export const moveReplica = (act: (fn: (w: World) => void) => void, id: string, to: string, heir: string): Promise<Replica> => (MOCK
-  ? simulate(act, (w) => sim.moveReplica(w, id, to, heir))
-  : request<Replica>('POST', `/replicas/${encodeURIComponent(id)}/move`, { to, heir }))
+export const moveReplica = (act: (fn: (w: World) => void) => void, id: string, to: string): Promise<Replica> => (MOCK
+  ? simulate(act, (w) => sim.moveReplica(w, id, to))
+  : request<Replica>('POST', `/replicas/${encodeURIComponent(id)}/move`, { to }))
 
 /** One place an employee's skills come from, as the computer they are copied from reads it. */
 export interface CopyPack {
@@ -531,7 +404,7 @@ export const readSourceSkill = (w: World, id: string, path: string, signal?: Abo
   ? Promise.resolve().then(() => sim.sourceSkill(w, id, path))
   : request<SkillText>('GET', `/sources/${id}/skill?path=${encodeURIComponent(path)}`, undefined, signal))
 
-/** The employee and task blueprint files of a source that could not be read, and why. */
+/** The blueprint files of a source that could not be read, and why. */
 export const sourceProblems = (id: string, signal?: AbortSignal) => (MOCK
   ? Promise.resolve<string[]>([])
   : request<string[]>('GET', `/sources/${id}/problems`, undefined, signal))

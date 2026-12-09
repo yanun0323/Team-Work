@@ -21,22 +21,18 @@ import (
 )
 
 const (
-	toolExec            = "exec"
-	toolReadTaskHistory = "read_task_history"
-	toolReadTaskEntry   = "read_task_entry"
-	toolReadStep        = "read_step"
+	toolExec = "exec"
 
-	// reasonRefused is a script whose call the turn refused, such as one past the owner's tool limit.
+	// reasonRefused is a script whose call the turn refused, such as one a hook of the user's stopped.
 	reasonRefused = "refused"
-	// reasonEnded is a script whose call ended the turn, such as an owner's change on a task that moved on.
+	// reasonEnded is a script whose call ended the turn.
 	reasonEnded = "turn_ended"
 )
 
 // neverInScripts are the tools a script may not call: those that ask the user or wait for their approval, and those
-// that end the step or the turn, as a script cannot stop halfway for them; nor exec, as scripts start no scripts.
+// that end the turn, as a script cannot stop halfway for them; nor exec, as scripts start no scripts.
 var neverInScripts = map[string]bool{
-	toolExec: true, toolAskUser: true, toolAskOwner: true, "submit_handoff": true, "send_back": true, "submit_complete": true,
-	toolMeetingAsk: true, toolEndMeeting: true, toolChatPass: true,
+	toolExec: true, toolAskUser: true, toolChatPass: true,
 	toolSaveSetting: true, toolSaveBlueprint: true, toolSaveWorkflow: true, toolSaveProvider: true, toolSaveEmployees: true,
 }
 
@@ -44,10 +40,8 @@ var neverInScripts = map[string]bool{
 // calls run one at a time, in the order the script made them.
 var sideBySide = map[string]bool{
 	"read_file": true, "semantic_search": true, "web_search": true, "web_fetch": true, "search_memory": true, "read_terminal": true,
-	toolListTasks: true, toolReadTask: true, toolListEmployees: true, toolReadEmployee: true,
-	toolListBlueprints: true, toolReadBlueprint: true, toolListWorkflows: true, toolReadWorkflow: true,
+	toolListEmployees: true, toolReadEmployee: true, toolListBlueprints: true, toolReadBlueprint: true,
 	toolListCompanies: true, toolReadCompany: true, toolListProviders: true, toolReadProvider: true, toolReadChat: true,
-	toolReadStep: true, toolReadTaskHistory: true, toolReadTaskEntry: true,
 }
 
 // scriptNotes add to what ALL_TOOLS says of a tool.
@@ -70,10 +64,10 @@ var execParams = json.RawMessage(`{"type":"object","properties":{"code":{"type":
 
 // codeModeSource is who runs an exec, for its log, and where its scripts keep what they store.
 type codeModeSource struct {
-	// Kind is step, talk, owner, chat or meeting.
-	Kind                    string
-	TaskID, ChatID, Replica string
-	// Scope is the conversation store() keeps values for: a step's run, a chat, an owner's decisions, a meeting turn's.
+	// Kind is chat.
+	Kind            string
+	ChatID, Replica string
+	// Scope is the conversation store() keeps values for: the chat's.
 	Scope string
 }
 
@@ -259,7 +253,7 @@ func (e *Engine) execTool(tr *turn, names []string, byName map[string]adapter.To
 		if res.Store != nil {
 			e.stores.put(src.Scope, res.Store)
 		}
-		codemode.Log(e.log, res).Str("source", src.Kind).Str("task", src.TaskID).Str("chat", src.ChatID).Str("replica", src.Replica).Send()
+		codemode.Log(e.log, res).Str("source", src.Kind).Str("chat", src.ChatID).Str("replica", src.Replica).Send()
 		stopMu.Lock()
 		defer stopMu.Unlock()
 		if stop != nil {
@@ -273,14 +267,13 @@ func (e *Engine) execTool(tr *turn, names []string, byName map[string]adapter.To
 	}}
 }
 
-// spillDir is where a script's output too long to hand back is kept: with the task's or chat's long command output,
-// which read_file reads and which goes with them.
+// spillDir is where a script's output too long to hand back is kept: with the chat's long command output, which
+// read_file reads and which goes with it.
 func (e *Engine) spillDir(src codeModeSource) string {
-	id := cmp.Or(src.TaskID, src.ChatID)
-	if e.dataDir == "" || id == "" {
+	if e.dataDir == "" || src.ChatID == "" {
 		return ""
 	}
-	return e.outputRoot(id)
+	return e.outputRoot(src.ChatID)
 }
 
 // execCode is exec's code, and false when the arguments are not an object with code a string.

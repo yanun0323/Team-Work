@@ -16,10 +16,12 @@ import (
 // ChatHistory is the bounded list/notification metadata sent instead of message bodies.
 // Version identifies the history, not mutable UI metadata such as unread or title.
 type ChatHistory struct {
-	Version     string             `json:"version"`
-	Previous    string             `json:"previous,omitempty"`
-	ChangedFrom int                `json:"changedFrom"`
-	Count       int                `json:"count"`
+	Version     string `json:"version"`
+	Previous    string `json:"previous,omitempty"`
+	ChangedFrom int    `json:"changedFrom"`
+	Count       int    `json:"count"`
+	// Replies is how many replies employees wrote in it, as replies counts them: what grows its company's building.
+	Replies     int                `json:"replies"`
 	Preview     string             `json:"preview"`
 	PreviewKind string             `json:"previewKind,omitempty"`
 	SortAt      float64            `json:"sortAt"`
@@ -92,7 +94,7 @@ func summarizeChat(c, old *model.Chat, previous ChatHistory) ChatSummary {
 	if old == nil || version == "" || !reflect.DeepEqual(c.Messages, old.Messages) || !reflect.DeepEqual(c.Handoffs, old.Handoffs) || !reflect.DeepEqual(c.Joins, old.Joins) {
 		version = historyVersion(c)
 	}
-	h := ChatHistory{Version: version, Count: len(c.Messages), SortAt: c.CreatedAt}
+	h := ChatHistory{Version: version, Count: len(c.Messages), Replies: replies(c), SortAt: c.CreatedAt}
 	if h.Version == previous.Version {
 		h.Previous, h.ChangedFrom = previous.Previous, previous.ChangedFrom
 	} else if old != nil {
@@ -157,28 +159,10 @@ func (e *Engine) pagedSnapshot() ([]byte, error) {
 	for id, c := range e.w.Chats {
 		chats[id] = e.chatSummary(c)
 	}
-	subs := make(map[string]*model.SubTask, len(e.w.SubTasks))
-	for id, s := range e.w.SubTasks {
-		subs[id] = shownSub(s)
-	}
 	return jsonx.Marshal(struct {
 		*model.World
-		Chats    map[string]ChatSummary    `json:"chats"`
-		SubTasks map[string]*model.SubTask `json:"subTasks"`
-	}{e.w, chats, subs})
-}
-
-// logShown is how many of a sub-task's newest log lines paged clients get: no screen shows more.
-const logShown = 40
-
-// shownSub is the sub-task as paged clients get it, with only its newest log lines. Called under the engine lock.
-func shownSub(s *model.SubTask) *model.SubTask {
-	if len(s.Log) <= logShown {
-		return s
-	}
-	v := *s
-	v.Log = s.Log[len(s.Log)-logShown:]
-	return &v
+		Chats map[string]ChatSummary `json:"chats"`
+	}{e.w, chats})
 }
 
 func (e *Engine) PagedSnapshot() ([]byte, error) {

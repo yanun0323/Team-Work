@@ -60,9 +60,9 @@ type Env struct {
 	// default one when nil.
 	Search *Search
 	// Semantic is the experimental semantic search: semantic_search comes with read_file while it is on, and
-	// write_file, edit_file and run_command tell it what they changed. Task and Replica say who searches, for its log.
+	// write_file, edit_file and run_command tell it what they changed. Chat and Replica say who searches, for its log.
 	Semantic      *semantic.Service
-	Task, Replica string
+	Chat, Replica string
 	// Jobs keeps run_command's background commands, those of JobScope; run_command runs nothing in the background
 	// without it.
 	Jobs     *Jobs
@@ -89,7 +89,7 @@ func For(allowed []enum.Tool, env Env) []adapter.Tool {
 		case enum.ToolReadFile:
 			out = append(out, Read{Extra: read})
 			if env.Semantic.Active() {
-				out = append(out, SemanticSearch{Service: env.Semantic, Task: env.Task, Replica: env.Replica})
+				out = append(out, SemanticSearch{Service: env.Semantic, Chat: env.Chat, Replica: env.Replica})
 			}
 		case enum.ToolWriteFile:
 			out = append(out, Write{Changed: changed}, Edit{Changed: changed})

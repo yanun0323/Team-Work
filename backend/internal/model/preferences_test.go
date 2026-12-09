@@ -161,6 +161,27 @@ func TestRemovedWaitingSubIsIgnoredInOldFiles(t *testing.T) {
 	}
 }
 
+// Files written before tasks and their flows were removed still load: their tabs go to the nearest one left, and
+// what only tasks used is read past. A patch can no longer pick them.
+func TestTaskPreferencesFromOldFilesStillLoad(t *testing.T) {
+	var p Preferences
+	old := `{"defaultTab":"tasks","autoTab":"tasks","defaultAirportTab":"flows","logOrder":"newestLast","hiddenWorkflows":["wf-1"]}`
+	if err := json.Unmarshal([]byte(old), &p); err != nil {
+		t.Fatalf("old file rejected: %v", err)
+	}
+	if p.DefaultTab != "chats" || p.AutoTab != "chats" || p.DefaultAirportTab != "blueprints" {
+		t.Fatalf("%+v", p)
+	}
+	if DefaultPreferences().DefaultTab != "chats" {
+		t.Fatal(DefaultPreferences().DefaultTab)
+	}
+	for key, value := range map[string]string{"defaultTab": `"tasks"`, "autoTab": `"tasks"`, "defaultAirportTab": `"flows"`, "logOrder": `"newestLast"`, "hiddenWorkflows": `[]`} {
+		if _, err := MergePreferences(DefaultPreferences(), map[string]json.RawMessage{key: json.RawMessage(value)}); err == nil {
+			t.Errorf("%s %s accepted in a patch", key, value)
+		}
+	}
+}
+
 func TestStaffingSoundHasItsOwnSwitch(t *testing.T) {
 	var p Preferences
 	if err := json.Unmarshal([]byte(`{"soundOpenTower":false}`), &p); err != nil {

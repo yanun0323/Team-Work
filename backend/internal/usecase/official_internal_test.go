@@ -23,60 +23,37 @@ prompt:
 comment: one comment for all
 `
 
-const multilingualFlow = `name:
-  en: Ship
-  zh: 出貨
-nodes:
-  - id: build
-    name:
-      en: Build
-      zh: 建置
-    prompt:
-      en: Build it.
-      zh: 建置它。
-  - id: check
-    name: Check
-    prompt: Check it.
-edges:
-  - from: build
-    to: check
-`
-
 // A source's file can write a text once, or once for each language: the app shows the language picked, then English,
 // then the first written, and employees are told the English when there is one.
 func TestSourcedTextsFollowTheLanguage(t *testing.T) {
 	root := t.TempDir()
 	writeFile(t, root, "blueprints/planner.yaml", multilingualFile)
 	writeFile(t, root, "blueprints/english.yaml", "name: {en: Writer, zh: 寫手}\nprompt: {zh: 你寫東西。, en: You write.}\n")
-	writeFile(t, root, "workflows/ship.yaml", multilingualFlow)
 	latest := "p1"
 	e := sourcedEngine(t, map[string]string{"p1": t.TempDir()}, &latest)
 	src, err := e.AddSource(context.Background(), NewSource{Kind: "local", Path: root})
 	if err != nil {
 		t.Fatal(err)
 	}
-	planner, writer, ship := src.ID+"--planner", src.ID+"--english", src.ID+"--ship"
-	check := func(language, name, prompt, flow, step, stepPrompt string) {
+	planner, writer := src.ID+"--planner", src.ID+"--english"
+	check := func(language, name, prompt string) {
 		t.Helper()
 		e.mu.Lock()
 		defer e.mu.Unlock()
-		b, wf := e.w.Blueprints[planner], e.w.Workflows[ship]
+		b := e.w.Blueprints[planner]
 		if b == nil || b.Name != name || b.Prompt != prompt || b.Comment != "one comment for all" {
 			t.Fatalf("%s: blueprint %+v", language, b)
 		}
-		if wf == nil || wf.Name != flow || wf.Nodes[0].Name != step || wf.Nodes[0].Prompt != stepPrompt || wf.Nodes[1].Name != "Check" {
-			t.Fatalf("%s: flow %+v", language, wf)
-		}
 	}
-	check("zh", "規劃師", "你負責規劃。", "出貨", "建置", "建置它。")
+	check("zh", "規劃師", "你負責規劃。")
 	if err := e.SetLanguage(model.LanguageJa); err != nil {
 		t.Fatal(err)
 	}
-	check("ja", "Planner", "計画を担当します。", "Ship", "Build", "Build it.")
+	check("ja", "Planner", "計画を担当します。")
 	if err := e.SetLanguage(model.LanguageKo); err != nil {
 		t.Fatal(err)
 	}
-	check("ko", "Planner", "你負責規劃。", "Ship", "Build", "Build it.")
+	check("ko", "Planner", "你負責規劃。")
 	if err := e.SetLanguage(model.LanguageZh); err != nil {
 		t.Fatal(err)
 	}
@@ -88,9 +65,6 @@ func TestSourcedTextsFollowTheLanguage(t *testing.T) {
 	if got := e.agentRole(e.w.Blueprints[planner]); got != "你負責規劃。" {
 		t.Errorf("with no English, employees are told %q", got)
 	}
-	if wf := e.agentFlow(e.w.Workflows[ship]); wf.Name != "Ship" || wf.Nodes[0].Name != "Build" || wf.Nodes[0].Prompt != "Build it." {
-		t.Errorf("employees are told the flow %+v", wf)
-	}
 }
 
 func TestASourcedTextInAnUnknownLanguageIsNotRead(t *testing.T) {
@@ -98,7 +72,6 @@ func TestASourcedTextInAnUnknownLanguageIsNotRead(t *testing.T) {
 	root := t.TempDir()
 	writeFile(t, root, "blueprints/french.yaml", "name:\n  en: Writer\n  fr: Écrivain\n")
 	writeFile(t, root, "blueprints/listed.yaml", "name: [Writer]\n")
-	writeFile(t, root, "workflows/nameless.yaml", "name: {en: Ship, zh: ''}\nnodes: [{id: a, name: A}]\nedges: []\n")
 	latest := "p1"
 	e := sourcedEngine(t, map[string]string{"p1": t.TempDir()}, &latest)
 	src, err := e.AddSource(context.Background(), NewSource{Kind: "local", Path: root})
@@ -109,8 +82,7 @@ func TestASourcedTextInAnUnknownLanguageIsNotRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(problems) != 3 || !strings.Contains(problems[0], "fr") || !strings.HasPrefix(problems[1], "blueprints/listed.yaml: ") ||
-		!strings.HasPrefix(problems[2], "workflows/nameless.yaml: ") {
+	if len(problems) != 2 || !strings.Contains(problems[0], "fr") || !strings.HasPrefix(problems[1], "blueprints/listed.yaml: ") {
 		t.Fatalf("problems = %v", problems)
 	}
 }

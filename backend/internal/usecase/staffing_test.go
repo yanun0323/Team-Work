@@ -42,7 +42,7 @@ func secondTeam(t *testing.T, r *rig) *model.Team {
 // pick them: the work runs in the company that asked, in its folder.
 func TestStaffingEmployeesWorkInTheCompanyThatAsks(t *testing.T) {
 	t.Parallel()
-	r := newRig(t, func(req model.ModelRequest) (model.ModelReply, error) { return call("submit_handoff", handoff), nil })
+	r := newRig(t, func(req model.ModelRequest) (model.ModelReply, error) { return say("好"), nil })
 	other := secondTeam(t, r)
 	shared, err := r.e.Hire(usecase.NewReplica{TeamID: model.StaffingID, BlueprintID: r.owner.BlueprintID, Name: "Hal", Model: "fake"})
 	if err != nil {
@@ -52,20 +52,18 @@ func TestStaffingEmployeesWorkInTheCompanyThatAsks(t *testing.T) {
 	if got := r.world().Replicas[shared.ID]; got == nil || got.TeamID != model.StaffingID {
 		t.Fatalf("after restart: %+v", got)
 	}
-	task := r.start(r.e.CreateTask(usecase.NewTask{Legacy: true, TeamID: other.ID, Title: "共用", WorkflowID: r.flow.ID, OwnerID: &shared.ID,
-		Staff: map[string][]string{"start": {shared.ID}, "end": {shared.ID}}}))
-	r.wait("done", func(w *model.World) bool {
-		return w.Tasks[task.ID].Stage == enum.StageAwaitMerge || w.Tasks[task.ID].Stage == enum.StageDone
-	})
-	r.fake.mu.Lock()
-	seen := slices.Clone(r.fake.seen)
-	r.fake.mu.Unlock()
+	c, err := r.e.CreateChat(usecase.NewChat{TeamID: other.ID, ReplicaID: shared.ID, Text: "hi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.wait("reply", chatDone(c.ID))
+	seen := r.fake.requests()
 	if len(seen) == 0 {
 		t.Fatal("no model call")
 	}
 	for _, req := range seen {
-		if !strings.Contains(req.Cwd, filepath.Join("worktrees", other.ID)) {
-			t.Fatalf("worked in %s, want the work tree of %s", req.Cwd, other.ID)
+		if req.Cwd != r.world().Teams[other.ID].Folder {
+			t.Fatalf("worked in %s, want the folder of %s", req.Cwd, other.ID)
 		}
 	}
 	if _, err := r.e.CreateChat(usecase.NewChat{TeamID: r.team.ID, ReplicaID: shared.ID, Text: "hi"}); err != nil {
@@ -78,12 +76,12 @@ func TestStaffingEmployeesWorkInTheCompanyThatAsks(t *testing.T) {
 			cy = x.ID
 		}
 	}
-	if _, err := r.e.CreateTask(usecase.NewTask{TeamID: r.team.ID, Title: "x", WorkflowID: r.flow.ID, OwnerID: &cy}); err == nil {
-		t.Fatal("another company's employee owned a task here")
+	if _, err := r.e.CreateChat(usecase.NewChat{TeamID: r.team.ID, ReplicaID: cy, Text: "hi"}); err == nil {
+		t.Fatal("another company's employee chatted here")
 	}
 }
 
-// Moving into the agency keeps the employee who they were, with no heir: the same id, settings, notes, work and chats,
+// Moving into the agency keeps the employee who they were: the same id, settings, notes and chats,
 // as they can still work for the company. Sending it again makes no second one. Moving back out hires someone new
 // there with their own notes; the company's notes stay with it.
 func TestMoveToStaffingKeepsTheSameEmployee(t *testing.T) {
@@ -99,16 +97,12 @@ func TestMoveToStaffingKeepsTheSameEmployee(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.e.RememberFor(r.team.ID, bo.ID, "公司的事")
-	task, err := r.e.CreateTask(usecase.NewTask{TeamID: r.team.ID, Title: "x", WorkflowID: r.flow.ID, OwnerID: &bo.ID})
-	if err != nil {
-		t.Fatal(err)
-	}
 	chat, err := r.e.CreateChat(usecase.NewChat{TeamID: r.team.ID, ReplicaID: bo.ID, Text: "hi"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	before := r.world().Replicas[bo.ID]
-	moved, err := r.e.MoveReplica(bo.ID, model.StaffingID, "")
+	moved, err := r.e.MoveReplica(bo.ID, model.StaffingID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,9 +114,6 @@ func TestMoveToStaffingKeepsTheSameEmployee(t *testing.T) {
 	if got.Name != "Bo" || got.Look != before.Look || got.Model != "fake" || got.Effort != "high" || !slices.Equal(got.Memory, mem) {
 		t.Fatalf("moved = %+v", got)
 	}
-	if owner := w.Tasks[task.ID].OwnerID; owner == nil || *owner != bo.ID {
-		t.Fatalf("the task went to %v", owner)
-	}
 	if c := w.Chats[chat.ID]; c == nil || c.ReplicaID != bo.ID {
 		t.Fatalf("chat = %+v", c)
 	}
@@ -132,17 +123,14 @@ func TestMoveToStaffingKeepsTheSameEmployee(t *testing.T) {
 	if bp := w.Blueprints[got.BlueprintID]; bp == nil || bp.Owner != got.ID || bp.Prompt != "我的設定" {
 		t.Fatalf("own settings = %+v", bp)
 	}
-	if _, err := r.e.MoveReplica(bo.ID, model.StaffingID, ""); err == nil {
+	if _, err := r.e.MoveReplica(bo.ID, model.StaffingID); err == nil {
 		t.Fatal("moved twice")
-	}
-	if err := r.e.CancelTask(task.ID); err != nil {
-		t.Fatal(err)
 	}
 	if n := countNamed(r.world(), "Bo"); n != 1 {
 		t.Fatalf("%d Bo", n)
 	}
 	// and back: a company employee again, still the same person to look at, and new once more
-	back, err := r.e.MoveReplica(moved.ID, r.team.ID, "")
+	back, err := r.e.MoveReplica(moved.ID, r.team.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,44 +144,44 @@ func TestMoveToStaffingKeepsTheSameEmployee(t *testing.T) {
 func TestTheLastEmployeeStays(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, nil)
-	if err := r.e.Fire(r.owner.ID, ""); err == nil {
+	if err := r.e.Fire(r.owner.ID); err == nil {
 		t.Fatal("fired the only one able to work at the company")
 	}
 	hal, err := r.e.Hire(usecase.NewReplica{TeamID: model.StaffingID, BlueprintID: r.owner.BlueprintID, Name: "Hal", Model: "fake"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.e.MoveReplica(hal.ID, "team-nope", ""); err == nil {
+	if _, err := r.e.MoveReplica(hal.ID, "team-nope"); err == nil {
 		t.Fatal("moved into no company")
 	}
-	if _, err := r.e.MoveReplica(hal.ID, model.StaffingID, ""); err == nil {
+	if _, err := r.e.MoveReplica(hal.ID, model.StaffingID); err == nil {
 		t.Fatal("moved within the agency")
 	}
 	if w := r.world(); w.Replicas[r.owner.ID] == nil || w.Replicas[hal.ID] == nil || len(w.Replicas) != 2 {
 		t.Fatalf("changed: %+v", w.Replicas)
 	}
 	// with someone in the agency, the company's last own employee may go
-	if err := r.e.Fire(r.owner.ID, hal.ID); err != nil {
+	if err := r.e.Fire(r.owner.ID); err != nil {
 		t.Fatal(err)
 	}
 	// but the agency's last one is all the company has now
-	if err := r.e.Fire(hal.ID, ""); err == nil {
+	if err := r.e.Fire(hal.ID); err == nil {
 		t.Fatal("left the company with nobody")
 	}
 	other := secondTeam(t, r)
-	if _, err := r.e.MoveReplica(hal.ID, other.ID, ""); err == nil {
+	if _, err := r.e.MoveReplica(hal.ID, other.ID); err == nil {
 		t.Fatal("moved the company's only one to another company")
 	}
 	if w := r.world(); w.Replicas[hal.ID] == nil || w.Replicas[hal.ID].TeamID != model.StaffingID {
 		t.Fatalf("hal = %+v", w.Replicas[hal.ID])
 	}
 	// into the company they work for, they still work there
-	back, err := r.e.MoveReplica(hal.ID, r.team.ID, "")
+	back, err := r.e.MoveReplica(hal.ID, r.team.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// and out again with no heir: as one of the agency's, they still work there, so the agency may be all it has
-	if _, err := r.e.MoveReplica(back.ID, model.StaffingID, ""); err != nil {
+	// and out again: as one of the agency's, they still work there, so the agency may be all it has
+	if _, err := r.e.MoveReplica(back.ID, model.StaffingID); err != nil {
 		t.Fatal(err)
 	}
 	ivy, err := r.e.Hire(usecase.NewReplica{TeamID: model.StaffingID, BlueprintID: back.BlueprintID, Name: "Ivy", Model: "fake"})
@@ -201,75 +189,14 @@ func TestTheLastEmployeeStays(t *testing.T) {
 		t.Fatal(err)
 	}
 	// with someone else there, the agency's may go, and the agency may end up with nobody once a company has its own
-	if err := r.e.Fire(back.ID, ""); err != nil {
+	if err := r.e.Fire(back.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.e.MoveReplica(ivy.ID, r.team.ID, ""); err != nil {
+	if _, err := r.e.MoveReplica(ivy.ID, r.team.ID); err != nil {
 		t.Fatal(err)
 	}
 	if n := countNamed(r.world(), "Ivy"); n != 1 {
 		t.Fatalf("%d Ivy", n)
-	}
-}
-
-// Out of the agency into a company, their work there stays theirs: with none elsewhere no heir is needed, and with some
-// elsewhere only that is handed over.
-func TestMoveIntoACompanyKeepsTheWorkThere(t *testing.T) {
-	t.Parallel()
-	r := newRig(t, nil)
-	other := secondTeam(t, r)
-	hal, err := r.e.Hire(usecase.NewReplica{TeamID: model.StaffingID, BlueprintID: r.owner.BlueprintID, Name: "Hal", Model: "fake"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	here, err := r.e.CreateTask(usecase.NewTask{Legacy: true, TeamID: r.team.ID, Title: "這裡", WorkflowID: r.flow.ID, OwnerID: &hal.ID,
-		Staff: map[string][]string{"start": {hal.ID}, "end": {r.owner.ID}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	moved, err := r.e.MoveReplica(hal.ID, r.team.ID, "")
-	if err != nil {
-		t.Fatalf("moved with all their work there: %v", err)
-	}
-	w := r.world()
-	task := w.Tasks[here.ID]
-	if task.OwnerID == nil || *task.OwnerID != moved.ID {
-		t.Fatalf("owner = %v, want %s", task.OwnerID, moved.ID)
-	}
-	for _, n := range task.Workflow.Nodes {
-		if slices.Contains(n.ReplicaIDs, hal.ID) || (n.ID == "start" && !slices.Contains(n.ReplicaIDs, moved.ID)) {
-			t.Fatalf("step %s = %v", n.ID, n.ReplicaIDs)
-		}
-	}
-	// back to the agency, then with work at another company too: only that needs an heir
-	if _, err := r.e.MoveReplica(moved.ID, model.StaffingID, ""); err != nil {
-		t.Fatal(err)
-	}
-	there, err := r.e.CreateTask(usecase.NewTask{Legacy: true, TeamID: other.ID, Title: "那裡", WorkflowID: r.flow.ID, OwnerID: &moved.ID,
-		Staff: map[string][]string{"start": {moved.ID}, "end": {moved.ID}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := r.e.MoveReplica(moved.ID, r.team.ID, ""); err == nil {
-		t.Fatal("left work at another company with nobody")
-	}
-	var cy string
-	for _, x := range r.world().Replicas {
-		if x.TeamID == other.ID {
-			cy = x.ID
-		}
-	}
-	// the heir need only work where the work is handed over
-	again, err := r.e.MoveReplica(moved.ID, r.team.ID, cy)
-	if err != nil {
-		t.Fatal(err)
-	}
-	w = r.world()
-	if o := w.Tasks[here.ID].OwnerID; o == nil || *o != again.ID {
-		t.Fatalf("here owner = %v, want %s", o, again.ID)
-	}
-	if o := w.Tasks[there.ID].OwnerID; o == nil || *o != cy {
-		t.Fatalf("there owner = %v, want %s", o, cy)
 	}
 }
 
@@ -291,48 +218,6 @@ func TestHiredAsACopyKeepsTheirNotes(t *testing.T) {
 	}
 	if _, err := r.e.Hire(usecase.NewReplica{TeamID: r.team.ID, BlueprintID: r.owner.BlueprintID, Name: "沒人", Model: "fake", CopyOf: "rep-nope"}); codeOf(err) != model.CodeNotFound {
 		t.Fatalf("a copy of nobody: %v", err)
-	}
-}
-
-// An agency employee with work somewhere hands it to someone who can work there before going.
-func TestStaffingHandsOverToSomeoneWhoCanWorkThere(t *testing.T) {
-	t.Parallel()
-	r := newRig(t, nil)
-	other := secondTeam(t, r)
-	hal, err := r.e.Hire(usecase.NewReplica{TeamID: model.StaffingID, BlueprintID: r.owner.BlueprintID, Name: "Hal", Model: "fake"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	task, err := r.e.CreateTask(usecase.NewTask{TeamID: r.team.ID, Title: "x", WorkflowID: r.flow.ID, OwnerID: &hal.ID})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := r.e.Fire(hal.ID, ""); err == nil {
-		t.Fatal("left with work to hand over")
-	}
-	var cy string
-	for _, x := range r.world().Replicas {
-		if x.TeamID == other.ID {
-			cy = x.ID
-		}
-	}
-	if _, err := r.e.MoveReplica(hal.ID, other.ID, cy); err == nil {
-		t.Fatal("handed to someone who cannot work at that company")
-	}
-	moved, err := r.e.MoveReplica(hal.ID, other.ID, r.owner.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	w := r.world()
-	if got := w.Tasks[task.ID].OwnerID; got == nil || *got != r.owner.ID {
-		t.Fatalf("owner = %v", got)
-	}
-	if w.Replicas[moved.ID].TeamID != other.ID {
-		t.Fatalf("moved = %+v", w.Replicas[moved.ID])
-	}
-	// a company employee may hand over to the agency, the company keeping someone of its own
-	if err := r.e.Fire(moved.ID, r.owner.ID); err == nil {
-		t.Fatal("a company employee left without an heir")
 	}
 }
 
@@ -554,7 +439,7 @@ func TestCopyRetriedAfterARestartHiresNobodyNew(t *testing.T) {
 		t.Fatalf("%d named Bo", n)
 	}
 	// moved into a company in the meantime, they are still who that copy hired
-	moved, err := r.e.MoveReplica(one.Replica.ID, r.team.ID, "")
+	moved, err := r.e.MoveReplica(one.Replica.ID, r.team.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -577,7 +462,7 @@ func TestCopyOfSomeoneLetGoIsNotMadeAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := r.e.Fire(one.Replica.ID, ""); err != nil {
+	if err := r.e.Fire(one.Replica.ID); err != nil {
 		t.Fatal(err)
 	}
 	reopen()
@@ -598,12 +483,12 @@ func TestCopyMovedAndLetGoIsNotMadeAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	moved, err := r.e.MoveReplica(one.Replica.ID, r.team.ID, "")
+	moved, err := r.e.MoveReplica(one.Replica.ID, r.team.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	reopen()
-	if err := r.e.Fire(moved.ID, r.owner.ID); err != nil {
+	if err := r.e.Fire(moved.ID); err != nil {
 		t.Fatal(err)
 	}
 	reopen()

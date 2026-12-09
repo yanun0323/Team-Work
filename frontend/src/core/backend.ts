@@ -4,7 +4,6 @@
 import type { Locale, World } from './domain/types'
 import { tr } from './i18n'
 import { DEFAULT_PREFS, type Prefs } from '../prefs'
-import type { DiffLine } from '../diffView'
 import { apiBase, LOCAL_BASE, mapBase, socketUrl, socketUrlOn, type Island } from './island'
 
 export const unreachable = () => tr(import.meta.env.MODE === 'desktop'
@@ -25,10 +24,9 @@ export type ServerEvent =
   | { type: 'deltaReset'; subId: string }
   | { type: 'toolOutput'; subId: string; text?: string }
   | { type: 'language'; language: Locale }
-  | { type: 'notice'; kind: 'review' | 'awaitMerge' | 'mergeFailed'; taskId: string; subId?: string }
 
 const BOOKS: Record<string, keyof World> = {
-  team: 'teams', provider: 'providers', blueprint: 'blueprints', source: 'sources', replica: 'replicas', workflow: 'workflows', task: 'tasks', subTask: 'subTasks', chat: 'chats', ghost: 'ghosts', landmark: 'landmarks', place: 'places',
+  team: 'teams', provider: 'providers', blueprint: 'blueprints', source: 'sources', replica: 'replicas', chat: 'chats', ghost: 'ghosts', landmark: 'landmarks', place: 'places',
 }
 
 /** Writes a batch of changes into the world. `skip` leaves out what the user is in the middle of editing. */
@@ -51,20 +49,9 @@ export function applyPatches(w: World, ev: { upserts?: Patch[]; deletes?: Patch[
   }
 }
 
-/** A file a sub-task handed on, as it was at that sub-task's commit. */
-export const readHandedFile = (subId: string, path: string, signal: AbortSignal) =>
-  request<{ text: string }>('GET', `/subtasks/${subId}/file?path=${encodeURIComponent(path)}`, undefined, signal).then((r) => r.text)
-
-/** A handed file against how it was when its sub-task began; null when there is nothing to compare it with. */
-export const readHandedDiff = (subId: string, path: string, signal: AbortSignal) =>
-  request<{ lines: DiffLine[] | null }>('GET', `/subtasks/${subId}/diff?path=${encodeURIComponent(path)}`, undefined, signal).then((r) => r.lines)
-
-/** Where an `<img>` loads a picture a sub-task handed over, as committed. */
-export const handedImageUrl = (subId: string, path: string) => `${apiBase()}/subtasks/${subId}/image?path=${encodeURIComponent(path)}`
-
 /** A world with nothing in it, until the backend's snapshot arrives. */
 export const emptyWorld = (): World => ({
-  preferences: { ...DEFAULT_PREFS }, now: Date.now() / 1000, seq: 0, language: 'zh', teams: {}, providers: {}, blueprints: {}, sources: {}, replicas: {}, workflows: {}, tasks: {}, subTasks: {}, chats: {}, ghosts: {},
+  preferences: { ...DEFAULT_PREFS }, now: Date.now() / 1000, seq: 0, language: 'zh', teams: {}, providers: {}, blueprints: {}, sources: {}, replicas: {}, chats: {}, ghosts: {},
   nextDriftAt: Infinity, rng: 0, events: [],
 })
 

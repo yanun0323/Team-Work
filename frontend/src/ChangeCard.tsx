@@ -1,4 +1,5 @@
-// What an employee wants to change in a blueprint, flow, model provider or employees: on a task's step and in a chat alike.
+// What an employee wants to change in a blueprint, model provider or employees, in a chat. A flow's change, from a version
+// that still had them, shows as it came.
 
 import { tr } from './core/i18n'
 import type { ChangeLine, PendingChange } from './core/domain/types'

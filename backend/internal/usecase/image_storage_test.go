@@ -143,7 +143,7 @@ func TestLegacyInlineImagesLoadAsReferencesWithoutLosingHistory(t *testing.T) {
 	}
 }
 
-func TestUploadedImagesSurviveRewindForkAndTask(t *testing.T) {
+func TestUploadedImagesSurviveRewindAndFork(t *testing.T) {
 	t.Parallel()
 	raw, _ := base64.StdEncoding.DecodeString(strings.TrimPrefix(pngURL, "data:image/png;base64,"))
 	r := newRig(t, func(req model.ModelRequest) (model.ModelReply, error) {
@@ -188,27 +188,6 @@ func TestUploadedImagesSurviveRewindForkAndTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.wait("fork", chatDone(fork.ID))
-	r.fake.mu.Lock()
-	r.fake.reply = func(req model.ModelRequest) (model.ModelReply, error) {
-		found := false
-		for _, m := range req.Messages {
-			for _, b := range m.Content {
-				if b.Type == enum.BlockImage && b.Data == strings.TrimPrefix(pngURL, "data:image/png;base64,") {
-					found = true
-				}
-			}
-		}
-		if !found {
-			t.Error("task image missing")
-		}
-		return call("submit_handoff", handoff), nil
-	}
-	r.fake.mu.Unlock()
-	task := r.start(r.e.CreateTask(usecase.NewTask{Legacy: true, TeamID: r.team.ID, Title: "image", WorkflowID: r.flow.ID, OwnerID: &r.owner.ID, Images: images}))
-	r.wait("task", stage(task.ID, enum.StageAwaitMerge))
-	if r.world().Tasks[task.ID].Images[0].URL != url {
-		t.Fatal("task lost reference")
-	}
 	for _, bad := range []model.Attachment{
 		{URL: "/api/v1/attachments/" + strings.Repeat("0", 64), MimeType: "image/png"},
 		{URL: url, MimeType: "image/jpeg"},

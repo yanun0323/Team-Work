@@ -1,6 +1,6 @@
 // The company file: a newspaper sheet taped over the right half of the map. It is pasted on when a company
 // opens and turned away like a page when it closes. The head names the company, its folder and target
-// branch; the tabs below hold its tasks, flows, employees (grouped under their blueprints) and settings. Anything in them that
+// branch; the tabs below hold its chats, employees (grouped under their blueprints), memory, files and settings. Anything in them that
 // opens shows its detail on a sheet over the upper left of the map (DrawerDetail). There is no close
 // button: a click on the map puts everything away, or, with the preference off, the detail sheets first.
 
@@ -13,7 +13,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState, type Keyboard
 import { usePaste } from './paste'
 import { useUnderWide, WideCover } from './WideSheets'
 import { create } from 'zustand'
-import { inTerminal, keepsEscape, waitingTab } from './core/model'
+import { chatWaiting, inTerminal, keepsEscape } from './core/model'
 import { Prereqs, usePrereqs } from './PrereqStamps'
 import { useStore } from './core/store'
 import { paletteOf } from './Building'
@@ -148,7 +148,7 @@ export function Drawer({ teamId, look, leaving, onGone }: {
   const team = live ?? (last.current?.id === teamId ? last.current : undefined)
   const startTab = () => {
     const { autoTab, defaultTab } = usePrefs.getState()
-    return tabOr((autoTab !== 'off' && waitingTab(useStore.getState().world, teamId, autoTab)) || defaultTab)
+    return tabOr(autoTab !== 'off' && chatWaiting(useStore.getState().world, teamId) ? 'chats' : defaultTab)
   }
   const [tab, setTab] = useState<Tab>(startTab)
   // the company whose terminal has been opened: its shell then runs until the file closes or changes company
@@ -177,7 +177,7 @@ export function Drawer({ teamId, look, leaving, onGone }: {
   }, [teamId, back])
   // after the opening effect above, so the asked-for tab wins over the one it starts on
   useOpenedFromNotice(teamId, leaving, (x) => {
-    setTab(x.kind === 'task' ? 'tasks' : 'chats')
+    setTab('chats')
     openOnce(sheets, x)
   })
   if (!team) return null
@@ -349,9 +349,9 @@ export function putAwaySheets() {
   return true
 }
 
-/** Opens a task or chat as the only sheet; one already showing it stays, where opening it again would close it. */
+/** Opens a chat as the only sheet; one already showing it stays, where opening it again would close it. */
 export function openOnce(sheets: Sheets, x: OpenTarget) {
-  const item: Item = x.kind === 'task' ? { kind: 'task', id: x.id } : { kind: 'chat', id: x.id }
+  const item: Item = { kind: 'chat', id: x.id }
   const top = sheets.layers[0]
   if (!top || top.leaving || itemKey(top.item) !== itemKey(item)) sheets.open(item)
 }

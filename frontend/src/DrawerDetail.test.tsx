@@ -5,102 +5,7 @@ import { TABS, TabBody } from './DrawerTabs'
 import { blueprintChoices } from './Pickers'
 import { useStore } from './core/store'
 import type { ModelProvider } from './core/domain/types'
-import { AIRPORT_BLUEPRINT, isLocked } from './core/data/presets'
-import { sourceName } from './source'
-import { useDraft } from './draft'
-import { subsOf } from './core/domain/sim'
-
-it('offers to swap at once only when someone already on a step comes off it', () => {
-  const w = useStore.getState().world
-  const sub = Object.values(w.subTasks).find((s) => s.status === 'progressing' && s.replicaId && !s.cancelled)!
-  const task = w.tasks[sub.taskId]
-  const other = Object.values(w.replicas).find((r) => r.teamId === task.teamId && r.id !== sub.replicaId)!
-  const sheet = (staff: Record<string, string[]>) => {
-    Object.assign(useStore.getInitialState(), useStore.getState())
-    Object.assign(useDraft.getInitialState(), { draft: { title: task.title, description: task.description, workflowId: task.workflowId, staff, from: null, taskId: task.id, ownerId: task.ownerId } })
-    const noop = () => {}
-    return renderToStaticMarkup(<Detail item={{ kind: 'taskEdit', id: task.id }} teamId={task.teamId} depth={0} covered={false} leaving={false}
-      onGone={noop} onBack={noop} onDone={noop} onClear={noop} onPush={noop} onOpen={noop} />)
-  }
-  const kept = Object.fromEntries(task.workflow.nodes.map((n) => [n.id, [...n.replicaIds]]))
-  expect(subsOf(w, task.id).filter((s) => s.replicaId && !s.cancelled && s.status !== 'complete')
-    .every((s) => kept[s.nodeId].includes(s.replicaId!))).toBe(true)
-  try {
-    const same = sheet(kept)
-    expect(same).toContain('>儲存</button>')
-    expect(same).not.toContain('儲存並立刻換人')
-    const swapped = sheet({ ...kept, [sub.nodeId]: [other.id] })
-    expect(swapped).toContain('>儲存，下一步起生效</button>')
-    expect(swapped).toContain('>儲存並立刻換人</button>')
-  } finally {
-    Object.assign(useDraft.getInitialState(), { draft: null })
-  }
-})
-
-it('hands no run over at once in a task its owner runs, a meeting under way included', () => {
-  const w = useStore.getState().world
-  const task = Object.values(w.tasks).find((t) => t.orchestration === 'owner' && t.coordination?.activeMeetingId)!
-  const meeting = subsOf(w, task.id).find((s) => s.meeting && s.status !== 'complete')!
-  const node = task.workflow.nodes.find((n) => n.id === meeting.nodeId)!
-  const other = Object.values(w.replicas).find((r) => r.teamId === task.teamId && r.id !== meeting.replicaId)!
-  const staff = Object.fromEntries(task.workflow.nodes.map((n) => [n.id, [...n.replicaIds]]))
-  const sheet = (s: Record<string, string[]>) => {
-    Object.assign(useStore.getInitialState(), useStore.getState())
-    Object.assign(useDraft.getInitialState(), { draft: { title: task.title, description: task.description, workflowId: task.workflowId, staff: s, from: null, taskId: task.id, ownerId: task.ownerId } })
-    const noop = () => {}
-    return renderToStaticMarkup(<Detail item={{ kind: 'taskEdit', id: task.id }} teamId={task.teamId} depth={0} covered={false} leaving={false}
-      onGone={noop} onBack={noop} onDone={noop} onClear={noop} onPush={noop} onOpen={noop} />)
-  }
-  try {
-    // the chair is the task's owner, not someone the step was staffed with, and a run under way is kept as it was told;
-    // the backend turns a swap away, so the sheet offers none
-    const html = sheet({ ...staff, [node.id]: [other.id] })
-    expect(html).toContain('>儲存</button>')
-    expect(html).not.toContain('儲存，下一步起生效')
-    expect(html).not.toContain('儲存並立刻換人')
-  } finally {
-    Object.assign(useDraft.getInitialState(), { draft: null })
-  }
-})
-
-it('writes the flow of a task its owner runs on its edit sheet, keeping the steps that ran', () => {
-  const w = useStore.getState().world
-  const task = Object.values(w.tasks).find((t) => t.orchestration === 'owner' && t.stage === 'running' && subsOf(w, t.id).length > 0)!
-  const ran = new Set(subsOf(w, task.id).map((s) => s.nodeId))
-  const done = task.workflow.nodes.find((n) => ran.has(n.id))!
-  const fresh = task.workflow.nodes.find((n) => !ran.has(n.id))!
-  const staff = Object.fromEntries(task.workflow.nodes.map((n) => [n.id, [...n.replicaIds]]))
-  const sheet = (item: Item, custom = structuredClone(task.workflow)) => {
-    Object.assign(useStore.getInitialState(), useStore.getState())
-    Object.assign(useDraft.getInitialState(), { draft: { title: task.title, description: task.description, workflowId: task.workflowId, staff, from: null, taskId: task.id, ownerId: task.ownerId, custom } })
-    const noop = () => {}
-    return renderToStaticMarkup(<Detail item={item} teamId={task.teamId} depth={0} covered={false} leaving={false}
-      onGone={noop} onBack={noop} onDone={noop} onClear={noop} onPush={noop} onOpen={noop} />)
-  }
-  try {
-    const html = sheet({ kind: 'taskEdit', id: task.id })
-    expect(html).toContain('＋ 新增步驟')
-    // a step that ran is faded and has no bin; one that did not can go
-    expect(html).not.toContain(`aria-label="刪除 ${done.name}"`)
-    expect(html).toContain(`aria-label="刪除 ${fresh.name}"`)
-    expect(html).toMatch(new RegExp(`data-step="${done.id}" class="[^"]*fx-node-done`))
-    // a step's own sheet writes it, as on a new task, and only one that never ran can be deleted
-    const step = (id: string) => sheet({ kind: 'staff', node: id, title: '' } as Item)
-    expect(step(fresh.id)).toContain('aria-label="步驟名稱"')
-    expect(step(fresh.id)).toContain('Prompt')
-    expect(step(fresh.id)).toContain('aria-label="刪除"')
-    expect(step(done.id)).toContain('aria-label="步驟名稱"')
-    expect(step(done.id)).not.toContain('aria-label="刪除"')
-    // a step with no name keeps it from being saved
-    const unnamed = structuredClone(task.workflow)
-    unnamed.nodes.find((n) => n.id === fresh.id)!.name = ''
-    const off = sheet({ kind: 'taskEdit', id: task.id }, unnamed)
-    expect(off).toMatch(/<button type="submit" class="fx-save" disabled=""/)
-    expect(off).toContain('有步驟沒有名稱')
-  } finally {
-    Object.assign(useDraft.getInitialState(), { draft: null })
-  }
-})
+import { AIRPORT_BLUEPRINT } from './core/data/presets'
 
 it('picks no blueprint for an employee whose blueprint is gone, so saving waits for one', () => {
   const w = useStore.getState().world
@@ -188,27 +93,6 @@ it('lists a provider\'s users under the model each runs on, with a way to move t
   }
 })
 
-it('says where a task blueprint that cannot be edited comes from, and nothing for one of your own', () => {
-  const w = useStore.getState().world
-  const mine = Object.values(w.workflows).find((f) => !isLocked(f.id))!
-  const source = Object.values(w.sources).find((x) => x.kind === 'git')!
-  const sourced = `${source.id}--copy`
-  w.workflows['preset-copy'] = { ...mine, id: 'preset-copy' }
-  w.workflows[sourced] = { ...mine, id: sourced }
-  Object.assign(useStore.getInitialState(), useStore.getState())
-  const noop = () => {}
-  const sheet = (id: string) => renderToStaticMarkup(<Detail item={{ kind: 'flow', id }} teamId="" depth={0} covered={false} leaving={false}
-    onGone={noop} onBack={noop} onDone={noop} onClear={noop} onPush={noop} onOpen={noop} />)
-  try {
-    expect(sheet('preset-copy')).toContain('<span class="fx-d-origin">內建</span>')
-    expect(sheet(sourced)).toContain(`<span class="fx-d-origin">${sourceName(source)}</span>`)
-    expect(sheet(mine.id)).not.toContain('fx-d-origin')
-  } finally {
-    delete w.workflows['preset-copy']
-    delete w.workflows[sourced]
-  }
-})
-
 it('keeps a delete that cannot be done now reachable, saying why to the keyboard and a screen reader too', () => {
   const html = renderToStaticMarkup(<DeleteTool what="來源" disabled why="還有 2 個藍圖或員工使用這個來源，無法刪除" onConfirm={() => {}} />)
   expect(html).not.toContain('disabled=""')
@@ -217,29 +101,6 @@ it('keeps a delete that cannot be done now reachable, saying why to the keyboard
   expect(html).toContain(`<span id="${id}" class="fx-tool-why">還有 2 個藍圖或員工使用這個來源，無法刪除</span>`)
   // one that can delete is a plain bin, asking first
   expect(renderToStaticMarkup(<DeleteTool what="來源" onConfirm={() => {}} />)).not.toContain('aria-disabled')
-})
-
-it('shows environment failure details instead of claiming verification exhausted retries', () => {
-  const w = useStore.getState().world
-  const task = Object.values(w.tasks)[0]
-  const id = 'environment-review-test'
-  const node = task.workflow.nodes.find((n) => n.kind !== 'talk')!
-  w.subTasks[id] = {
-    id, taskId: task.id, nodeId: node.id, parentId: null, upstreamIds: [], replicaId: null,
-    status: 'review', progress: 0, createdAt: 0, attempts: 0, costUsd: 0, tokens: 0,
-    routedTo: [], routed: false, arrivedAt: 0, waiting: false, log: [], cancelled: false, duration: 0, script: { lines: [] },
-    review: { kind: 'failed', from: 'progressing', reason: 'environment', prompt: 'Environment preparation failed; work and verification have not started: npm unavailable', options: [{ id: 'retry' }, { id: 'skip' }], at: 0 },
-  }
-  try {
-    Object.assign(useStore.getInitialState(), useStore.getState())
-    const noop = () => {}
-    const html = renderToStaticMarkup(<Detail item={{ kind: 'sub', id }} teamId={task.teamId} depth={0} covered={false} leaving={false}
-      onGone={noop} onBack={noop} onDone={noop} onClear={noop} onPush={noop} onOpen={noop} />)
-    expect(html).toContain('Environment preparation failed; work and verification have not started: npm unavailable')
-    expect(html).not.toContain('automatic retries')
-  } finally {
-    delete w.subTasks[id]
-  }
 })
 
 it('deletes a blueprint in use by moving everyone on it, in every company, to another one picked first', () => {

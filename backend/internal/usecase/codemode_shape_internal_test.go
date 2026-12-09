@@ -19,26 +19,18 @@ var topKey = regexp.MustCompile(`(?m)^  ([A-Za-z_]+)(\??): `)
 // What every tool that gives scripts data returns has the keys its declared type says, so a script reads the fields it
 // is told of; and its direct call shows the same.
 func TestStructuredToolsReturnWhatTheyDeclare(t *testing.T) {
-	e, _, task := logEngine(t)
+	e := &Engine{w: model.NewWorld(), prev: map[string][]byte{}, dirty: map[string]bool{}, runs: map[string]*run{}, clock: func() float64 { return 1 }}
 	e.w.Teams["team1"] = &model.Team{ID: "team1", Name: "A", Folder: t.TempDir(), TargetBranch: "main"}
-	task.TeamID, task.Number, task.Title = "team1", 1, "加功能"
-	task.Workflow = model.Workflow{Nodes: []model.WorkflowNode{{ID: "n", Kind: enum.NodeWork, Name: "做"}}}
-	e.w.SubTasks["s1"] = &model.SubTask{ID: "s1", TaskID: task.ID, NodeID: "n", ReplicaID: ptr("rep1"), Status: enum.StatusComplete}
 	e.w.Blueprints["bp1"] = &model.Blueprint{ID: "bp1", Name: "Dev", Tools: []enum.Tool{enum.ToolReadFile}}
-	e.w.Workflows["wf1"] = &model.Workflow{ID: "wf1", Name: "flow", Nodes: task.Workflow.Nodes}
 	e.w.Replicas["rep1"] = &model.Replica{ID: "rep1", TeamID: "team1", Name: "Ada", BlueprintID: "bp1", Model: "m"}
 	e.w.Providers["p1"] = &model.ModelProvider{ID: "p1", Name: "p", Kind: enum.ProviderCompatible, Models: []string{"m"}, Auth: model.ProviderAuth{Kind: "apiKey", KeyHint: "1234"}}
 	e.w.Chats["chat1"] = &model.Chat{ID: "chat1", TeamID: "team1", ReplicaID: "rep1", Title: "t", Messages: []model.ChatMessage{{From: "user", Text: "hi"}}}
-	e.addActivity(task, model.TaskActivity{Kind: "message", From: "user", Text: "hello"})
-	all, _ := e.activities(task.ID)
 
 	args := map[string]string{
-		toolReadTask: `{"task_id":"t1"}`, toolReadBlueprint: `{"id":"bp1"}`, toolReadWorkflow: `{"id":"wf1"}`, toolReadEmployee: `{"id":"rep1"}`,
+		toolReadBlueprint: `{"id":"bp1"}`, toolReadEmployee: `{"id":"rep1"}`,
 		toolReadCompany: `{"id":"team1"}`, toolReadProvider: `{"id":"p1"}`, toolReadChat: `{"id":"chat1"}`,
-		toolReadTaskEntry: `{"activity_id":"` + all[0].ID + `"}`, toolReadStep: `{"sub_id":"s1"}`,
 	}
 	list := e.readingTools(manager{teamID: "team1"})
-	list = append(list, e.ownerTools(&ownerRun{taskID: task.ID, r: &run{}})...)
 	list = append(list, e.searchMemoryTool(func() (string, *string) { return "team1", ptr("rep1") }), e.readTerminalTool("team1"))
 	args["search_memory"] = `{"query":"x"}`
 	checked := map[string]bool{}

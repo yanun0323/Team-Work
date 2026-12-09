@@ -11,10 +11,9 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 git clone --quiet ${REF:+--branch "$REF"} --depth 1 -- "$repo" "$tmp/source"
+# the source still brings task flows for versions from before tasks were removed: they are not copied
 rm -rf "$dest/blueprints" "$dest/workflows"
 mkdir -p "$dest"
-for dir in blueprints workflows; do
-	if [ -d "$tmp/source/$dir" ]; then cp -R "$tmp/source/$dir" "$dest/"; fi
-done
+cp -R "$tmp/source/blueprints" "$dest/"
 git -C "$tmp/source" rev-parse HEAD >"$dest/commit"
 echo "official source at $(cat "$dest/commit")"

@@ -161,7 +161,7 @@ describe('the island', () => {
   it('no route between any two free cells crosses a building, at any size', () => {
     const big = layoutTown([
       { id: 'a', name: 'A', members: 1 }, { id: 'b', name: 'B', members: 6 },
-      { id: 'c', name: 'C', members: 12 }, { id: 'd', name: 'D', members: 20, done: 40 },
+      { id: 'c', name: 'C', members: 12 }, { id: 'd', name: 'D', members: 20, replies: 400 },
     ])
     const g = townGrid(big)
     const cells = freeCells(g)
@@ -173,7 +173,7 @@ describe('the island', () => {
   })
 
   it('every bench can still be reached around the largest building', () => {
-    const big = layoutTown([{ id: 'a', name: 'A', members: 20, done: 40 }, { id: 'b', name: 'B', members: 20, done: 40 }])
+    const big = layoutTown([{ id: 'a', name: 'A', members: 20, replies: 400 }, { id: 'b', name: 'B', members: 20, replies: 400 }])
     expect(big.lots[0].building.w).toBe(10)
     const g = townGrid(big)
     const seats = benchSeats(big, g)
@@ -184,7 +184,7 @@ describe('the island', () => {
 
   it('when a building grows, nobody stays inside it and no route still crosses it', () => {
     const small = layoutTown([{ id: 'a', name: 'A', members: 1 }, { id: 'b', name: 'B', members: 1 }])
-    const grown = layoutTown([{ id: 'a', name: 'A', members: 20, done: 40 }, { id: 'b', name: 'B', members: 1 }])
+    const grown = layoutTown([{ id: 'a', name: 'A', members: 20, replies: 400 }, { id: 'b', name: 'B', members: 1 }])
     const before = townGrid(small)
     const after = townGrid(grown)
     const seat = benchSeats(small, before)[0]

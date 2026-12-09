@@ -1,4 +1,4 @@
-// What employees are writing right now, by chat or sub-task id. It is apart from the world because it changes with
+// What employees are writing right now, by chat id. It is apart from the world because it changes with
 // every few characters and is never kept: once written, it arrives as a message.
 
 import { create } from 'zustand'

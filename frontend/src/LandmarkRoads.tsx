@@ -17,7 +17,7 @@ const ROADS: Record<LandmarkKind, { name: () => string; stages: Array<{ name: ()
       { name: () => tr('中型公園'), icon: <MediumPark /> },
       { name: () => tr('大型公園'), icon: <LargePark /> },
     ],
-    goal: (n) => tr('完成 {n} 個任務', { n }),
+    goal: (n) => tr('員工回話 {n} 次', { n }),
   },
   hill: {
     name: () => tr('山丘'),

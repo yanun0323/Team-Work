@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { DEFAULT_PREFS, MUSIC_STYLES, usePrefs } from './prefs'
 import { useStore } from './core/store'
-import { silenced, SOUND_EFFECTS, SoundPlayer, subscribeChatSound, subscribeNoticeSound, watchChat } from './sound'
+import { silenced, SOUND_EFFECTS, SoundPlayer, subscribeChatSound, watchChat } from './sound'
 import type { Chat } from './core/domain/types'
 import { AIRPORT_GAP, AIRPORT_LEAD_IN, AIRPORT_NOTES, AIRPORT_SECONDS, effectSamples, HUM_BURSTS, HUM_FREQUENCY, HUM_SECONDS, musicSamples, NOTICE_DUCK, NOTICE_GAP, NOTICE_LEAD_IN, NOTICE_NOTES, NOTICE_RISE, NOTICE_SECONDS, STAMP_AT, STAMP_PAPER, STAMP_SECONDS, TAP_SECOND_SNAP, WAVES_BREAKERS, WAVES_SECONDS, WHOOSH_SECONDS, type Stereo } from './soundSynth'
 
@@ -288,7 +288,6 @@ it('does not queue suspended effects; stops aircraft when animation is disabled 
   expect(audio.close).toHaveBeenCalledOnce()
 })
 
-
 it('cross-fades music only when the style changes and cleans up outgoing tracks', () => {
   const { player, sources, gains } = context()
   player.update({ ...QUIET, musicVolume: 50 })
@@ -329,42 +328,6 @@ it('varies the pitch of interface taps and renders each effect once', () => {
   player.dispose()
 })
 
-it('sounds once per fresh notice batch, never for existing notices, rerenders or snapshots', () => {
-  const initial = useStore.getState()
-  const tasks = Object.values(initial.world.tasks)
-  const task = tasks.find((t) => t.stage === 'running')!
-  const review = { kind: 'review' as const, taskId: task.id, subId: 'sub' }
-  const notify = vi.fn()
-  useStore.setState({ loaded: true, offline: false, toasts: [{ id: 1, event: review }] })
-  const unsubscribe = subscribeNoticeSound(notify)
-  try {
-    expect(notify).not.toHaveBeenCalled()
-    useStore.setState({ failure: 'irrelevant' })
-    expect(notify).not.toHaveBeenCalled()
-    useStore.setState({ toasts: [{ id: 2, event: review }] })
-    expect(notify).toHaveBeenCalledTimes(1)
-    // Replacing one notification with another leaves the count unchanged.
-    useStore.setState({ toasts: [{ id: 3, event: { kind: 'awaitMerge', taskId: task.id } }] })
-    expect(notify).toHaveBeenCalledTimes(2)
-    expect(notify).toHaveBeenLastCalledWith([{ kind: 'task', id: task.id, merge: true }])
-    useStore.setState({ toasts: [{ id: 4, event: review }, { id: 5, event: review }] })
-    expect(notify).toHaveBeenCalledTimes(3)
-    // One target per task, however many of its notices came together.
-    expect(notify).toHaveBeenLastCalledWith([{ kind: 'task', id: task.id, merge: false }])
-    useStore.getState().receive({ type: 'snapshot', world: initial.world })
-    expect(notify).toHaveBeenCalledTimes(3)
-    useStore.setState({ toasts: [{ id: 6, event: { ...review, taskId: 'deleted' } }] })
-    useStore.setState({ offline: true, toasts: [{ id: 7, event: review }] })
-    useStore.setState({ offline: false })
-    expect(notify).toHaveBeenCalledTimes(3)
-    // a merge that failed is a notice of its own
-    useStore.setState({ toasts: [{ id: 8, event: { kind: 'mergeFailed', taskId: task.id } }] })
-    expect(notify).toHaveBeenCalledTimes(4)
-    expect(notify).toHaveBeenLastCalledWith([{ kind: 'task', id: task.id, merge: true, failed: true }])
-  } finally { unsubscribe(); useStore.setState(initial) }
-})
-
-
 it('sounds when a chat turns unread after its reply, but not for open chats, snapshots or a lost connection', () => {
   const initial = useStore.getState()
   const chat = (id: string, more: Partial<Chat> = {}) => ({ id, teamId: '', replicaId: '', name: '', look: {}, model: '', messages: [], tokens: 0, createdAt: 0, ...more }) as unknown as Chat
@@ -394,7 +357,6 @@ it('sounds when a chat turns unread after its reply, but not for open chats, sna
     expect(notify).toHaveBeenLastCalledWith([{ kind: 'chat', id: 'e' }])
   } finally { unsubscribe(); useStore.setState(initial) }
 })
-
 
 it('ducks music and all other effects through the chime, respecting changed preferences', () => {
   const { player, sources, gains } = context()

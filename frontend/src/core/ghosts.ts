@@ -77,7 +77,7 @@ export function ghostWaiting(home: World, feeds: Record<string, Feed>) {
     const w = feeds[g.peerId]?.world
     if (!w?.teams[g.teamId]) continue
     const a = teamAlerts(w, g.teamId)
-    n += a.waitingChats + a.waitingTasks
+    n += a.waitingChats
   }
   return n
 }
@@ -133,7 +133,7 @@ export function watchGhosts(retry = 5000) {
       forgetSeen(peer, world.chats)
     } else if (ev.type === 'patch' && world) {
       // a new world and new books each time, so what reads them sees the change
-      world = { ...world, teams: { ...world.teams }, replicas: { ...world.replicas }, tasks: { ...world.tasks }, subTasks: { ...world.subTasks }, chats: { ...world.chats } }
+      world = { ...world, teams: { ...world.teams }, replicas: { ...world.replicas }, chats: { ...world.chats } }
       applyPatches(world, ev)
     } else return
     unmark(peer, world.chats)

@@ -16,7 +16,7 @@ import (
 // the experimental semantic search is on, and always searches the folder the run works in.
 type SemanticSearch struct {
 	Service       *semantic.Service
-	Task, Replica string
+	Chat, Replica string
 }
 
 func (SemanticSearch) Spec() model.ToolSpec {
@@ -48,7 +48,7 @@ func (t SemanticSearch) search(ctx context.Context, cwd string, raw json.RawMess
 	if err := decode(raw, &args); err != nil {
 		return semantic.Result{}, fmt.Errorf("invalid arguments: %v", err)
 	}
-	res, err := t.Service.Search(ctx, semantic.Query{Cwd: cwd, Text: args.Query, Limit: args.Limit, Task: t.Task, Replica: t.Replica})
+	res, err := t.Service.Search(ctx, semantic.Query{Cwd: cwd, Text: args.Query, Limit: args.Limit, Chat: t.Chat, Replica: t.Replica})
 	var user *semantic.UserError
 	switch {
 	case errors.As(err, &user):

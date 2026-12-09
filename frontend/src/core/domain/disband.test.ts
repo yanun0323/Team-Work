@@ -22,17 +22,15 @@ function closing() {
   const hal = sim.hire(w, STAFFING_ID, shared.id, 'Hal', undefined, { model: 'fake', effort: 'default' })
   hal.memory = [{ id: 'mem-hal', text: '用表格對照', source: 'work', at: 0 }]
   team.memory = [{ id: 'mem-team', text: '用 pnpm', source: 'work', at: 0, by: bo.id }]
-  const flow = Object.values(w.workflows)[0]
-  flow.nodes[0].replicaIds = [bo.id, kai.id, hal.id]
   const outsider = teamReplicas(w, other.id)[0]
-  return { w, team, bo, kai, ivy, hal, flow, outsider }
+  return { w, team, bo, kai, ivy, hal, outsider }
 }
 
 const newcomers = (w: World, before: Replica[]) => teamReplicas(w, STAFFING_ID).filter((r) => !before.some((b) => b.id === r.id))
 
 describe('closing a company with some of its own kept', () => {
   it('moves those picked to the agency as someone new, keeping their own memory and settings', () => {
-    const { w, team, bo, kai, ivy, hal, flow } = closing()
+    const { w, team, bo, kai, ivy, hal } = closing()
     const agency = teamReplicas(w, STAFFING_ID)
     const halBefore = structuredClone(hal)
     const boBefore = structuredClone(bo)
@@ -47,11 +45,9 @@ describe('closing a company with some of its own kept', () => {
     expect(moved.blueprintId).not.toBe('bp-bo')
     expect(w.blueprints[moved.blueprintId]).toMatchObject({ owner: moved.id, prompt: w.blueprints[moved.blueprintId].prompt })
     expect(w.blueprints['bp-bo']).toBeUndefined()
-    // the helper from the agency is untouched; a shared flow loses who left and does not pick up the newcomer
+    // the helper from the agency is untouched
     expect(w.replicas[hal.id]).toEqual(halBefore)
-    expect(flow.nodes[0].replicaIds).toEqual([hal.id])
     expect(Object.values(w.chats).some((c) => c.teamId === team.id)).toBe(false)
-    expect(Object.values(w.tasks).some((t) => t.teamId === team.id)).toBe(false)
   })
 
   it('moves everyone picked, and with nobody picked lets all its own go', () => {

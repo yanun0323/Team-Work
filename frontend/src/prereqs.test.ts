@@ -19,17 +19,15 @@ describe('what a tab of the company file needs', () => {
   it('is nothing in a company with everything', () => {
     const { w, teamId } = world()
     for (const r of Object.values(w.replicas)) r.model = Object.values(w.providers)[0].models[0]
-    for (const tab of ['chats', 'tasks', 'crew', 'terminal'] as const) expect(ids(w, teamId, tab)).toEqual([])
+    for (const tab of ['chats', 'crew', 'terminal'] as const) expect(ids(w, teamId, tab)).toEqual([])
   })
 
   it('names each thing missing, on the tabs that need it', () => {
     const { w, teamId } = world()
     w.providers = {}
     noCrew(w, teamId)
-    w.workflows = {}
     w.blueprints = {}
     expect(ids(w, teamId, 'chats')).toEqual(['provider', 'crew'])
-    expect(ids(w, teamId, 'tasks')).toEqual(['provider', 'crew', 'workflow'])
     expect(ids(w, teamId, 'crew')).toEqual(['provider', 'blueprint'])
     expect(ids(w, teamId, 'terminal')).toEqual([])
     expect(blocked(prereqsOf(w, teamId, 'crew', healthy))).toBe(true)
@@ -43,7 +41,6 @@ describe('what a tab of the company file needs', () => {
     noCrew(w, teamId)
     w.replicas[one.id] = { ...one, teamId: STAFFING_ID }
     expect(ids(w, teamId, 'chats')).not.toContain('crew')
-    expect(ids(w, teamId, 'tasks')).not.toContain('crew')
   })
 
   it('counts a provider with no models, or signed out of, as none', () => {
@@ -65,7 +62,7 @@ describe('what a tab of the company file needs', () => {
     for (const r of Object.values(w.replicas)) r.model = 'm'
     const one = Object.values(w.replicas).find((r) => r.teamId === teamId)!
     one.model = 'gone'
-    const list = prereqsOf(w, teamId, 'tasks', healthy)
+    const list = prereqsOf(w, teamId, 'chats', healthy)
     expect(list.map((x) => x.id)).toEqual(['crewModel'])
     expect(list[0].text).toContain(one.name)
     expect(blocked(list)).toBe(false)
@@ -77,31 +74,20 @@ describe('what a tab of the company file needs', () => {
     expect(ids(w, teamId, 'chats')).not.toContain('crewModel')
   })
 
-  it('reports the folder where work runs in it, and the repo where tasks need it', () => {
+  it('reports the folder where work runs in it, and never asks for a repo', () => {
     const { w, teamId } = world()
     for (const r of Object.values(w.replicas)) r.model = Object.values(w.providers)[0].models[0]
     const gone = { git: true, folder: false, repo: false, targetBranch: false }
     expect(ids(w, teamId, 'chats', gone)).toEqual(['folder'])
-    expect(ids(w, teamId, 'tasks', gone)).toEqual(['folder'])
     expect(ids(w, teamId, 'terminal', gone)).toEqual(['folder'])
     expect(ids(w, teamId, 'crew', gone)).toEqual([])
-    expect(ids(w, teamId, 'tasks', { git: true, folder: true, repo: false, targetBranch: false })).toEqual(['repo'])
     expect(ids(w, teamId, 'chats', { git: true, folder: true, repo: false, targetBranch: false })).toEqual([])
-    expect(ids(w, teamId, 'tasks', { git: true, folder: true, repo: true, targetBranch: false })).toEqual(['targetBranch'])
-  })
-
-  it('does not call a folder no repo when git is missing, which stops the whole app instead', () => {
-    const { w, teamId } = world()
-    for (const r of Object.values(w.replicas)) r.model = Object.values(w.providers)[0].models[0]
-    const noGit = { git: false, folder: true, repo: false, targetBranch: false }
-    expect(ids(w, teamId, 'tasks', noGit)).toEqual([])
-    expect(ids(w, teamId, 'chats', noGit)).toEqual([])
-    expect(ids(w, teamId, 'terminal', noGit)).toEqual([])
+    expect(ids(w, teamId, 'chats', { git: false, folder: true, repo: false, targetBranch: false })).toEqual([])
   })
 
   it('says nothing about the folder until it is known', () => {
     const { w, teamId } = world()
     for (const r of Object.values(w.replicas)) r.model = Object.values(w.providers)[0].models[0]
-    expect(ids(w, teamId, 'tasks', null)).toEqual([])
+    expect(ids(w, teamId, 'chats', null)).toEqual([])
   })
 })

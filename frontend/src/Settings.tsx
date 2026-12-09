@@ -12,20 +12,19 @@ import { BlueprintIcon } from './BlueprintIcon'
 import { openOnce, SheetStack, useMapClickSheets, useSheets } from './Drawer'
 import { useOpenedFromNotice } from './notices'
 import { gitSources } from './core/domain/sim'
-import { blueprintList, flowList, waitingTab } from './core/model'
+import { blueprintList, chatWaiting } from './core/model'
 import { AIRPORT_BLUEPRINT, isLocked } from './core/data/presets'
 import { byOrigin } from './Pickers'
 import { HideTool, itemKey, type Item } from './DrawerDetail'
 import { useUnderWide, WideCover } from './WideSheets'
-import { FlowNotes, openCard } from './FlowNotes'
 import { keptState, sourceState, sourceText } from './source'
 import { authLabel, isImageSubscription, PROVIDER_KINDS } from './providers'
 import { unlistedModels } from './crew'
-import { Chevron, Select, Toggle, useAutoGrow } from './Controls'
-import { hideBlueprint, hideWorkflow, refreshStaleModels, remoteWindowReason, setLanguage } from './core/ops'
+import { Select, Toggle, useAutoGrow } from './Controls'
+import { hideBlueprint, refreshStaleModels, remoteWindowReason, setLanguage } from './core/ops'
 import { useRemote } from './core/island'
 import { Chats, TABS as COMPANY_TABS, tabOr, type Tab as CompanyTab } from './DrawerTabs'
-import { airportTabOr, AIRPORT_TABS, AUTO_TABS, AUTO_VIEWS, BUSY_ANIMATIONS, DAYLIGHTS, DEFAULT_PREFS, IDLE_FOLLOW_TARGETS, type IdleFollowTarget, IDLE_FOLLOWS, MAP_CLICKS, type AirportTab, type AutoTab, type AutoView, type MapClick, type BusyAnimation, usePrefs, type LogOrder, type Prefs, ZOOM_SENSITIVITY, COMPACT_DEFAULTS, COMPACT_SHARE } from './prefs'
+import { airportTabOr, AIRPORT_TABS, AUTO_TABS, AUTO_VIEWS, BUSY_ANIMATIONS, DAYLIGHTS, DEFAULT_PREFS, IDLE_FOLLOW_TARGETS, type IdleFollowTarget, IDLE_FOLLOWS, MAP_CLICKS, type AirportTab, type AutoTab, type AutoView, type MapClick, type BusyAnimation, usePrefs, type Prefs, ZOOM_SENSITIVITY, COMPACT_DEFAULTS, COMPACT_SHARE } from './prefs'
 import { request } from './core/backend'
 import { MusicSection, Volume } from './SoundPage'
 import { MOCK } from './core/mode'
@@ -68,8 +67,7 @@ export function Settings({ leaving, onGone }: {
   const paste = usePaste(leaving, onGone)
   const [tab, setTab] = useState<AirportTab>(() => {
     const { autoTab, defaultAirportTab } = usePrefs.getState()
-    // the airport has no tasks, so only its chats can be waiting
-    return autoTab !== 'off' && waitingTab(useStore.getState().world, '') === 'chats' ? 'chats' : airportTabOr(defaultAirportTab)
+    return autoTab !== 'off' && chatWaiting(useStore.getState().world, '') ? 'chats' : airportTabOr(defaultAirportTab)
   })
   // the shell at home starts the first time its tab shows, and then runs until the airport closes
   const [terminalOpened, setTerminalOpened] = useState(tab === 'terminal')
@@ -144,7 +142,6 @@ export function Settings({ leaving, onGone }: {
           {tab === 'providers' && <Providers open={open} onOpen={sheets.open} />}
           {tab === 'blueprints' && <Blueprints open={open} onOpen={sheets.open} />}
           {tab === 'sources' && <SourcesTab open={open} onOpen={sheets.open} />}
-          {tab === 'flows' && <Flows open={open} onOpen={sheets.open} />}
           {tab === 'prefs' && <PrefsPage />}
           {tab === 'stats' && <Stats />}
         </section>
@@ -195,53 +192,15 @@ function Providers({ open, onOpen }: { open: string | null; onOpen: (x: Item) =>
   )
 }
 
-/** Which groups were opened or closed by hand, kept on this computer under `key`; the rest follow the default. */
-function useFolds(key: string | undefined) {
-  const [folds, setFolds] = useState<Record<string, boolean>>(() => {
-    if (!key) return {}
-    try {
-      const v: unknown = JSON.parse(localStorage.getItem(key) ?? '{}')
-      return v && typeof v === 'object' ? (v as Record<string, boolean>) : {}
-    } catch { return {} } // private mode, or not JSON
-  })
-  const set = (group: string, open: boolean) => {
-    const next = { ...folds, [group]: open }
-    setFolds(next)
-    if (key) try { localStorage.setItem(key, JSON.stringify(next)) } catch { /* private mode */ }
-  }
-  return [folds, set] as const
-}
-
-/**
- * The items under where they come from: 我的, each source by its name, then 內建, each heading only when it has some.
- * With `fold`, each heading opens and closes its group, and how they were left is kept under that key; the first group
- * starts open and the rest closed, so a long list of others' blueprints does not bury your own. A closed group says how
- * many it holds.
- */
-function ByOrigin<T extends { id: string }>({ items, render, fold }: { items: T[]; render: (list: T[]) => React.ReactNode; fold?: string }) {
+/** The items under where they come from: 我的, each source by its name, then 內建, each heading only when it has some. */
+function ByOrigin<T extends { id: string }>({ items, render }: { items: T[]; render: (list: T[]) => React.ReactNode }) {
   const sources = useStore((s) => s.world.sources)
   const { groups, groupOf } = byOrigin(items.map((x) => x.id), sources)
-  const [folds, setFold] = useFolds(fold)
   return (
     <>
-      {groups.map((g, at) => {
-        const list = render(items.filter((x) => groupOf(x.id) === at))
-        if (!fold) return <section key={g.key} className="fx-d-group fx-owned"><h4>{g.label}</h4>{list}</section>
-        const shown = folds[g.key] ?? at === 0
-        const body = `fx-origin-${fold}-${at}`
-        return (
-          <section key={g.key} className="fx-d-group fx-owned">
-            <h4>
-              <button type="button" className="fx-fold" aria-expanded={shown} aria-controls={body} onClick={() => setFold(g.key, !shown)}>
-                <Chevron />
-                <span className="fx-fold-name">{g.label}</span>
-                {!shown && <span className="fx-fold-count">{g.count}</span>}
-              </button>
-            </h4>
-            <div id={body} className="fx-fold-body" hidden={!shown}>{shown && list}</div>
-          </section>
-        )
-      })}
+      {groups.map((g, at) => (
+        <section key={g.key} className="fx-d-group fx-owned"><h4>{g.label}</h4>{render(items.filter((x) => groupOf(x.id) === at))}</section>
+      ))}
     </>
   )
 }
@@ -283,30 +242,6 @@ function Blueprints({ open, onOpen }: { open: string | null; onOpen: (x: Item) =
     </div>
   )
 }
-
-function Flows({ open, onOpen }: { open: string | null; onOpen: (x: Item) => void }) {
-  const w = useStore((s) => s.world)
-  const act = useStore((s) => s.act)
-  const hidden = usePrefs((s) => s.hiddenWorkflows)
-  const opener = (x: Item) => ({ type: 'button' as const, 'aria-expanded': open === itemKey(x), 'aria-controls': 'fx-detail', onClick: () => onOpen(x) })
-  return (
-    <div className="fx-flows">
-      <button className="fx-task fx-task-new fx-flow-new fx-hit" {...opener({ kind: 'newFlow' })}>{tr('＋ 新增任務藍圖')}</button>
-      {/* each flow opens as a whole; its title is the button, stretched over the flow */}
-      <ByOrigin items={flowList(w)} fold="fx-flow-groups" render={(list) => list.map((wf) => (
-        <section key={wf.id} className={`fx-flow fx-flow-card fx-blueprint fx-hidable${hidden.includes(wf.id) ? ' fx-hidden-item' : ''}`} onClick={openCard}>
-          <h3>
-            <button className="fx-flow-open" {...opener({ kind: 'flow', id: wf.id })}>{wf.name}</button>
-          </h3>
-          <FlowNotes wf={wf} />
-          <HideTool className="fx-hide-on-hover" hidden={hidden.includes(wf.id)} onChange={(on) => act((x) => hideWorkflow(x, wf.id, on))} />
-        </section>
-      ))} />
-    </div>
-  )
-}
-
-const LOG_ORDERS = { newestFirst: '新的在最上面', newestLast: '新的在最下面' } as const
 
 /** App-wide preferences; changes are persisted and broadcast by the backend. */
 export function ReloadSettings() {
@@ -538,7 +473,7 @@ export function PrefsPage() {
   // on another island the interface stays this computer's: only its language, and the island's own work settings, change here
   const remote = useRemote()
   const own = (children: ReactNode) => (remote ? <fieldset className="fx-prefs-fence" disabled>{children}</fieldset> : children)
-  const check = (key: Exclude<keyof Prefs, 'logOrder' | 'defaultTab' | 'defaultAirportTab' | 'chatTitleModel' | 'chatTitleEffort' | 'imageProvider' | 'imageModel' | 'musicVolume' | 'effectsVolume' | 'musicStyle' | 'zoomSensitivity' | 'idleFollow' | 'idleFollowTarget' | 'terminalCommand' | 'autoView' | 'mapClick' | 'busyAnimation' | 'autoTab' | 'daylight' | 'hiddenBlueprints' | 'hiddenWorkflows' | keyof typeof COMPACT_DEFAULTS>, label: string) => (
+  const check = (key: Exclude<keyof Prefs, 'defaultTab' | 'defaultAirportTab' | 'chatTitleModel' | 'chatTitleEffort' | 'imageProvider' | 'imageModel' | 'musicVolume' | 'effectsVolume' | 'musicStyle' | 'zoomSensitivity' | 'idleFollow' | 'idleFollowTarget' | 'terminalCommand' | 'autoView' | 'mapClick' | 'busyAnimation' | 'autoTab' | 'daylight' | 'hiddenBlueprints' | keyof typeof COMPACT_DEFAULTS>, label: string) => (
     <Toggle label={label} checked={prefs[key]} onChange={(v) => prefs.set({ [key]: v })} />
   )
   return (
@@ -577,8 +512,6 @@ export function PrefsPage() {
       <section className="fx-d-group" aria-labelledby="fx-prefs-use">
         <h4 id="fx-prefs-use">{tr('功能')}</h4>
         <div className="fx-fields">
-          <Select label={tr('任務紀錄排序')} value={prefs.logOrder} options={Object.keys(LOG_ORDERS)} labelOf={(o) => tr(LOG_ORDERS[o as LogOrder])}
-            onChange={(v) => prefs.set({ logOrder: v as LogOrder })} />
           {check('wideSheets', tr('展開子介面'))}
           {!MOCK && <Toggle label={tr('保留終端機')} checked={prefs.keepTerminals} onChange={(v) => prefs.set({ keepTerminals: v })} />}
           {import.meta.env.MODE === 'desktop' && check('systemNotices', tr('系統通知'))}

@@ -34,7 +34,7 @@ func TestSettingsBatchRecoveryAndConflict(t *testing.T) {
 		t.Fatalf("permissions %v %v", info, err)
 	}
 	c.Blueprints["bp-test"].Name = "after"
-	c.Workflows["wf-test"] = &model.Workflow{ID: "wf-test", Name: "new"}
+	c.Blueprints["bp-new"] = &model.Blueprint{ID: "bp-new", Name: "new"}
 	raw, _ = json.Marshal(c)
 	j, err := s.settingsWrite(model.SettingsChange{Before: before, After: raw})
 	if err != nil {
@@ -55,7 +55,7 @@ func TestSettingsBatchRecoveryAndConflict(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if after.Files["workflows/wf-test.yaml"] == nil || !strings.Contains(string(after.Files["blueprints/bp-test.yaml"]), "after") {
+	if after.Files["blueprints/bp-new.yaml"] == nil || !strings.Contains(string(after.Files["blueprints/bp-test.yaml"]), "after") {
 		t.Fatal("batch not recovered")
 	}
 	var count int64
@@ -137,7 +137,7 @@ func TestSettingsPreserveUnchangedYAMLComments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.Workflows["w"] = &model.Workflow{ID: "w", Name: "W"}
+	c.Blueprints["w"] = &model.Blueprint{ID: "w", Name: "W"}
 	raw, _ = json.Marshal(c)
 	if err := s.Apply(context.Background(), nil, nil, nil, model.SettingsChange{Before: before, After: raw}); err != nil {
 		t.Fatal(err)
@@ -203,10 +203,67 @@ func TestSettingsFromBeforeTheTutorialWasRemovedStillLoadAndLoseIt(t *testing.T)
 	}
 }
 
-func TestFileNameIsTheIDOfBlueprintsAndWorkflows(t *testing.T) {
+// Settings from before tasks were removed still load: a company's cost limit and retries are read past and gone from
+// its file at the next save, and the task flows in workflows/ are neither read nor touched.
+func TestSettingsFromBeforeTasksWereRemovedStillLoad(t *testing.T) {
+	ctx := context.Background()
+	s, err := NewStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	c := model.SettingsOf(model.NewWorld())
+	c.Teams["team-a"] = model.TeamConfig{ID: "team-a", Name: "a", Folder: "/p", TargetBranch: "main", Settings: model.TeamSettings{TimeoutMin: 45}}
+	raw, _ := json.Marshal(c)
+	if err := s.Apply(ctx, nil, nil, nil, model.SettingsChange{After: raw}); err != nil {
+		t.Fatal(err)
+	}
+	config := filepath.Join(s.dataDir, "company", "team-a", "config.yaml")
+	old := "name: a\nfolder: /p\ntargetBranch: main\nsettings:\n  timeoutMin: 45\n  costLimitUsd: 3\n  retries: 1\n"
+	if err := os.WriteFile(config, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	prefs := filepath.Join(s.dataDir, "preferences.yaml")
+	if err := os.WriteFile(prefs, []byte("defaultTab: tasks\nlogOrder: newestLast\nhiddenWorkflows: [wf-1]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	flow := filepath.Join(s.dataDir, "workflows", "wf-1.yaml")
+	if err := os.MkdirAll(filepath.Dir(flow), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(flow, []byte("name: flow-of-mine\nnodes: []\nedges: []\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before, err := s.LoadSettings(ctx)
+	if err != nil {
+		t.Fatalf("older settings no longer load: %v", err)
+	}
+	var got model.Settings
+	if err := json.Unmarshal(before.Data, &got); err != nil || got.Teams["team-a"].Settings.TimeoutMin != 45 {
+		t.Fatalf("the company's timeout was lost: %s %v", before.Data, err)
+	}
+	if _, read := before.Files["workflows/wf-1.yaml"]; read || bytes.Contains(before.Data, []byte("flow-of-mine")) {
+		t.Fatalf("a task flow is still read: %s", before.Data)
+	}
+	c.Preferences.Shadows = false
+	raw, _ = json.Marshal(c)
+	if err := s.Apply(ctx, nil, nil, nil, model.SettingsChange{Before: before, After: raw}); err != nil {
+		t.Fatal(err)
+	}
+	if text, _ := os.ReadFile(config); bytes.Contains(text, []byte("costLimitUsd")) || bytes.Contains(text, []byte("retries")) || !bytes.Contains(text, []byte("timeoutMin: 45")) {
+		t.Fatalf("config.yaml after a save:\n%s", text)
+	}
+	if text, _ := os.ReadFile(prefs); bytes.Contains(text, []byte("logOrder")) || bytes.Contains(text, []byte("hiddenWorkflows")) || bytes.Contains(text, []byte("tasks")) {
+		t.Fatalf("preferences.yaml after a save:\n%s", text)
+	}
+	if text, err := os.ReadFile(flow); err != nil || !bytes.Contains(text, []byte("flow-of-mine")) {
+		t.Fatalf("the user's flow file was touched: %q %v", text, err)
+	}
+}
+
+func TestFileNameIsTheIDOfBlueprints(t *testing.T) {
 	c := model.Settings{Version: 1, Preferences: model.DefaultPreferences(), Providers: map[string]model.ProviderConfig{},
-		Blueprints: map[string]*model.Blueprint{"bp-a": {ID: "bp-a", Name: "a"}},
-		Workflows:  map[string]*model.Workflow{"wf-a": {ID: "wf-a", Name: "a"}}}
+		Blueprints: map[string]*model.Blueprint{"bp-a": {ID: "bp-a", Name: "a"}}}
 	raw, err := json.Marshal(c)
 	if err != nil {
 		t.Fatal(err)
@@ -215,7 +272,7 @@ func TestFileNameIsTheIDOfBlueprintsAndWorkflows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{"blueprints/bp-a.yaml", "workflows/wf-a.yaml"} {
+	for _, path := range []string{"blueprints/bp-a.yaml"} {
 		if bytes.HasPrefix(files[path], []byte("id:")) || bytes.Contains(files[path], []byte("\nid:")) {
 			t.Fatalf("%s still has an id:\n%s", path, files[path])
 		}
@@ -230,15 +287,14 @@ func TestFileNameIsTheIDOfBlueprintsAndWorkflows(t *testing.T) {
 	if err := json.Unmarshal(out, &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.Blueprints["bp-a"].ID != "bp-a" || got.Workflows["wf-a"].ID != "wf-a" || got.Blueprints["copy"].ID != "copy" || got.Blueprints["copy"].Name != "copy" {
+	if got.Blueprints["bp-a"].ID != "bp-a" || got.Blueprints["copy"].ID != "copy" || got.Blueprints["copy"].Name != "copy" {
 		t.Fatalf("ids not from file names: %s", out)
 	}
 }
 
 func TestSplitSettingsMakesAgainOnlyChangedFiles(t *testing.T) {
 	c := model.Settings{Version: 1, Preferences: model.DefaultPreferences(), Providers: map[string]model.ProviderConfig{},
-		Blueprints: map[string]*model.Blueprint{"bp-a": {ID: "bp-a", Name: "a"}, "bp-b": {ID: "bp-b", Name: "b"}},
-		Workflows:  map[string]*model.Workflow{}}
+		Blueprints: map[string]*model.Blueprint{"bp-a": {ID: "bp-a", Name: "a"}, "bp-b": {ID: "bp-b", Name: "b"}}}
 	split := func(cache map[string]splitFile) (map[string][]byte, map[string]splitFile) {
 		raw, err := json.Marshal(c)
 		if err != nil {
@@ -280,8 +336,8 @@ func TestSplitSettingsMakesAgainOnlyChangedFiles(t *testing.T) {
 
 func TestSourcesAreKeptInOneFileByID(t *testing.T) {
 	c := model.Settings{Version: 1, Preferences: model.DefaultPreferences(), Providers: map[string]model.ProviderConfig{},
-		Blueprints: map[string]*model.Blueprint{}, Workflows: map[string]*model.Workflow{},
-		Sources: map[string]*model.Source{"src-1": {ID: "src-1", Kind: "git", Repo: "https://github.com/a/b", Ref: "main", Commit: "c1", AutoApply: true}}}
+		Blueprints: map[string]*model.Blueprint{},
+		Sources:    map[string]*model.Source{"src-1": {ID: "src-1", Kind: "git", Repo: "https://github.com/a/b", Ref: "main", Commit: "c1", AutoApply: true}}}
 	raw, err := json.Marshal(c)
 	if err != nil {
 		t.Fatal(err)

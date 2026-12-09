@@ -480,7 +480,7 @@ function tap(rate: number): Stereo {
   return levelled(out, 1, 0.22)
 }
 
-/** Two bubbles popping up, low then high; task requests and chat replies share it. */
+/** Two bubbles popping up, low then high, for a chat reply. */
 export const NOTICE_NOTES = [261.63, 392] as const
 export const NOTICE_LEAD_IN = 0.04
 export const NOTICE_GAP = 0.13

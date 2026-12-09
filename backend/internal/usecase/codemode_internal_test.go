@@ -122,7 +122,7 @@ func testTurn(e *Engine, provider adapter.Provider, cwd string, src codeModeSour
 
 // readTurn is a turn with read_file and write_file.
 func readTurn(e *Engine, provider adapter.Provider, cwd string) *turn {
-	tr, _ := testTurn(e, provider, cwd, codeModeSource{Kind: "step"}, tools.Read{}, tools.Write{})
+	tr, _ := testTurn(e, provider, cwd, codeModeSource{Kind: "chat"}, tools.Read{}, tools.Write{})
 	return tr
 }
 
@@ -296,13 +296,9 @@ func TestExecNeverReachesWhatWaitsOrEnds(t *testing.T) {
 		asked = true
 		return model.ToolResult{Stop: true}
 	}}
-	handoff := funcTool{model.ToolSpec{Name: "submit_handoff"}, func(context.Context, string, json.RawMessage) model.ToolResult {
-		asked = true
-		return model.ToolResult{Stop: true}
-	}}
-	tr, _ := testTurn(e, &stepsFake{}, t.TempDir(), codeModeSource{}, tools.Read{}, ask, handoff)
-	res := runExec(t, tr, `return [typeof tools.ask_user, typeof tools.submit_handoff, typeof tools.exec, ALL_TOOLS.map(t => t.name).join()]`)
-	if res.IsError || !strings.HasSuffix(res.Text, `["undefined","undefined","undefined","read_file"]`) || asked {
+	tr, _ := testTurn(e, &stepsFake{}, t.TempDir(), codeModeSource{}, tools.Read{}, ask)
+	res := runExec(t, tr, `return [typeof tools.ask_user, typeof tools.exec, ALL_TOOLS.map(t => t.name).join()]`)
+	if res.IsError || !strings.HasSuffix(res.Text, `["undefined","undefined","read_file"]`) || asked {
 		t.Fatalf("%+v", res)
 	}
 }
@@ -341,24 +337,6 @@ func TestExecStoreLastsWithinItsConversation(t *testing.T) {
 	}
 	if res := runExec(t, other, `return String(load("seen"))`); !strings.HasSuffix(res.Text, "\nundefined") {
 		t.Fatalf("%+v", res)
-	}
-}
-
-// A meeting the owner holds reads only; its participants get exec over what they read, the chair too.
-func TestMeetingTurnsGetExec(t *testing.T) {
-	e := codeModeEngine()
-	e.setCodeMode(false)
-	for _, chair := range []bool{false, true} {
-		in := &meetingRun{taskID: "t1", subID: "s1", key: "k", allowed: []enum.Tool{enum.ToolReadFile}, chair: chair, r: &run{}}
-		if tr := e.meetingTurn(in); offers(tr.req, toolExec) {
-			t.Fatal("offered while off")
-		}
-		e.setCodeMode(true)
-		tr := e.meetingTurn(in)
-		if got := scriptable(tr.req); !offers(tr.req, toolExec) || !slices.Contains(got, "read_file") || slices.Contains(got, toolEndMeeting) || slices.Contains(got, toolMeetingAsk) {
-			t.Fatalf("chair %v: %v", chair, got)
-		}
-		e.setCodeMode(false)
 	}
 }
 
@@ -468,17 +446,17 @@ func TestExecRefusesWhatIsNoScript(t *testing.T) {
 	}
 }
 
-// Output too long to hand back is cut, and the whole of it is kept with the task's long output, where read_file
+// Output too long to hand back is cut, and the whole of it is kept with the chat's long output, where read_file
 // reads it.
-func TestExecLongOutputIsKeptWithTheTask(t *testing.T) {
+func TestExecLongOutputIsKeptWithTheChat(t *testing.T) {
 	e := codeModeEngine()
 	e.dataDir = t.TempDir()
 	e.setCodeMode(true)
-	src := codeModeSource{Kind: "step", TaskID: "t1"}
-	tr, _ := testTurn(e, &stepsFake{}, t.TempDir(), src, tools.For([]enum.Tool{enum.ToolReadFile}, tools.Env{Output: e.outputRoot("t1")})...)
+	src := codeModeSource{Kind: "chat", ChatID: "c1"}
+	tr, _ := testTurn(e, &stepsFake{}, t.TempDir(), src, tools.For([]enum.Tool{enum.ToolReadFile}, tools.Env{Output: e.outputRoot("c1")})...)
 	res := runExec(t, tr, `text("x".repeat(50000) + "END")`)
 	m := regexp.MustCompile(`the whole output is in (\S+) \.\.\.\]`).FindStringSubmatch(res.Text)
-	if res.IsError || m == nil || filepath.Dir(m[1]) != e.outputRoot("t1") {
+	if res.IsError || m == nil || filepath.Dir(m[1]) != e.outputRoot("c1") {
 		t.Fatalf("%.300q", res.Text)
 	}
 	back := runExec(t, tr, `const f = await tools.read_file({path: `+strconv.Quote(m[1])+`}); return f.content.endsWith("END")`)

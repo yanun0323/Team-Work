@@ -33,7 +33,6 @@ func copyChat(c *model.Chat) *model.Chat {
 		out.Messages[i].Images = slices.Clone(m.Images)
 		out.Messages[i].Files = slices.Clone(m.Files)
 		out.Messages[i].Mentions = slices.Clone(m.Mentions)
-		out.Messages[i].Tasks = slices.Clone(m.Tasks)
 		out.Messages[i].Made = slices.Clone(m.Made)
 	}
 	out.Handoffs = slices.Clone(c.Handoffs)
@@ -72,7 +71,7 @@ func sameChatMessage(a, b *model.ChatMessage) bool {
 	return a.At == b.At && a.From == b.From && a.Text == b.Text && a.By == b.By &&
 		a.Failed == b.Failed && a.SignedOut == b.SignedOut &&
 		sameChatSlice(a.Images, b.Images) && sameChatSlice(a.Files, b.Files) &&
-		sameChatSlice(a.Mentions, b.Mentions) && sameChatSlice(a.Tasks, b.Tasks) && sameChatSlice(a.Made, b.Made)
+		sameChatSlice(a.Mentions, b.Mentions) && sameChatSlice(a.Made, b.Made)
 }
 
 // Compare message contents without reflection; all other chat fields still use

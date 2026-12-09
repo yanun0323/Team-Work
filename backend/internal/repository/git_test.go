@@ -24,68 +24,6 @@ func run(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// Removing a task's tree deletes its branch only when the task made that tree on it; a branch of the same name the
-// user already had, or one a tree failed to be made on, stays.
-func TestRemoveKeepsABranchTheTaskDidNotMake(t *testing.T) {
-	folder := t.TempDir()
-	run(t, folder, "init", "-q", "-b", "main")
-	run(t, folder, "commit", "-q", "--allow-empty", "-m", "one")
-	run(t, folder, "branch", "task/1") // the user's own
-	g := NewGit(t.TempDir())
-	ctx := context.Background()
-	trees := t.TempDir()
-
-	// a task never started, and one whose tree could not be made on the taken name
-	if err := g.Remove(ctx, folder, filepath.Join(trees, "never"), "task/1"); err != nil {
-		t.Fatal(err)
-	}
-	if err := g.Worktree(ctx, folder, filepath.Join(trees, "clash"), "task/1", "main"); err == nil {
-		t.Fatal("a tree was made on a branch that was already there")
-	}
-	if err := g.Remove(ctx, folder, filepath.Join(trees, "clash"), "task/1"); err != nil {
-		t.Fatal(err)
-	}
-	run(t, folder, "rev-parse", "--verify", "refs/heads/task/1")
-
-	// a task's own tree and branch both go
-	dir := filepath.Join(trees, "own")
-	if err := g.Worktree(ctx, folder, dir, "task/2", "main"); err != nil {
-		t.Fatal(err)
-	}
-	if err := g.Remove(ctx, folder, dir, "task/2"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(dir); !os.IsNotExist(err) {
-		t.Fatalf("the tree is still there: %v", err)
-	}
-	if out := run(t, folder, "branch", "--list", "task/2"); out != "" {
-		t.Fatalf("the task's branch stayed: %q", out)
-	}
-	run(t, folder, "rev-parse", "--verify", "refs/heads/task/1")
-}
-
-// A tree once begun is made whole, even when what asked for it is cancelled meanwhile: git killed partway leaves the
-// branch made and no tree on it, and whoever takes the step over cannot make one on the branch then.
-func TestWorktreeIsFinishedWhenItsRunIsCancelled(t *testing.T) {
-	folder := t.TempDir()
-	run(t, folder, "init", "-q", "-b", "main")
-	run(t, folder, "commit", "-q", "--allow-empty", "-m", "one")
-	g := NewGit(t.TempDir())
-	dir := filepath.Join(t.TempDir(), "t1")
-	cancelled, cancel := context.WithCancel(context.Background())
-	cancel()
-	if err := g.Worktree(cancelled, folder, dir, "task/1", "main"); err != nil {
-		t.Fatal(err)
-	}
-	if got := run(t, dir, "rev-parse", "--abbrev-ref", "HEAD"); got != "task/1" {
-		t.Fatalf("the tree is on %q", got)
-	}
-	// whoever takes it over finds the tree there
-	if err := g.Worktree(context.Background(), folder, dir, "task/1", "main"); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // A repo is cloned once; each version read has a folder of its own that a later version leaves as it was, and a
 // version already here is read with the repo gone.
 func TestFetchClonesOnceAndKeepsEachVersion(t *testing.T) {
@@ -153,86 +91,6 @@ func TestLatestReadsTheRefNamedExactly(t *testing.T) {
 	}
 	if _, err := g.Latest(context.Background(), upstream, "release/main"); err == nil {
 		t.Error("Latest found a branch that is not there")
-	}
-}
-
-// A diff keeps every line in order, unchanged ones too, and has nothing to say about a file the base did not have.
-func TestDiffKeepsEveryLine(t *testing.T) {
-	folder := t.TempDir()
-	run(t, folder, "init", "-q", "-b", "main")
-	write := func(name, text string) {
-		if err := os.WriteFile(filepath.Join(folder, name), []byte(text), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	write("a.md", "one\n  two\nthree\n\nfive\n")
-	run(t, folder, "add", "-A")
-	run(t, folder, "commit", "-q", "-m", "base")
-	base := run(t, folder, "rev-parse", "HEAD")
-	write("a.md", "one\n  TWO\nthree\n\nfive\n@@ six\n")
-	write("new.md", "fresh\n")
-	run(t, folder, "add", "-A")
-	run(t, folder, "commit", "-q", "-m", "change")
-	head := run(t, folder, "rev-parse", "HEAD")
-	g := NewGit(t.TempDir())
-	ctx := context.Background()
-
-	lines, err := g.Diff(ctx, folder, base, head, "a.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var got []string
-	for _, l := range lines {
-		got = append(got, l.Op+":"+l.Text)
-	}
-	want := []string{"same:one", "del:  two", "add:  TWO", "same:three", "same:", "same:five", "add:@@ six"}
-	if strings.Join(got, "|") != strings.Join(want, "|") {
-		t.Fatalf("got %q\nwant %q", got, want)
-	}
-
-	if lines, err := g.Diff(ctx, folder, base, head, "new.md"); err != nil || lines != nil {
-		t.Fatalf("a new file compared: %v %v", lines, err)
-	}
-	if lines, err := g.Diff(ctx, folder, head, head, "a.md"); err != nil || len(lines) != 6 || lines[1].Text != "  TWO" || lines[5].Op != "same" {
-		t.Fatalf("an unchanged file: %v %v", lines, err)
-	}
-	if _, err := g.Diff(ctx, folder, base, head, "gone.md"); err == nil {
-		t.Fatal("a missing file compared")
-	}
-}
-
-// What the app commits carries the user's own identity, never an employee's name: a project it handled shows no trace
-// of who worked a step.
-func TestCommitsCarryTheUsersIdentity(t *testing.T) {
-	home := t.TempDir() // an empty home: what git can guess, or what the test sets, and nothing else
-	t.Setenv("HOME", home)
-	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(home, ".gitconfig"))
-	folder := t.TempDir()
-	g := NewGit(t.TempDir())
-	ctx := context.Background()
-	if _, _, err := g.Prepare(ctx, folder); err != nil {
-		t.Fatal(err)
-	}
-	run(t, folder, "config", "user.name", "Yanun User")
-	run(t, folder, "config", "user.email", "yanun@example.com")
-	dir := filepath.Join(t.TempDir(), "tree")
-	if err := g.Worktree(ctx, folder, dir, "task/1", "master"); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("work\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := g.Commit(ctx, dir, "feat: work"); err != nil {
-		t.Fatal(err)
-	}
-	for _, who := range []string{"%an", "%ae", "%cn", "%ce"} {
-		got := run(t, dir, "show", "--no-patch", "--format="+who, "HEAD")
-		if strings.Contains(got, "Ada") || strings.Contains(got, "mho-company") {
-			t.Errorf("%s = %q, want the user's own", who, got)
-		}
-	}
-	if name := run(t, dir, "show", "--no-patch", "--format=%an", "HEAD"); name != "Yanun User" {
-		t.Fatalf("author = %q, want the name the repo sets", name)
 	}
 }
 
@@ -307,23 +165,8 @@ func TestPrepareKeepsTheAppsFolderOutOfGit(t *testing.T) {
 	}
 }
 
-// A merge of the target branch names only that branch, worded as git words a merge of its own: no branch of the app's
-// own shows in the history.
-func TestMergeMessageNamesOnlyTheTarget(t *testing.T) {
-	g, folder, dir := mergeRig(t)
-	ctx := context.Background()
-	run(t, folder, "commit", "-q", "--allow-empty", "-m", "moved on")
-	if conflict, err := g.MergeTarget(ctx, dir, "main"); err != nil || conflict {
-		t.Fatalf("%v %v", conflict, err)
-	}
-	message := run(t, dir, "log", "--format=%s", "-1")
-	if message != "Merge branch 'main'" {
-		t.Fatalf("merge message = %q", message)
-	}
-}
-
-// Where git has no identity of the user's to commit with, every commit the app makes says so with its own code, so
-// the user is told to set one instead of an employee making one up.
+// Where git has no identity of the user's to commit with, the first commit of a repo the app makes says so with its
+// own code, so the user is told to set one instead of the app making one up.
 func TestCommitWithoutAnIdentityAsksForTheUsers(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -344,26 +187,54 @@ func TestCommitWithoutAnIdentityAsksForTheUsers(t *testing.T) {
 
 	_, _, err := g.Prepare(ctx, t.TempDir())
 	noIdentity("a new repo", err)
+}
 
+// A work tree a task left behind goes when nothing in it is left uncommitted, files git ignores aside; its branch stays
+// with its commits. One with changes, and a folder that is no work tree, stay as they are.
+func TestDropWorktreeKeepsBranchesAndChanges(t *testing.T) {
 	folder := t.TempDir()
 	run(t, folder, "init", "-q", "-b", "main")
-	run(t, folder, "commit", "-q", "--allow-empty", "-m", "start")
-	dir := filepath.Join(t.TempDir(), "tree")
-	if err := g.Worktree(ctx, folder, dir, "task/1", "main"); err != nil {
-		t.Fatal(err)
-	}
-	write(t, dir, "a.txt", "work\n")
-	_, err = g.Commit(ctx, dir, "feat: work")
-	noIdentity("a handoff", err)
+	write(t, folder, ".gitignore", "node_modules/\n")
+	run(t, folder, "add", "-A")
+	run(t, folder, "commit", "-q", "-m", "one")
+	trees := t.TempDir()
+	clean, dirty := filepath.Join(trees, "task-1"), filepath.Join(trees, "task-2")
+	run(t, folder, "worktree", "add", "-q", "-b", "task/1", clean, "main")
+	run(t, folder, "worktree", "add", "-q", "-b", "task/2", dirty, "main")
+	write(t, clean, "done.txt", "work\n")
+	run(t, clean, "add", "-A")
+	run(t, clean, "commit", "-q", "-m", "work")
+	write(t, filepath.Join(clean, "node_modules"), "x.js", "ignored\n")
+	write(t, dirty, "half.txt", "not committed\n")
+	g := NewGit(t.TempDir())
+	ctx := context.Background()
 
-	other := filepath.Join(t.TempDir(), "tree")
-	if err := g.Worktree(ctx, folder, other, "task/2", "main"); err != nil {
+	if removed, err := g.DropWorktree(ctx, clean); err != nil || !removed {
+		t.Fatalf("clean tree: %v %v", removed, err)
+	}
+	if _, err := os.Stat(clean); !os.IsNotExist(err) {
+		t.Fatalf("the clean tree is still there: %v", err)
+	}
+	if got := run(t, folder, "log", "--format=%s", "-1", "task/1"); got != "work" {
+		t.Fatalf("task/1 is at %q, want its own commit", got)
+	}
+	if removed, err := g.DropWorktree(ctx, dirty); err != nil || removed {
+		t.Fatalf("dirty tree: %v %v", removed, err)
+	}
+	if _, err := os.Stat(filepath.Join(dirty, "half.txt")); err != nil {
+		t.Fatalf("the change was lost: %v", err)
+	}
+	if removed, err := g.DropWorktree(ctx, t.TempDir()); err != nil || removed {
+		t.Fatalf("a plain folder: %v %v", removed, err)
+	}
+}
+
+func write(t *testing.T, dir, name, text string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	write(t, other, "b.txt", "mine\n")
-	run(t, other, "add", "-A")
-	run(t, other, "commit", "-q", "-m", "side")
-	run(t, folder, "commit", "-q", "--allow-empty", "-m", "moved on")
-	_, err = g.MergeTarget(ctx, other, "main")
-	noIdentity("a merge", err)
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
 }

@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -25,11 +24,9 @@ const (
 	// minute in all.
 	modelRetries    = 5
 	firstRetryDelay = 2 * time.Second
-	maxNudges       = 2
 	// maxModelCalls bounds one run, so a model going round in circles ends up with the user.
 	maxModelCalls = 200
 	toolAskUser   = "ask_user"
-	nudgeText     = "You have not handed off. If done, call submit_handoff. If the user must decide, call ask_user. Otherwise keep working."
 )
 
 var retryDelay = firstRetryDelay
@@ -284,8 +281,6 @@ type agentSpec struct {
 	// own is the repo the blueprint's prompt is read from, when it has none written down
 	own  *model.BlueprintSource
 	name string
-	// subscription: paid by plan, not by token, so the cost limit has nothing to count
-	subscription bool
 	// images draws pictures for image_gen; nil when no ChatGPT subscription is set to
 	images              adapter.ImageMaker
 	imageGenerationOnly bool
@@ -326,12 +321,12 @@ func (e *Engine) modelSpec(modelID, wanted string) (agentSpec, error) {
 	if wanted != model.ThinkingDefault && e.takesEffort(modelID, wanted) {
 		effort = wanted
 	}
-	spec := agentSpec{provider: provider, model: modelID, effort: effort, subscription: p.Auth.Kind != "apiKey", images: e.imageMaker(), imageGenerationOnly: e.w.Preferences.ImageModel != ""}
+	spec := agentSpec{provider: provider, model: modelID, effort: effort, images: e.imageMaker(), imageGenerationOnly: e.w.Preferences.ImageModel != ""}
 	if price, ok := p.Prices[modelID]; ok {
 		spec.price = &price
 	}
 	kind := string(p.Kind)
-	if spec.subscription {
+	if p.Auth.Kind != "apiKey" {
 		kind += "/subscription"
 	}
 	spec.provider = meter{Provider: provider, e: e, providerID: p.ID, providerName: p.Name, kind: kind, model: modelID, price: spec.price}
@@ -359,7 +354,8 @@ func imageTools(spec agentSpec, read []string, keep func(output string, data, pr
 	return []adapter.Tool{tools.Image{Maker: spec.images, GenerationOnly: spec.imageGenerationOnly, Extra: read, Keep: keep}}
 }
 
-func (e *Engine) buildSpec(t *model.Task, node *model.WorkflowNode, r *model.Replica) (agentSpec, error) {
+// buildSpec is an employee's model, tools and skills; the instructions are the caller's to write.
+func (e *Engine) buildSpec(r *model.Replica) (agentSpec, error) {
 	bp := e.w.Blueprints[r.BlueprintID]
 	if bp == nil {
 		return agentSpec{}, model.Errorf(model.CodeInvalid, "%s 的員工藍圖已不存在，請編輯這位員工，重新選擇藍圖", r.Name)
@@ -373,11 +369,6 @@ func (e *Engine) buildSpec(t *model.Task, node *model.WorkflowNode, r *model.Rep
 		own = ptr(bp.Source)
 	}
 	spec.own, spec.name, spec.allowed = own, r.Name, slices.Clone(bp.Tools)
-	if node != nil {
-		team := e.w.Teams[t.TeamID]
-		e.readPrompt(team)
-		spec.prompt = e.taskPrompt(t, team, node, bp, r, e.w.Language, e.runGlobalPrompt())
-	}
 	spec.packs = e.packsOf(bp)
 	return spec, nil
 }
@@ -423,21 +414,6 @@ func (e *Engine) loadSkills(ctx context.Context, packs []packRoot) (found []skil
 	return found, roots, problems
 }
 
-// repoPrompt is the AGENTS.md of the repo a blueprint comes from. Nothing there, or a repo out of reach, is no
-// failure: the employee works without it, as they do for skills.
-func (e *Engine) repoPrompt(ctx context.Context, in subRun) string {
-	if in.spec.own == nil {
-		return ""
-	}
-	prompt, err := e.ownPrompt(ctx, in.spec.own)
-	if err != nil {
-		e.apply(in, func(_ *model.Task, s *model.SubTask) {
-			e.logLine(s, enum.LogSystem, i18n.T("藍圖來源 %s 讀取失敗", in.spec.own.Repo), "", nil)
-		})
-	}
-	return prompt
-}
-
 // ownPrompt reads the role a blueprint keeps in its repo. A repo without one has nothing to add.
 func (e *Engine) ownPrompt(ctx context.Context, own *model.BlueprintSource) (string, error) {
 	dir, err := e.git.Fetch(ctx, own.Repo, own.Commit)
@@ -451,213 +427,9 @@ func (e *Engine) ownPrompt(ctx context.Context, own *model.BlueprintSource) (str
 	return "\n# Your role\n" + string(raw) + "\n", nil
 }
 
-// startSub starts a run for a sub-task just dispatched. Call it holding the lock.
-func (e *Engine) startSub(t *model.Task, s *model.SubTask) {
-	if err := e.loadConversation(s.ID); err != nil {
-		s.Attempts = e.w.Teams[t.TeamID].Settings.Retries
-		e.fail(t, s, "error", safeText(err))
-		return
-	}
-	node := nodeOf(&t.Workflow, s.NodeID)
-	r := e.w.Replicas[*s.ReplicaID]
-	spec, err := e.buildSpec(t, node, r)
-	if err != nil {
-		// nothing would wake a retry, and the same settings would fail the same way: ask the user now
-		s.Attempts = e.w.Teams[t.TeamID].Settings.Retries
-		e.fail(t, s, "error", safeText(err))
-		return
-	}
-	conv := e.w.Conversations[s.ID]
-	if len(conv) == 0 {
-		conv = []model.Message{e.firstMessage(t, s)}
-	} else {
-		conv = answerPending(conv, "", "")
-		if conv[len(conv)-1].Role == enum.RoleAssistant {
-			conv = append(conv, userText("Please continue."))
-		}
-	}
-	e.w.Conversations[s.ID] = conv
-	e.dirty[s.ID] = true
-	if node.Kind != enum.NodeTalk { // what the owner told a run that ended with the server, or one being retried
-		conv = append(conv, e.takeSteers(t, s)...)
-	}
-	if node.Kind == enum.NodeTalk { // the chair opens it, and in a meeting knows who else is in it
-		e.launch(t, s, e.talkSpec(t, s, spec), r.ID, e.talkSees(t, s, conv, r.ID))
-		return
-	}
-	e.launch(t, s, spec, r.ID, slices.Clone(conv))
-}
-
-// talkPeople are who hold a discussion: the one who opened it, who chairs, then the rest of its step's employees
-// still here. Several make it a meeting.
-func (e *Engine) talkPeople(t *model.Task, s *model.SubTask) []string {
-	var out []string
-	add := func(id string) {
-		if e.w.Replicas[id] != nil && !slices.Contains(out, id) {
-			out = append(out, id)
-		}
-	}
-	if s.ReplicaID != nil {
-		add(*s.ReplicaID)
-	}
-	for _, id := range nodeOf(&t.Workflow, s.NodeID).ReplicaIDs {
-		add(id)
-	}
-	return out
-}
-
-// talkSpec is a discussion's spec for the one replying, told how a meeting goes round when there is one.
-func (e *Engine) talkSpec(t *model.Task, s *model.SubTask, spec agentSpec) agentSpec {
-	if len(e.talkPeople(t, s)) > 1 {
-		if t.OwnerLed() {
-			spec.prompt.rules += othersRule + "\n"
-		} else {
-			spec.prompt.rules += talkMeetingRule
-		}
-	}
-	return spec
-}
-
-// talkSees is a discussion as the one replying reads it: in a meeting what the others said comes as said to them,
-// and the round's note is kept with the latest words they hear.
-func (e *Engine) talkSees(t *model.Task, s *model.SubTask, conv []model.Message, speaker string) []model.Message {
-	people := e.talkPeople(t, s)
-	if len(people) < 2 {
-		return slices.Clone(conv)
-	}
-	names := map[string]string{}
-	for _, id := range people {
-		names[id] = e.w.Replicas[id].Name
-	}
-	who := func(id string) string {
-		switch {
-		case id == speaker && id == people[0]:
-			return names[id] + " (you, chair)"
-		case id == speaker:
-			return names[id] + " (you)"
-		case id == people[0]:
-			return names[id] + " (chair)"
-		}
-		return names[id]
-	}
-	here := make([]string, len(people))
-	for i, id := range people {
-		here[i] = who(id)
-	}
-	var round []string
-	if s.Talk != nil {
-		for i := len(s.Talk.Messages) - 1; i >= 0 && s.Talk.Messages[i].From != "user"; i-- {
-			if by := s.Talk.Messages[i].By; by != "" && by != speaker && names[by] != "" && !slices.Contains(round, by) {
-				round = append([]string{by}, round...)
-			}
-		}
-		round = append(round, speaker)
-		round = append(round, s.Talk.Next...)
-	} else {
-		round = []string{speaker}
-	}
-	order := make([]string, 0, len(round))
-	for _, id := range round {
-		if names[id] != "" {
-			order = append(order, who(id))
-		}
-	}
-	note := fmt.Sprintf("[Meeting] In it: %s. This round replies, in order: %s.", strings.Join(here, ", "), strings.Join(order, ", "))
-	if pinNote(e.w.Conversations[s.ID], speaker, note) >= 0 {
-		e.dirty[s.ID] = true
-	}
-	pinNote(conv, speaker, note) // when it is not the saved slice itself
-	return seesNoted(conv, speaker, note, names)
-}
-
-// startTalkReply has an employee answer in a discussion. Call it holding the lock.
-func (e *Engine) startTalkReply(t *model.Task, s *model.SubTask, speaker string) {
-	if err := e.loadConversation(s.ID); err != nil {
-		e.talkFailed(s, safeText(err))
-		return
-	}
-	r := e.w.Replicas[speaker]
-	if r == nil {
-		return
-	}
-	s.Talk.Speaker = speaker
-	spec, err := e.buildSpec(t, nodeOf(&t.Workflow, s.NodeID), r)
-	if err != nil {
-		e.talkFailed(s, safeText(err))
-		return
-	}
-	s.Talk.ReplyAt = ptr(e.w.Now)
-	e.launch(t, s, e.talkSpec(t, s, spec), r.ID, e.talkSees(t, s, e.w.Conversations[s.ID], speaker))
-}
-
-// nextInTalk has the next one in the round reply, after the one before ended; false when the round is over.
-func (e *Engine) nextInTalk(t *model.Task, s *model.SubTask) bool {
-	for len(s.Talk.Next) > 0 {
-		id := s.Talk.Next[0]
-		s.Talk.Next = slices.Clone(s.Talk.Next[1:])
-		if e.w.Replicas[id] != nil {
-			e.startTalkReply(t, s, id)
-			return true
-		}
-	}
-	s.Talk.Next = nil
-	return false
-}
-
-// talkFailed ends the round: the user can say it again, to whom they choose.
-func (e *Engine) talkFailed(s *model.SubTask, detail string) {
-	s.Talk.ReplyAt, s.Talk.Next = nil, nil
-	text := i18n.T("（回覆失敗：%s）", detail)
-	s.Talk.Messages = append(s.Talk.Messages, model.ChatMessage{At: e.w.Now, From: "agent", Text: text, By: s.Talk.Speaker})
-	e.logLine(s, enum.LogSystem, text, "", nil)
-}
-
-// launch registers a run and starts its goroutine, which the engine owns: it ends with its context.
-func (e *Engine) launch(t *model.Task, s *model.SubTask, spec agentSpec, replicaID string, conv []model.Message) {
-	e.stopRun(s.ID)
-	timeout := time.Duration(e.w.Teams[t.TeamID].Settings.TimeoutMin * float64(time.Minute))
-	ctx, cancel := context.WithCancel(e.ctx)
-	if timeout > 0 {
-		ctx, cancel = context.WithTimeout(e.ctx, timeout)
-	}
-	r := &run{cancel: cancel, replicaID: replicaID}
-	e.runs[s.ID] = r
-	// the branch's copy first; the company's folder then brings the skills git leaves out of a work tree
-	project := append(projectPacks(e.worktreeOf(t), e.w.Preferences), projectPacks(e.w.Teams[t.TeamID].Folder, e.w.Preferences)...)
-	spec.packs = append(project, spec.packs...)
-	talk := nodeOf(&t.Workflow, s.NodeID).Kind == enum.NodeTalk
-	session, speaker := s.ID, ""
-	if talk {
-		speaker = replicaID
-		if len(e.talkPeople(t, s)) > 1 { // each keeps their own, so their provider's cache stays theirs
-			session = s.ID + "-" + replicaID
-		}
-	}
-	e.jobScopes++
-	in := subRun{r: r, subID: s.ID, taskID: t.ID, spec: spec, conv: conv, talk: talk, speaker: speaker, session: session, gen: s.RunGeneration,
-		folder: e.w.Teams[t.TeamID].Folder, dir: e.worktreeOf(t), branch: t.Branch, target: e.w.Teams[t.TeamID].TargetBranch,
-		jobs: subJobs + s.ID + "#" + strconv.Itoa(e.jobScopes)}
-	if !talk {
-		e.drains[in.jobs] = &drain{task: t.ID, sub: s.ID, r: r}
-	}
-	e.wg.Add(1)
-	go e.runSub(ctx, in)
-}
-
 func (e *Engine) stopRun(id string) {
 	if r := e.runs[id]; r != nil {
-		// what it was still starting does not get in once it is let go; what runs is stopped as it ends (runSub)
-		for scope, d := range e.drains {
-			if d.r == r {
-				e.jobs.Seal(scope)
-			}
-		}
-		if meetingOf(e.w.SubTasks[id]) != nil {
-			// Keep the slot until cancellation finishes; a conclusion must not overlap it.
-			r.stopping = true
-		} else {
-			delete(e.runs, id)
-		}
+		delete(e.runs, id)
 		r.cancel()
 		if c := e.w.Chats[id]; c != nil {
 			c.Compacting = false // a summary the stopped reply waited on no longer comes
@@ -679,350 +451,11 @@ func safeText(err error) string {
 	return i18n.T("執行時發生內部錯誤")
 }
 
-type subRun struct {
-	r             *run
-	subID, taskID string
-	spec          agentSpec
-	conv          []model.Message
-	talk          bool
-	// speaker is who replies in a discussion; session is the provider's, one each in a meeting.
-	speaker, session            string
-	folder, dir, branch, target string
-	// gen is which run of the step this is, in an owner-led task.
-	gen int
-	// jobs is the scope of the run's background commands, its own: a retry's are not the run's before it.
-	jobs string
-}
-
-// apply changes the world for a run, unless the run was stopped or replaced meanwhile.
-func (e *Engine) apply(in subRun, fn func(t *model.Task, s *model.SubTask)) bool {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if e.runs[in.subID] != in.r {
-		return false
-	}
-	s, t := e.w.SubTasks[in.subID], e.w.Tasks[in.taskID]
-	if s == nil || t == nil {
-		return false
-	}
-	e.w.Now = e.clock()
-	fn(t, s)
-	e.settle()
-	return true
-}
-
-func (e *Engine) runSub(ctx context.Context, in subRun) {
-	defer e.wg.Done()
-	defer func() {
-		// a step's background commands, with all they started, do not outlive its run: done, retried or stopped. They
-		// are stopped before the run is said to have ended, so nothing is said stopped, and nothing starts again,
-		// while they still run. No lock is held meanwhile: a command ending takes it.
-		in.r.cancel()
-		left := e.jobs.End(in.jobs)
-		if e.jobsCleaned != nil {
-			e.jobsCleaned(in.jobs)
-		}
-		e.mu.Lock()
-		defer e.mu.Unlock()
-		// its work tree goes to another writer only once none of its commands is left; any left, though stopped, are
-		// waited for whatever ended the run, and let it go once they are over (jobEnded)
-		if d := e.drains[in.jobs]; d != nil {
-			d.exited = true
-		}
-		released := e.drained(in.jobs)
-		if !released && len(left) > 0 {
-			e.jobsLeft(in, left)
-		}
-		owned := e.runs[in.subID] == in.r
-		if owned {
-			delete(e.runs, in.subID)
-			delete(e.live, in.subID)
-		}
-		// a run being stopped has stopped only now that its goroutine ends
-		before := ""
-		if s := e.w.SubTasks[in.subID]; s != nil {
-			before = s.ExecutionState
-		}
-		e.subExited(in.subID, in.gen)
-		unread := false
-		if s := e.w.SubTasks[in.subID]; s != nil && !in.talk && !e.closed && e.runs[in.subID] == nil {
-			// a run being retried reads them when it starts again; any other end is one they came too late for
-			retrying := s.Status == enum.StatusTodo && (s.ExecutionState == "" || s.ExecutionState == model.ExecQueued)
-			if t := e.w.Tasks[in.taskID]; t != nil && t.OwnerLed() && !retrying && e.unreadSteers(t, s.ID) > 0 {
-				e.w.Now = e.clock()
-				e.steersUnread(t, s)
-				unread = true
-			}
-		}
-		if s := e.w.SubTasks[in.subID]; owned || unread || released || s != nil && s.ExecutionState != before {
-			e.w.Now = e.clock()
-			e.settle()
-		}
-	}()
-
-	failed := func(reason, detail string) {
-		e.apply(in, func(t *model.Task, s *model.SubTask) {
-			if talking(s) {
-				e.talkFailed(s, detail)
-				return
-			}
-			e.fail(t, s, reason, detail)
-		})
-	}
-	stop := func(err error) {
-		switch {
-		case errors.Is(ctx.Err(), context.DeadlineExceeded):
-			failed("timeout", i18n.T("執行逾時"))
-		case ctx.Err() != nil: // stopped on purpose; whoever stopped it has moved the sub-task on
-		default:
-			var known *model.Error
-			if !errors.As(err, &known) {
-				e.log.Error().Err(err).Str("sub", in.subID).Msg("run failed")
-			}
-			failed("error", safeText(err))
-		}
-	}
-	if err := e.git.Worktree(ctx, in.folder, in.dir, in.branch, in.target); err != nil {
-		if !e.git.Tool(ctx).Installed {
-			stop(model.Errorf(model.CodeUnavailable, "這台 Mac 還沒有 git，請先安裝 Apple 的開發者工具"))
-			return
-		}
-		e.log.Error().Err(err).Str("sub", in.subID).Msg("make work tree")
-		stop(model.Errorf(model.CodeInvalid, "建立 work tree 失敗（分支 %s）", in.branch))
-		return
-	}
-	if !in.talk {
-		err := e.git.PrepareEnvironment(ctx, in.folder, in.dir, func(text string) {
-			e.apply(in, func(_ *model.Task, s *model.SubTask) { e.logLine(s, enum.LogSystem, text, "", nil) })
-		})
-		if err != nil {
-			if ctx.Err() != nil {
-				stop(err)
-				return
-			}
-			e.log.Error().Err(err).Str("sub", in.subID).Msg("prepare task environment")
-			e.apply(in, func(t *model.Task, s *model.SubTask) {
-				detail := i18n.T("環境準備失敗，尚未開始工作或驗證：%s", safeText(err))
-				e.logLine(s, enum.LogSystem, detail, "", nil)
-				e.openReview(t, s, model.Review{Kind: enum.ReviewFailed, Reason: "environment", Prompt: detail, Options: []model.ReviewOption{{ID: "retry"}, {ID: "skip"}}})
-			})
-			return
-		}
-	}
-	// kept from the first run only, so a retry or a change asked for still compares against where the step began
-	if base, _ := e.git.Tip(ctx, in.dir, ""); base != "" {
-		e.apply(in, func(_ *model.Task, s *model.SubTask) {
-			if s.BaseCommit == "" {
-				s.BaseCommit = base
-			}
-		})
-	}
-	skills, roots, problems := e.loadSkills(ctx, in.spec.packs)
-	if ctx.Err() != nil {
-		stop(ctx.Err())
-		return
-	}
-	for _, p := range problems {
-		e.apply(in, func(_ *model.Task, s *model.SubTask) { e.logLine(s, enum.LogSystem, p, "", nil) })
-	}
-
-	var servers mcpSet
-	if !in.talk { // a discussion changes nothing, and an MCP tool may
-		servers = e.mcpTools(ctx, in.spec.allowed, e.stepNotice(in))
-	}
-	t := e.subTurn(in, roots, servers)
-	t.req.System = in.spec.prompt.compose(e.repoPrompt(ctx, in), skills)
-	source := "resume"
-	if !slices.ContainsFunc(in.conv, func(m model.Message) bool { return m.Role == enum.RoleAssistant }) {
-		source = "startup"
-	}
-	t.req.System += hookContext(t.hooks.start(ctx, source))
-	if reason := t.hooks.halted(); reason != "" {
-		stop(haltError(reason))
-		return
-	}
-	calls := 0
-	t.onReply = e.onSubReply(in, t, &calls)
-
-	for nudges := 0; ; nudges++ {
-		res, err := t.run(ctx)
-		if err != nil {
-			stop(err)
-			return
-		}
-		if res.Stopped {
-			return
-		}
-		if in.talk {
-			e.apply(in, func(tk *model.Task, s *model.SubTask) { e.talkSays(tk, s, in.speaker, res.Text) })
-			return
-		}
-		// what the owner said meanwhile comes before being told to hand off, and may be why they go on; so does how a
-		// background command ended, which they wait for while one runs rather than be told they stopped
-		heard := t.steer()
-		for len(heard) == 0 && len(e.jobs.Running(in.jobs)) > 0 {
-			if err := e.awaitJobs(ctx, in); err != nil {
-				stop(err)
-				return
-			}
-			heard = t.steer()
-		}
-		if len(heard) > 0 {
-			t.req.Messages = append(t.req.Messages, heard...)
-			nudges--
-			continue
-		}
-		if nudges == maxNudges {
-			failed("error", i18n.T("員工沒有交接就停下來了"))
-			return
-		}
-		msg := userText(nudgeText)
-		t.req.Messages = append(t.req.Messages, msg)
-		if !e.apply(in, func(_ *model.Task, s *model.SubTask) {
-			e.w.Conversations[s.ID] = append(e.w.Conversations[s.ID], msg)
-			e.dirty[s.ID] = true
-		}) {
-			return
-		}
-	}
-}
-
-// talkSays is an employee's words in a discussion: the opening, which starts it, or a reply, after which the next
-// in the round replies.
-func (e *Engine) talkSays(t *model.Task, s *model.SubTask, by, text string) {
-	if t.OwnerLed() {
-		e.meetingSays(t, s, by, text)
-		return
-	}
-	if s.Talk == nil {
-		delete(e.live, s.ID)
-		s.Talk = &model.Talk{Messages: []model.ChatMessage{}, Speaker: by}
-		s.Progress = 1
-		s.Talk.Messages = append(s.Talk.Messages, model.ChatMessage{At: e.w.Now, From: "agent", Text: text, By: by})
-		e.logLine(s, enum.LogSay, text, "", nil)
-		e.openReview(t, s, model.Review{Kind: enum.ReviewTalk})
-		return
-	}
-	delete(e.live, s.ID)
-	s.Talk.ReplyAt = nil
-	s.Talk.Messages = append(s.Talk.Messages, model.ChatMessage{At: e.w.Now, From: "agent", Text: text, By: by})
-	e.logLine(s, enum.LogSay, text, "", nil)
-	e.nextInTalk(t, s)
-}
-
-// stepNotice shows a line in a step's log.
-func (e *Engine) stepNotice(in subRun) func(string) {
-	return func(text string) {
-		e.apply(in, func(_ *model.Task, s *model.SubTask) { e.logLine(s, enum.LogSystem, text, "", nil) })
-	}
-}
-
-func (e *Engine) subTurn(in subRun, roots []string, servers mcpSet) *turn {
-	allowed := in.spec.allowed
-	if in.talk { // a discussion changes nothing; it only reads
-		allowed = slices.DeleteFunc(slices.Clone(allowed), func(x enum.Tool) bool { return x == enum.ToolWriteFile || x == enum.ToolRunCommand })
-	}
-	read := append(roots, e.attachmentRoot(in.taskID))
-	list := tools.For(allowed, tools.Env{Read: read, Output: e.outputRoot(in.taskID), Search: e.search, Semantic: e.semantic, Task: in.taskID, Replica: replicaOf(in.r), Jobs: e.jobs, JobScope: in.jobs})
-	if !in.talk {
-		list = append(list, imageTools(in.spec, read, nil)...)
-		list = append(list, e.agentTools(in)...)
-		list = append(list, servers.direct...)
-	}
-	list = append(list, e.manageTools(e.managerOfSub(in), in.spec.allowed, !in.talk)...)
-	specs := make([]model.ToolSpec, len(list))
-	byName := make(map[string]adapter.Tool, len(list))
-	for i, tool := range list {
-		specs[i] = tool.Spec()
-		byName[specs[i].Name] = tool
-	}
-	tr := &turn{
-		provider: in.spec.provider,
-		req:      model.ModelRequest{Cwd: in.dir, Session: in.session, Model: in.spec.model, Effort: in.spec.effort, Messages: in.conv, Tools: specs},
-		tools:    byName, cwd: in.dir,
-		onStart: func() {
-			if in.talk {
-				e.restartLive(in.subID, in.r)
-			}
-		},
-		onText: func(text string) {
-			if in.talk {
-				e.addLive(in.subID, in.r, text)
-			}
-		},
-		onTool: func(call model.Block) {
-			e.apply(in, func(_ *model.Task, s *model.SubTask) {
-				e.logLine(s, enum.LogTool, toolLine(call), "", nil)
-			})
-		},
-		onResults: func(msg model.Message) {
-			e.apply(in, func(_ *model.Task, s *model.SubTask) {
-				e.w.Conversations[s.ID] = append(e.w.Conversations[s.ID], msg)
-				e.dirty[s.ID] = true
-			})
-		},
-		// what the task's owner told the run meanwhile, read after a round of tool results
-		steer: func() []model.Message {
-			var heard []model.Message
-			if !in.talk && e.steersFor(in) {
-				e.apply(in, func(t *model.Task, s *model.SubTask) {
-					if t.OwnerLed() {
-						heard = e.takeSteers(t, s)
-					}
-				})
-			}
-			if !in.talk {
-				heard = append(heard, e.stepJobsHeard(in)...)
-			}
-			return heard
-		},
-	}
-	if !in.talk { // a discussion's words are its own; a meeting waits for the user when it grows too long
-		tr.compact = func(ctx context.Context) ([]model.Message, bool) { return e.compactStep(ctx, in, tr.req.Messages) }
-		tr.compactAt = e.workCompactAt(in.spec.model)
-		tr.exact = e.exactFor(in.spec.provider, in.spec.model)
-		tr.remeasure = e.remeasureWork(tr, in.spec.model)
-	}
-	kind := "step"
-	if in.talk {
-		kind = "talk"
-	}
-	tr.scriptOnly, tr.scriptAbout = servers.scripts, servers.about
-	src := codeModeSource{Kind: kind, TaskID: in.taskID, Replica: replicaOf(in.r), Scope: in.subID}
-	e.hookUp(tr, src, e.stepNotice(in))
-	e.codeMode(tr, src)
-	return tr
-}
-
-// compactStep sums up a step's conversation that grew too long, and keeps it so: a retry or a run going on reads the
-// summary too. The tokens it spent count for the step.
-func (e *Engine) compactStep(ctx context.Context, in subRun, conv []model.Message) ([]model.Message, bool) {
-	shorter, spent, ok := e.compactWork(ctx, in.spec, in.dir, in.session, slices.Clone(conv))
-	kept := e.apply(in, func(_ *model.Task, s *model.SubTask) {
-		s.Tokens += spent
-		if !ok {
-			return
-		}
-		e.w.Conversations[s.ID] = slices.Clone(shorter)
-		e.dirty[s.ID] = true
-		e.logLine(s, enum.LogSystem, i18n.T("對話太長，已整理成摘要"), "", nil)
-	})
-	return shorter, ok && kept
-}
-
-// steersFor says whether the owner told a run something it has not read, without saving anything.
-func (e *Engine) steersFor(in subRun) bool {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	t := e.w.Tasks[in.taskID]
-	return e.runs[in.subID] == in.r && t != nil && e.unreadSteers(t, in.subID) > 0
-}
-
 // restartLive empties what the employee of a chat or discussion is writing, for a new try at the model.
 func (e *Engine) restartLive(id string, r *run) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.runs[id] != r || r.stopping {
+	if e.runs[id] != r {
 		return
 	}
 	delete(e.live, id)
@@ -1033,7 +466,7 @@ func (e *Engine) restartLive(id string, r *run) {
 func (e *Engine) addLive(id string, r *run, text string) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.runs[id] != r || r.stopping {
+	if e.runs[id] != r {
 		return
 	}
 	e.live[id] += text
@@ -1175,64 +608,12 @@ func hideSecret(s string) string {
 	return "…" + string(r[len(r)-4:])
 }
 
-// stepProgress guesses how far a step is from its model calls so far. Nobody knows the
-// total in advance, so it nears 0.95 ever more slowly; a typical step of about
-// 15 calls shows half, and only the handoff sets 1.
-func stepProgress(calls int) float64 {
-	return min(0.95, float64(calls)/float64(calls+15))
-}
-
 func clip(s string, n int) string {
 	r := []rune(s)
 	if len(r) <= n {
 		return s
 	}
 	return string(r[:n]) + "…"
-}
-
-// onSubReply records a reply and its cost; reaching the task's limit stops everyone on it and asks the user.
-func (e *Engine) onSubReply(in subRun, tr *turn, calls *int) func(model.ModelReply) bool {
-	return func(reply model.ModelReply) bool {
-		*calls++
-		goOn := false
-		e.apply(in, func(t *model.Task, s *model.SubTask) {
-			e.w.Conversations[s.ID] = append(e.w.Conversations[s.ID], model.Message{Role: enum.RoleAssistant, Content: reply.Content, By: in.speaker})
-			e.dirty[s.ID] = true
-			if !talking(s) {
-				s.Progress = stepProgress(*calls)
-			}
-			for _, b := range reply.Content {
-				if b.Type == enum.BlockText && !in.talk {
-					e.logLine(s, enum.LogSay, b.Text, "", nil)
-				}
-			}
-			s.Tokens += tokensUsed(reply.Usage)
-			if in.spec.price != nil {
-				s.CostUSD += cost(reply.Usage, *in.spec.price)
-			} else if !in.spec.subscription && !s.Unpriced {
-				s.Unpriced = true
-				e.logLine(s, enum.LogSystem, i18n.T("模型 %s 沒有設定價格，費用不列入上限", in.spec.model), "", nil)
-			}
-			goOn = true
-			if t.OwnerLed() && e.taskCost(t) >= e.costLimit(t) {
-				e.budgetHold(t)
-				goOn = false
-				return
-			}
-			if !talking(s) && e.taskCost(t) >= e.costLimit(t) {
-				for _, o := range e.subsOf(t.ID) {
-					if o.ID != s.ID && o.Status == enum.StatusProgressing {
-						e.stopRun(o.ID)
-						o.Status = enum.StatusTodo
-						e.logLine(o, enum.LogSystem, i18n.T("費用達到上限，暫停執行"), "budgetHold", nil)
-					}
-				}
-				e.openReview(t, s, model.Review{Kind: enum.ReviewBudget, Options: []model.ReviewOption{{ID: "addBudget"}, {ID: "pauseTask"}}})
-				goOn = false
-			}
-		})
-		return goOn
-	}
 }
 
 func cost(u model.ModelUsage, p model.ModelPrice) float64 {
@@ -1245,82 +626,9 @@ func tokensUsed(u model.ModelUsage) int {
 	return max(u.Input-u.CacheRead, 0) + u.Output
 }
 
-// agentTools are what every working employee has, beyond what the blueprint allows.
-func (e *Engine) agentTools(in subRun) []adapter.Tool {
-	handoffSchema := `{"type":"object","properties":{` +
-		`"goal":{"type":"string"},"done":{"type":"array","items":{"type":"string"}},"outputs":{"type":"array","items":{"type":"string"},"description":"Files changed. Each item is the file's path from the repo root, then ' — ' and what it is, for example: docs/spec.md — the spec"},` +
-		`"decisions":{"type":"array","items":{"type":"string"}},"open":{"type":"array","items":{"type":"string"}},` +
-		`"next_node":{"type":"string","description":"When picking one next step: its id. Empty leaves the choice to the user."},"next_reason":{"type":"string"},` +
-		`"headline":{"type":"string","description":"One sentence for the user: the conclusion"},"did":{"type":"array","items":{"type":"string"},"description":"For the user: what was done"},"ask":{"type":"string","description":"For the user: anything they need to decide"},` +
-		`"learned":{"type":"array","items":{"type":"string"},"description":"Optional, and most steps have none: project conventions, pitfalls or user preferences that later tasks need. Not task progress or one-off decisions."},` +
-		`"commit_message":{"type":"string","description":"` + commitMessageHow + `"}` +
-		`},"required":["goal","done","headline","did","commit_message"]}`
-	out := []adapter.Tool{
-		funcTool{model.ToolSpec{Name: "submit_handoff", Description: "Finish this step: commit the work and hand off to the next step.", Parameters: json.RawMessage(handoffSchema)}, e.submitHandoff(in)},
-		funcTool{model.ToolSpec{Name: toolAskUser, Description: "Stop and ask the user to choose. Work resumes with what they pick. " + askUserHow,
-			Parameters: json.RawMessage(askUserSchema)}, e.askUser(in)},
-		funcTool{rememberSpec, e.rememberTool(in)},
-		funcTool{forgetSpec, e.forgetTool(in)},
-		e.searchMemoryTool(func() (string, *string) {
-			s, t := e.w.SubTasks[in.subID], e.w.Tasks[in.taskID]
-			if s == nil || t == nil {
-				return "", nil
-			}
-			return t.TeamID, s.ReplicaID
-		}),
-	}
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if t := e.w.Tasks[in.taskID]; t != nil && t.OwnerLed() {
-		out = append(out, e.askOwnerTool(in), jsonTool(toolReadStep,
-			"Read a run of a step of this task by its id (sub-…): its instructions and handoff; its log, by page, only with log=true. "+
-				"For the handoffs and earlier attempts your instructions name.",
-			readStepSchema, func(_ context.Context, _ string, raw json.RawMessage) (stepText, error) {
-				var a readStepArgs
-				if err := parseArgs(raw, &a); err != nil {
-					return stepText{}, errors.New(safeText(err))
-				}
-				e.mu.Lock()
-				defer e.mu.Unlock()
-				t := e.w.Tasks[in.taskID]
-				if t == nil {
-					return stepText{}, errors.New("the task is gone")
-				}
-				return e.stepRun(t, a)
-			}, showText[stepText]))
-	}
-	if s, t := e.w.SubTasks[in.subID], e.w.Tasks[in.taskID]; s != nil && t != nil && e.maySendBack(t, s) {
-		out = append(out, funcTool{model.ToolSpec{Name: "send_back", Description: "The work does not pass: commit what is here and send it back to the steps before this one, to redo.",
-			Parameters: json.RawMessage(`{"type":"object","properties":{"reason":{"type":"string"},"commit_message":{"type":"string","description":"` + commitMessageHow + ` Only needed when files changed."}},"required":["reason"]}`)}, e.sendBackTool(in)})
-	}
-	return out
-}
-
-// commitMessageHow describes the message a step's work is committed with; it lands on the target branch as written.
-// What the app is called, and how its work is organised, stays out of the project's history: the user's own log.
-const commitMessageHow = "The git commit message for this step's work, written the way the project's commit messages are, whatever language the rest of the handoff is in. It says only what changed in the project: no employee's name, and nothing about how this app organises work (a handoff, a step, a dispatch, a blueprint, the app's own name)."
-
-// commitFailed is what an employee is told when their work could not be committed. Git lacking the user's identity is
-// the user's to set: an employee who set one up would put some other name into the project's history.
-func commitFailed(err error, retry string) model.ToolResult {
-	var known *model.Error
-	if errors.As(err, &known) && known.Code == model.CodeNoGitIdentity {
-		return toolError("commit failed: git has no name and email of the user's to commit with (%v). Do not set them yourself "+
-			"with git config or in any other way: ask the user with ask_user to set user.name and user.email for the project, "+
-			"then %s", err, retry)
-	}
-	return toolError("commit failed: %v; fix it and %s", err, retry)
-}
-
-// sendBackCommit is the message for a send-back's changes when the employee wrote none.
-const sendBackCommit = "chore: keep the work before sending it back"
-
-// askUserHow and askUserSchema are ask_user's, in a task step and in a chat alike. The user answers by picking an
-// option; what they write instead is a new message, so a question with nothing to pick is refused.
-const (
-	askUserHow    = "The user answers by picking one of the options, so give at least one, each a whole answer. Anything they write instead comes to you as a new message, not an answer."
-	askUserSchema = `{"type":"object","properties":{"prompt":{"type":"string","description":"` + askPromptHow + `"},"options":{"type":"array","items":{"type":"string"},"minItems":1,"description":"What the user picks from"}},"required":["prompt","options"]}`
-)
+// askUserHow is how ask_user is answered. The user answers by picking an option; what they write instead is a new
+// message, so a question with nothing to pick is refused.
+const askUserHow = "The user answers by picking one of the options, so give at least one, each a whole answer. Anything they write instead comes to you as a new message, not an answer."
 
 // askOptions is the options of an ask_user call, trimmed and each once; an error when none are left.
 func askOptions(given []string, typed string) ([]string, *model.ToolResult) {
@@ -1337,15 +645,10 @@ func askOptions(given []string, typed string) ([]string, *model.ToolResult) {
 	return options, nil
 }
 
-// askPromptHow is on the prompt itself, where the model writes the question: what it found stays in its thinking otherwise,
-// and the user is left with options that point at reasons they were never told.
-const askPromptHow = "What the user reads before choosing. It must make sense on its own: say what you found, what you suggest and how the options differ, unless you have already written that out. " +
-	"Never point to something you have not written out, such as the reasons above or the plan."
-
-// rememberSpec, forgetSpec and searchMemorySpec are the memory tools, in a task step and in a chat alike. Which
-// company's notes they reach is the task's or the chat's, never the model's to say.
+// rememberSpec, forgetSpec and searchMemorySpec are the memory tools. Which company's notes they reach is the
+// chat's, never the model's to say.
 var (
-	rememberSpec = model.ToolSpec{Name: "remember", Description: "Keep something useful for later work. Not task progress. " +
+	rememberSpec = model.ToolSpec{Name: "remember", Description: "Keep something useful for later work. Not the progress of the work at hand. " +
 		"scope \"company\" (the default) keeps it in this company's memory, which everyone working here reads: anything about this company or its project, " +
 		"such as paths, commands, conventions, pitfalls, rules, or the user's preferences here, goes there. " +
 		"scope \"mine\" keeps it in your own memory, which goes with you to every company: only how you work or reminders about your role that would hold just as well in another company.",
@@ -1381,7 +684,7 @@ func rememberArgs(raw json.RawMessage) (text, scope string, err *model.ToolResul
 // memoryQueryBytes bounds keyword expansion as well as embedding, including when semantic search is off.
 const memoryQueryBytes = 4096
 
-// searchMemoryTool searches the notes of the company and employee where names, in a task step and in a chat alike.
+// searchMemoryTool searches the notes of the company and employee where names.
 // Under the lock it copies only those notes, as the lines it hands out; the model ranks that copy with the lock let
 // go, and when it cannot, the search is by keyword alone.
 func (e *Engine) searchMemoryTool(where func() (string, *string)) dataTool {
@@ -1445,223 +748,4 @@ func (d textData) result() model.ToolResult { return model.ToolResult{Text: d.Te
 
 func toolError(format string, args ...any) model.ToolResult {
 	return model.ToolResult{Text: fmt.Sprintf(format, args...), IsError: true}
-}
-
-func (e *Engine) submitHandoff(in subRun) func(context.Context, string, json.RawMessage) model.ToolResult {
-	return func(ctx context.Context, cwd string, raw json.RawMessage) model.ToolResult {
-		var a struct {
-			Goal       string   `json:"goal"`
-			Done       []string `json:"done"`
-			Outputs    []string `json:"outputs"`
-			Decisions  []string `json:"decisions"`
-			Open       []string `json:"open"`
-			NextNode   string   `json:"next_node"`
-			NextReason string   `json:"next_reason"`
-			Headline   string   `json:"headline"`
-			Did        []string `json:"did"`
-			Ask        string   `json:"ask"`
-			Learned    []string `json:"learned"`
-			Commit     string   `json:"commit_message"`
-		}
-		if err := json.Unmarshal(raw, &a); err != nil || strings.TrimSpace(a.Goal) == "" || strings.TrimSpace(a.Headline) == "" || strings.TrimSpace(a.Commit) == "" {
-			return toolError("goal, headline and commit_message are required")
-		}
-		if refused := e.jobsRunning(in); refused != nil {
-			return *refused
-		}
-		// checked before committing, so a wrong id costs nothing
-		badNext := false
-		e.mu.Lock()
-		if t := e.w.Tasks[in.taskID]; t != nil && a.NextNode != "" {
-			if s := e.w.SubTasks[in.subID]; s != nil {
-				badNext = !slices.ContainsFunc(outEdges(&t.Workflow, s.NodeID), func(x model.WorkflowEdge) bool { return x.To == a.NextNode })
-			}
-		}
-		e.mu.Unlock()
-		if badNext {
-			return toolError("%s is not a next step of this one", a.NextNode)
-		}
-		commit, err := e.git.Commit(ctx, cwd, strings.TrimSpace(a.Commit))
-		if err != nil {
-			e.log.Warn().Err(err).Str("sub", in.subID).Msg("commit handoff")
-			return commitFailed(err, "call submit_handoff again")
-		}
-		e.apply(in, func(t *model.Task, s *model.SubTask) {
-			h := &model.Handoff{Commit: commit,
-				Agent: model.AgentHandoff{Goal: a.Goal, Done: orEmpty(a.Done), Outputs: orEmpty(a.Outputs), Decisions: orEmpty(a.Decisions), Open: orEmpty(a.Open)},
-				Human: model.HumanSummary{Headline: a.Headline, Did: orEmpty(a.Did), Outputs: orEmpty(a.Outputs), Ask: a.Ask},
-			}
-			if a.NextNode != "" && len(s.RoutedTo) == 0 {
-				s.RoutedTo = []string{a.NextNode}
-				h.Agent.Next = &model.NextStep{NodeID: a.NextNode, Reason: a.NextReason}
-			}
-			s.Handoff = h
-			for _, text := range a.Learned {
-				e.keepNote(t, s, text, scopeCompany)
-			}
-			e.finish(t, s, commit)
-			if t.OwnerLed() {
-				e.handedToOwner(t, s)
-			}
-		})
-		return model.ToolResult{Stop: true}
-	}
-}
-
-// jobsLeft is a run ending with background commands that could not be told to have stopped. Their groups were
-// stopped, but a stop that waits on them cannot be said done: it is uncertain, for the user to check. Call it
-// holding the lock.
-func (e *Engine) jobsLeft(in subRun, ids []string) {
-	e.log.Warn().Str("sub", in.subID).Strs("jobs", ids).Msg("background commands not known to have stopped")
-	if d := e.drains[in.jobs]; d != nil {
-		d.left = true
-	}
-	s := e.w.SubTasks[in.subID]
-	if s == nil || e.closed {
-		return
-	}
-	e.logLine(s, enum.LogSystem, i18n.T("背景指令 %s 尚未確認結束；確認前這個任務不會開始其他會改檔的工作", strings.Join(ids, ", ")), "", nil)
-	if e.runs[in.subID] != nil && e.runs[in.subID] != in.r {
-		return
-	}
-	if t := e.w.Tasks[in.taskID]; t != nil && t.OwnerLed() && s.ExecutionState == model.ExecStopping && s.RunGeneration == in.gen {
-		e.markUncertain(t, s)
-		e.stopsSettled(t)
-	}
-}
-
-// jobsRunning refuses to end a step while background commands of any of its runs still run: what they write half
-// done would be committed with it.
-func (e *Engine) jobsRunning(in subRun) *model.ToolResult {
-	ids := e.jobs.RunningUnder(subJobs + in.subID + "#")
-	// and those of any other run of the task, stopped or ended, that still write to the work tree it would commit
-	e.mu.Lock()
-	for _, id := range e.treeJobs(in.taskID) {
-		if !slices.Contains(ids, id) {
-			ids = append(ids, id)
-		}
-	}
-	e.mu.Unlock()
-	if len(ids) == 0 {
-		return nil
-	}
-	res := toolError("background commands are still running: %s. Wait for them (run_command with job_id and action wait) or stop them (action kill) first; those of an earlier run of this task, which you cannot reach, are being stopped: try again shortly", strings.Join(ids, ", "))
-	return &res
-}
-
-func (e *Engine) finish(_ *model.Task, s *model.SubTask, commit string) {
-	s.Status = enum.StatusComplete
-	s.Progress = 1
-	s.EndedAt = ptr(e.w.Now)
-	e.logLine(s, enum.LogSystem, i18n.T("完成，commit %s", commit), "done", map[string]any{"commit": commit})
-}
-
-func orEmpty(items []string) []string {
-	if items == nil {
-		return []string{}
-	}
-	return items
-}
-
-func (e *Engine) askUser(in subRun) func(context.Context, string, json.RawMessage) model.ToolResult {
-	return func(_ context.Context, _ string, raw json.RawMessage) model.ToolResult {
-		var a struct {
-			Prompt  string   `json:"prompt"`
-			Options []string `json:"options"`
-		}
-		if err := json.Unmarshal(raw, &a); err != nil || strings.TrimSpace(a.Prompt) == "" {
-			return toolError("prompt is required")
-		}
-		labels, refused := askOptions(a.Options, "For something only they can type, such as an API key, still give an option, such as having set it; they can write it instead.")
-		if refused != nil {
-			return *refused
-		}
-		e.apply(in, func(t *model.Task, s *model.SubTask) {
-			options := make([]model.ReviewOption, len(labels))
-			for i, label := range labels {
-				options[i] = model.ReviewOption{ID: fmt.Sprintf("opt%d", i), Label: label}
-			}
-			e.openReview(t, s, model.Review{Kind: enum.ReviewQuestion, Prompt: a.Prompt, Options: options})
-		})
-		return model.ToolResult{Stop: true}
-	}
-}
-
-func (e *Engine) rememberTool(in subRun) func(context.Context, string, json.RawMessage) model.ToolResult {
-	return func(_ context.Context, _ string, raw json.RawMessage) model.ToolResult {
-		text, scope, bad := rememberArgs(raw)
-		if bad != nil {
-			return *bad
-		}
-		e.apply(in, func(t *model.Task, s *model.SubTask) {
-			e.keepNote(t, s, text, scope)
-		})
-		return model.ToolResult{Text: "remembered"}
-	}
-}
-
-// keepNote saves what an employee wrote down, in the task's company or in scope "mine" their own memory, and logs it,
-// skipping blanks and repeats.
-func (e *Engine) keepNote(t *model.Task, s *model.SubTask, text, scope string) {
-	text = strings.TrimSpace(text)
-	if text != "" && e.remember(t.TeamID, s.ReplicaID, scope, text, "work", t.ID, "") {
-		e.logLine(s, enum.LogSystem, i18n.T("寫入記憶：%s", text), "memory", map[string]any{"text": text})
-	}
-}
-
-func (e *Engine) forgetTool(in subRun) func(context.Context, string, json.RawMessage) model.ToolResult {
-	return func(_ context.Context, _ string, raw json.RawMessage) model.ToolResult {
-		var a struct {
-			ID string `json:"id"`
-		}
-		if err := json.Unmarshal(raw, &a); err != nil || a.ID == "" {
-			return toolError("id is required")
-		}
-		found := false
-		e.apply(in, func(t *model.Task, s *model.SubTask) {
-			text, ok := e.forget(t.TeamID, s.ReplicaID, a.ID)
-			if found = ok; ok {
-				e.logLine(s, enum.LogSystem, i18n.T("移除記憶：%s", text), "forget", map[string]any{"text": text})
-			}
-		})
-		if !found {
-			return toolError("no note with id %s", a.ID)
-		}
-		return model.ToolResult{Text: "forgotten"}
-	}
-}
-
-func (e *Engine) sendBackTool(in subRun) func(context.Context, string, json.RawMessage) model.ToolResult {
-	return func(ctx context.Context, cwd string, raw json.RawMessage) model.ToolResult {
-		var a struct {
-			Reason string `json:"reason"`
-			Commit string `json:"commit_message"`
-		}
-		if err := json.Unmarshal(raw, &a); err != nil || strings.TrimSpace(a.Reason) == "" {
-			return toolError("reason is required")
-		}
-		if refused := e.jobsRunning(in); refused != nil {
-			return *refused
-		}
-		message := strings.TrimSpace(a.Commit)
-		if message == "" {
-			message = sendBackCommit
-		}
-		commit, err := e.git.Commit(ctx, cwd, message)
-		if err != nil {
-			return commitFailed(err, "call send_back again")
-		}
-		e.apply(in, func(t *model.Task, s *model.SubTask) {
-			s.SendBackReason = a.Reason
-			s.Handoff = &model.Handoff{Commit: commit,
-				Agent: model.AgentHandoff{Goal: t.Title, Done: []string{}, Outputs: []string{}, Decisions: []string{}, Open: []string{a.Reason}},
-				Human: model.HumanSummary{Headline: i18n.T("退回：%s", a.Reason), Did: []string{}, Outputs: []string{}},
-			}
-			e.finish(t, s, commit)
-			if t.OwnerLed() { // only asks: sending back is the owner's call
-				e.handedToOwner(t, s)
-			}
-		})
-		return model.ToolResult{Stop: true}
-	}
 }

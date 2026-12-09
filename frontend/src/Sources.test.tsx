@@ -65,10 +65,10 @@ it('asks for a repo and a branch, or a folder', () => {
   expect(html).toMatch(/<button type="submit" class="fx-save" disabled="">新增<\/button>/)
 })
 
-it('sits right after the workflows among the airport tabs', async () => {
+it('sits right after the blueprints among the airport tabs', async () => {
   const { AIRPORT_TABS } = await import('./prefs')
   const ids = AIRPORT_TABS.map((t) => t.id)
-  expect(ids.indexOf('sources')).toBe(ids.indexOf('flows') + 1)
+  expect(ids.indexOf('sources')).toBe(ids.indexOf('blueprints') + 1)
 })
 
 it('lists every source under a tick, its skills as notes switched on where taken', () => {
@@ -102,9 +102,9 @@ it('stamps no folder: its path already says it is one, so only 自動更新 is e
 })
 
 it('says how many blueprints and employees use a source, last, and only when some do', () => {
-  expect(bringsText(3, 0, 0, 2)).toEqual(['3 個技能', '用在 2 處'])
-  expect(bringsText(0, 0, 0, 1)).toEqual(['沒有技能', '用在 1 處'])
-  expect(bringsText(undefined, 0, 0, 4)).toEqual([])
+  expect(bringsText(3, 0, 2)).toEqual(['3 個技能', '用在 2 處'])
+  expect(bringsText(0, 0, 1)).toEqual(['沒有技能', '用在 1 處'])
+  expect(bringsText(undefined, 0, 4)).toEqual([])
 })
 
 it('checks a source for updates, or reads a folder again, from the same place: the sheet\'s tools', () => {
@@ -117,7 +117,7 @@ it('checks a source for updates, or reads a folder again, from the same place: t
   }
 })
 
-it('opens the blueprints and flows a source brings on the next sheet, the open one pressed', () => {
+it('opens the blueprints a source brings on the next sheet, the open one pressed', () => {
   const w = useStore.getState().world
   const bp = Object.values(w.blueprints).find((b) => sourceOfId(b.id) && w.sources[sourceOfId(b.id)])!
   const html = renderToStaticMarkup(<SourceDetail id={sourceOfId(bp.id)} open={null} onSkill={() => {}} openItem={itemKey({ kind: 'blueprint', id: bp.id })}
@@ -127,14 +127,13 @@ it('opens the blueprints and flows a source brings on the next sheet, the open o
 
 it('says under a source\'s name what it brings, once its skills are read', () => {
   const s: Source = { id: 'src-2', kind: 'local', path: '~/.agents/', upstream: false, autoApply: false }
-  const brings = bringsText(12, 2, 0)
+  const brings = bringsText(12, 2)
   expect(brings).toEqual(['12 個技能', '2 個員工藍圖'])
   expect(renderToStaticMarkup(<SourceRow s={s} now={0} brings={brings} />))
     .toContain('<b>~/.agents/</b><span class="fx-src-brings"><span><span>12 個技能</span></span><span> · <span>2 個員工藍圖</span></span></span>')
-  expect(bringsText(0, 0, 1)).toEqual(['1 個任務藍圖'])
-  expect(bringsText(0, 0, 0)).toEqual(['沒有技能'])
+  expect(bringsText(0, 0)).toEqual(['沒有技能'])
   // not read yet: nothing, rather than a count that is wrong
-  expect(bringsText(undefined, 2, 0)).toEqual([])
+  expect(bringsText(undefined, 2)).toEqual([])
 })
 
 it('turns skills of one name taken from two sources red, asking nothing', () => {

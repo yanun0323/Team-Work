@@ -1,7 +1,7 @@
 // Plays the synthesized music and effects (soundSynth.ts) through Web Audio.
 import { useEffect } from 'react'
 import { usePrefs, type Prefs, type MusicStyle } from './prefs'
-import { homeWorld, useStore, type Toast } from './core/store'
+import { homeWorld, useStore } from './core/store'
 import type { World } from './core/domain/types'
 import { effectSamples, musicSamples, NOTICE_DUCK, NOTICE_LEAD_IN, RATE, type Stereo } from './soundSynth'
 
@@ -26,29 +26,8 @@ const aircraft = (key: SoundEffect) => key === 'soundTakeoff' || key === 'soundL
 /** Each effect's share of the effects volume: planes and the sea sit back in the mix. */
 const trim = (key: SoundEffect) => aircraft(key) ? 0.6 : key === 'soundWaves' ? 0.2 : 1
 
-/** What a notice is about: a task waiting on a reply or, with `merge`, on its merge, or whose merge `failed`; or a chat with a reply unread. */
-export type NoticeTarget = { kind: 'task'; id: string; merge: boolean; failed?: boolean } | { kind: 'chat'; id: string }
-
-/** Use actual notice events, not badge counts: two tasks can exchange places without changing the count. Each fresh batch is one call, one target per task. */
-export function subscribeNoticeSound(notify: (targets: NoticeTarget[]) => void) {
-  let latest = Math.max(0, ...useStore.getState().toasts.map((toast) => toast.id))
-  return useStore.subscribe((state) => {
-    const fresh: Toast[] = state.toasts.filter((toast) => toast.id > latest)
-    if (!fresh.length) return
-    latest = Math.max(latest, ...fresh.map((toast) => toast.id))
-    // while a ghost company is open its computer's notices come too: this island's own are the ones sent on
-    if (!state.loaded || state.offline || state.home) return
-    const targets = new Map<string, NoticeTarget>()
-    for (const { event } of fresh) {
-      if (event.kind !== 'review' && event.kind !== 'awaitMerge' && event.kind !== 'mergeFailed') continue
-      const task = state.world.tasks[event.taskId]
-      if (task && task.stage !== 'cancelled' && task.stage !== 'done' && state.world.teams[task.teamId]) {
-        targets.set(task.id, { kind: 'task', id: task.id, merge: event.kind !== 'review', ...(event.kind === 'mergeFailed' && { failed: true }) })
-      }
-    }
-    if (targets.size) notify([...targets.values()])
-  })
-}
+/** What a notice is about: a chat with a reply unread. */
+export type NoticeTarget = { kind: 'chat'; id: string }
 
 /** Chats on screen right now; they are read at once, so they stay quiet. */
 const watched = new Map<string, number>()
@@ -228,7 +207,6 @@ export function useSound() {
       if (event.target instanceof Element && event.target.closest('button:not(:disabled)') && !event.target.closest('[data-sound-controls]')) playSound('soundUI')
     }
     const follow = () => { if (silencedNow()) player?.pause(); else if (player) unlock() }
-    const unsubscribeNotices = subscribeNoticeSound(() => playSound('soundNotice'))
     const unsubscribeChats = subscribeChatSound(() => playSound('soundNotice'))
     const unsubscribe = usePrefs.subscribe((prefs, before) => {
       player?.update(prefs)
@@ -243,7 +221,6 @@ export function useSound() {
     return () => {
       disposed = true
       unsubscribe()
-      unsubscribeNotices()
       unsubscribeChats()
       document.removeEventListener('pointerdown', unlock)
       document.removeEventListener('keydown', key)

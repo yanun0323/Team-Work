@@ -16,7 +16,7 @@ func TestSaveSettingSchemaChangesNothing(t *testing.T) {
 	r, m := manageRig(t)
 	before := r.world()
 	var steps []func(model.ModelRequest) model.ModelReply
-	for _, target := range []string{"blueprint", "workflow", "provider", "employees"} {
+	for _, target := range []string{"blueprint", "provider", "employees"} {
 		steps = append(steps, func(model.ModelRequest) model.ModelReply {
 			return call("save_setting", map[string]any{"target": target, "action": "schema"})
 		})
@@ -25,7 +25,7 @@ func TestSaveSettingSchemaChangesNothing(t *testing.T) {
 	c := startChat(t, r)
 	r.wait("reply", chatDone(c.ID))
 	w := r.world()
-	if w.Chats[c.ID].Change != nil || len(w.Blueprints) != len(before.Blueprints) || len(w.Workflows) != len(before.Workflows) || len(w.Providers) != len(before.Providers) || len(w.Replicas) != len(before.Replicas) {
+	if w.Chats[c.ID].Change != nil || len(w.Blueprints) != len(before.Blueprints) || len(w.Providers) != len(before.Providers) || len(w.Replicas) != len(before.Replicas) {
 		t.Fatal("schema changed something")
 	}
 	var told []string
@@ -54,8 +54,8 @@ func TestSaveSettingSchemaChangesNothing(t *testing.T) {
 	}
 	slices.Sort(told)
 	told = slices.Compact(told)
-	want := []string{`"prompt"`, `"nodes"`, `"api_key"`, `"blueprint_id"`}
-	if len(told) != 4 {
+	want := []string{`"prompt"`, `"api_key"`, `"blueprint_id"`}
+	if len(told) != 3 {
 		t.Fatalf("%d answers: %v", len(told), told)
 	}
 	for _, field := range want {
@@ -78,6 +78,7 @@ func TestSaveSettingRefusesWhatIsNotASetting(t *testing.T) {
 		want string
 	}{
 		{map[string]any{"target": "task", "action": "schema"}, "target must be"},
+		{map[string]any{"target": "workflow", "action": "schema"}, "target must be"},
 		{map[string]any{"target": "blueprint", "action": "drop"}, "action must be"},
 		{map[string]any{"target": "blueprint", "action": "save"}, "data is required"},
 		{map[string]any{"target": "blueprint", "action": "save", "data": "x"}, "data is required"},

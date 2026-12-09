@@ -25,7 +25,7 @@ import (
 
 const chatRules = "You are a company employee chatting with the user to discuss things or do work for them. The working directory is the project folder itself, and changes reach the user's files immediately: change only what was asked, and commit only if the user asks. Attached files may be read from their supplied paths outside the project, but must not be modified.\n" +
 	mentionRule + "\n" +
-	"Reply in plain text. Do the work right here in the chat by default. Suggest creating a task from this chat only when it helps, such as running in the background on its own branch or passing through several employees; when you do, also offer to do it here.\n" +
+	"Reply in plain text.\n" +
 	askInChatRule + "\n" +
 	unseenThinkingRule + "\n" +
 	memoryRule + "\n" +
@@ -43,21 +43,13 @@ const airportChatRules = "You are the airport's service staff in Team Work, an a
 	dataRule
 
 const (
-	// airportChatTimeout stands in for a company's sub-task timeout, at the value a new company starts with.
+	// airportChatTimeout stands in for a company's reply timeout.
 	airportChatTimeout = 30 * time.Minute
 	airportStaffName   = "Airport staff" // the interface shows its own words for them
 )
 
 // airportBlueprintID is the built-in blueprint the airport staff work by: their role, tools and skills.
 const airportBlueprintID = model.PresetPrefix + "airport"
-
-const chatDraftRules = "Write the chat below as a task for a colleague who has not seen it. First line: the task title, with no markup. Then a blank line and the description: goal, decisions, constraints and acceptance criteria. Use only what the chat says. " +
-	taskBranchRule + " Output nothing else."
-
-// taskBranchRule tells whoever writes a task how it runs, so the chat's own rules on committing do not end up in it.
-const taskBranchRule = "A task runs on its own branch in a separate work tree, started from the target branch's latest commit: changes not yet committed in the project folder are not in it. " +
-	"Each step's handoff commits its work, and the user decides whether to merge at the end. So the description should not say how to commit, branch, push or merge. " +
-	"Write paths to the project's files relative to the project folder, since the work tree is elsewhere."
 
 // maxChatImages keeps a message within what the API takes in one request.
 const maxChatImages = 6
@@ -82,12 +74,6 @@ type NewAirportChat struct {
 	Text   string             `json:"text"`
 	Images []model.Attachment `json:"images"`
 	Files  []model.Attachment `json:"files"`
-}
-
-// ChatDraft is a task written from a chat, for the user to go over.
-type ChatDraft struct {
-	Title       string `json:"title"`
-	Description string `json:"description"`
 }
 
 // CreateChat starts a chat with the user's first message; the employee starts replying.
@@ -639,10 +625,11 @@ func (e *Engine) Uncommitted(ctx context.Context, teamID string) (bool, error) {
 	return e.git.Uncommitted(ctx, folder)
 }
 
-// chatSays adds what the one replying said, for the user to read.
+// chatSays adds what the one replying said, for the user to read. A reply grows the park.
 func (e *Engine) chatSays(c *model.Chat, text string) {
 	c.Messages = append(c.Messages, model.ChatMessage{At: e.w.Now, From: "agent", Text: text, By: c.Speaker})
 	c.Unread = true
+	e.growLandmarks()
 }
 
 // chatHears puts the user's message into the chat and the conversation. Calls left without a result by an
@@ -677,7 +664,7 @@ func (e *Engine) chatHears(c *model.Chat, text string, images, files []model.Att
 	e.dirty[c.ID] = true
 }
 
-// chatSpec is a task's spec without the task, for one in the chat: their current model, their role, the
+// chatSpec is what one in the chat replies with: their current model, their role, the
 // company's rules, and in a meeting how its rounds go.
 func (e *Engine) chatSpec(c *model.Chat, speaker string) (agentSpec, error) {
 	if c.AtAirport() {
@@ -695,7 +682,7 @@ func (e *Engine) chatSpec(c *model.Chat, speaker string) (agentSpec, error) {
 	if r == nil {
 		return agentSpec{}, model.Errorf(model.CodeInvalid, "%s 已經離開公司", name)
 	}
-	spec, err := e.buildSpec(nil, nil, r)
+	spec, err := e.buildSpec(r)
 	if err != nil {
 		return agentSpec{}, err
 	}
@@ -859,7 +846,7 @@ type chatRun struct {
 	names   map[string]string
 }
 
-// launchChat starts a reply by one in the chat. Its run names no employee: a chat does not keep them from their tasks.
+// launchChat starts a reply by one in the chat.
 func (e *Engine) launchChat(c *model.Chat, speaker string, spec agentSpec) {
 	e.stopRun(c.ID)
 	c.ReplyAt = ptr(e.w.Now)
@@ -1052,7 +1039,7 @@ func (e *Engine) chatMemoryTools(in chatRun) []adapter.Tool {
 			return *bad
 		}
 		e.applyChat(in, func(c *model.Chat) {
-			e.remember(c.TeamID, &in.speaker, scope, text, "chat", "", c.ID)
+			e.remember(c.TeamID, &in.speaker, scope, text, "chat", c.ID)
 		})
 		return model.ToolResult{Text: "remembered"}
 	}
@@ -1179,7 +1166,7 @@ func (e *Engine) runChat(ctx context.Context, in chatRun) {
 		}
 	}
 	read := append(append(roots, e.attachmentRoot(in.id)), in.spec.read...)
-	list := tools.For(in.spec.allowed, tools.Env{Read: read, Output: e.outputRoot(in.id), Search: e.search, Semantic: e.semantic, Task: in.id, Replica: replicaOf(in.r),
+	list := tools.For(in.spec.allowed, tools.Env{Read: read, Output: e.outputRoot(in.id), Search: e.search, Semantic: e.semantic, Chat: in.id, Replica: in.speaker,
 		Jobs: e.jobs, JobScope: chatJobScope(in.id)})
 	list = append(list, e.chatAskUser(in))
 	if in.team != "" {
@@ -1344,85 +1331,4 @@ func withSkills(said model.Message, words string, skills []skill) (model.Message
 		said.Content = append(said.Content, model.Block{Type: enum.BlockText, Text: text})
 	}
 	return said, true
-}
-
-// ChatTaskDraft has the chat's model write the chat up as a task. It makes no task, the user reads it first; the chat only counts the tokens.
-func (e *Engine) ChatTaskDraft(ctx context.Context, id string) (ChatDraft, error) {
-	e.mu.Lock()
-	c := e.w.Chats[id]
-	if c == nil {
-		e.mu.Unlock()
-		return ChatDraft{}, model.Errorf(model.CodeNotFound, "找不到對話")
-	}
-	if c.AtAirport() {
-		e.mu.Unlock()
-		return ChatDraft{}, model.Errorf(model.CodeInvalid, "機場的對話不能建立任務")
-	}
-	actor := roundActor(c) // the one who may create the task writes it
-	if e.w.Replicas[actor] == nil {
-		actor = c.ReplicaID
-	}
-	spec, err := e.chatSpec(c, actor)
-	folder := e.w.Teams[c.TeamID].Folder
-	names := e.chatNames(c)
-	draftRules := chatDraftRules + "\n" + languageRule(e.w.Language)
-	var transcript strings.Builder
-	for _, m := range c.Messages {
-		if m.Failed { // the app's line that a reply did not come, not anything the employee said
-			continue
-		}
-		switch m.From {
-		case "user":
-			fmt.Fprintf(&transcript, "User: %s", m.Text)
-			if len(m.Images) > 0 {
-				fmt.Fprintf(&transcript, " (%d images attached)", len(m.Images))
-			}
-			for _, f := range m.Files {
-				fmt.Fprintf(&transcript, " (file attached: %q)", f.Name)
-			}
-			transcript.WriteString("\n\n")
-		case "agent":
-			who := "Employee"
-			if len(c.Guests) > 0 && names[m.By] != "" {
-				who = names[m.By]
-			}
-			fmt.Fprintf(&transcript, "%s: %s\n\n", who, m.Text)
-		}
-	}
-	e.mu.Unlock()
-	if err != nil {
-		return ChatDraft{}, err
-	}
-	// its own session and no tools: this is writing, apart from the chat
-	reply, err := spec.provider.Complete(ctx, model.ModelRequest{Cwd: folder, Session: id + "-draft-" + fmt.Sprint(e.clock()), Model: spec.model, Effort: spec.effort,
-		System: draftRules, Messages: []model.Message{userText(transcript.String())}}, func(string) {})
-	if err != nil {
-		if !errors.As(err, new(*model.Error)) {
-			e.log.Error().Err(err).Str("chat", id).Msg("write task from chat")
-		}
-		return ChatDraft{}, model.Errorf(model.CodeUnavailable, "整理對話失敗：%s", safeText(err))
-	}
-	e.mu.Lock()
-	if c := e.w.Chats[id]; c != nil { // it may have been deleted while the model wrote
-		c.Tokens += tokensUsed(reply.Usage)
-		e.settle()
-	}
-	e.mu.Unlock()
-	var text strings.Builder
-	for _, b := range reply.Content {
-		if b.Type == enum.BlockText {
-			text.WriteString(b.Text)
-		}
-	}
-	return parseChatDraft(text.String())
-}
-
-func parseChatDraft(text string) (ChatDraft, error) {
-	title, description, _ := strings.Cut(strings.TrimSpace(text), "\n")
-	title = strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(title), "#* "))
-	title = strings.TrimSpace(strings.TrimRight(title, "* "))
-	if title == "" {
-		return ChatDraft{}, model.Errorf(model.CodeUnavailable, "模型沒有寫出任務內容")
-	}
-	return ChatDraft{Title: title, Description: strings.TrimSpace(description)}, nil
 }

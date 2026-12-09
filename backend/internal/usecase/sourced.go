@@ -3,7 +3,6 @@ package usecase
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"hash/fnv"
@@ -22,17 +21,15 @@ import (
 	"github.com/yanun0323/Team-Work/internal/model/enum"
 )
 
-// The folders at the top of a source that hold the blueprints and flows it brings, one YAML file each.
-const (
-	sourcedBlueprints = "blueprints"
-	sourcedWorkflows  = "workflows"
-)
+// sourcedBlueprints is the folder at the top of a source that holds the blueprints it brings, one YAML file each. A
+// source may also have task flows in workflows/, for versions of the app from before tasks were removed: this one
+// leaves them unread.
+const sourcedBlueprints = "blueprints"
 
-// sourcedSet is what a source brings besides skills, as read at one version: blueprints and flows, and what was wrong
-// with the files that could not be read. Packs are left to place until the set is put in the world, holding the lock.
+// sourcedSet is what a source brings besides skills, as read at one version: blueprints, and what was wrong with the
+// files that could not be read. Packs are left to place until the set is put in the world, holding the lock.
 type sourcedSet struct {
 	Blueprints []sourcedBlueprint
-	Workflows  []sourcedFlow
 	Problems   []string
 }
 
@@ -51,33 +48,6 @@ func (b sourcedBlueprint) in(language string) *model.Blueprint {
 	out.Prompt = strings.TrimSpace(b.prompt.in(language))
 	out.Comment = strings.TrimSpace(b.comment.in(language))
 	return out
-}
-
-// sourcedFlow is a flow file as read: wf holds its texts in English, or the first language written, and name and
-// steps every language the file writes them in, the steps by id.
-type sourcedFlow struct {
-	wf    *model.Workflow
-	name  sourcedText
-	steps map[string]sourcedStep
-}
-
-type sourcedStep struct{ name, prompt sourcedText }
-
-// localize puts a flow, or a task's copy of it, into a language: its name, and a step's name and instructions while
-// its name is still one the file wrote for it. A step renamed since keeps what it says.
-func (f sourcedFlow) localize(wf *model.Workflow, language string) {
-	wf.Name = f.name.in(language)
-	for i := range wf.Nodes {
-		n := &wf.Nodes[i]
-		s, ok := f.steps[n.ID]
-		if !ok || !s.name.is(n.Name) {
-			continue
-		}
-		n.Name = s.name.in(language)
-		if len(s.prompt.langs) > 0 {
-			n.Prompt = s.prompt.in(language)
-		}
-	}
 }
 
 // sourcedLanguages are the languages a source's file can write a text in, by the codes the app uses.
@@ -132,16 +102,6 @@ func (t sourcedText) in(language string) string {
 	return t.texts[t.langs[0]]
 }
 
-// is says whether s is this text in any language.
-func (t sourcedText) is(s string) bool {
-	for _, text := range t.texts {
-		if text == s {
-			return true
-		}
-	}
-	return false
-}
-
 // sourcedPack is a skill pack as a source's blueprint file writes it: a repo, a folder on this computer, or with
 // neither, a folder in the source itself ("" the whole of it).
 type sourcedPack struct {
@@ -163,8 +123,8 @@ type sourcedBlueprintFile struct {
 	Order   *float64      `yaml:"order"`
 }
 
-// readsSourced says whether a source is read for blueprints and flows. The app's own folder is listed as a source
-// for its skills, but the blueprints and flows in it are the user's own, already listed as theirs.
+// readsSourced says whether a source is read for blueprints. The app's own folder is listed as a source for its
+// skills, but the blueprints in it are the user's own, already listed as theirs.
 func (e *Engine) readsSourced(s model.Source) bool {
 	if s.Kind == "local" {
 		return e.dataDir == "" || filepath.Clean(expandHome(s.Path)) != filepath.Clean(e.dataDir)
@@ -172,7 +132,7 @@ func (e *Engine) readsSourced(s model.Source) bool {
 	return s.Commit != ""
 }
 
-// readSourced reads the blueprints and flows of source s at commit. A file that cannot be read is left out, and said
+// readSourced reads the blueprints of source s at commit. A file that cannot be read is left out, and said
 // why in the set's problems; only a source that cannot be read at all fails.
 func (e *Engine) readSourced(ctx context.Context, s model.Source, commit string) (sourcedSet, error) {
 	set := sourcedSet{}
@@ -190,14 +150,6 @@ func (e *Engine) readSourced(ctx context.Context, s model.Source, commit string)
 			continue
 		}
 		set.Blueprints = append(set.Blueprints, b)
-	}
-	for _, f := range sourcedFiles(fsys, sourcedWorkflows) {
-		wf, err := readSourcedWorkflow(s.ID, f.name, f.raw)
-		if err != nil {
-			set.Problems = append(set.Problems, fmt.Sprintf("%s/%s.yaml: %s", sourcedWorkflows, f.name, fileProblem(err)))
-			continue
-		}
-		set.Workflows = append(set.Workflows, wf)
 	}
 	return set, nil
 }
@@ -217,7 +169,7 @@ type sourcedFile struct {
 	raw  []byte
 }
 
-// sourcedFS is the folder a source's blueprints and flows are read from, at commit for a repo.
+// sourcedFS is the folder a source's blueprints are read from, at commit for a repo.
 func (e *Engine) sourcedFS(ctx context.Context, s model.Source, commit string) (fs.FS, error) {
 	root, err := e.sourceRoot(ctx, s, commit)
 	if err != nil {
@@ -351,120 +303,6 @@ func lookFor(name string) model.Look {
 	return model.Look{Skin: skins[n%5], Hair: hairs[n/5%6], Shirt: shirts[n/30%6], Pants: pants[n/180%4], Extra: "none"}
 }
 
-// pullText takes the text at key of mapping m, in one language or several, and leaves it there in English, or the first
-// language written, for the rest of the file to be read as a flow kept in the settings files is.
-func pullText(m *yaml.Node, key string) (sourcedText, error) {
-	var t sourcedText
-	if m == nil || m.Kind != yaml.MappingNode {
-		return t, nil
-	}
-	for i := 0; i+1 < len(m.Content); i += 2 {
-		if m.Content[i].Value != key {
-			continue
-		}
-		v := m.Content[i+1]
-		if err := v.Decode(&t); err != nil {
-			return t, err
-		}
-		*v = yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: t.in(model.LanguageEn), Line: v.Line, Column: v.Column}
-	}
-	return t, nil
-}
-
-// valueOf is the value at key of mapping m; nil when there is none.
-func valueOf(m *yaml.Node, key string) *yaml.Node {
-	if m == nil || m.Kind != yaml.MappingNode {
-		return nil
-	}
-	for i := 0; i+1 < len(m.Content); i += 2 {
-		if m.Content[i].Value == key {
-			return m.Content[i+1]
-		}
-	}
-	return nil
-}
-
-func readSourcedWorkflow(sourceID, name string, raw []byte) (sourcedFlow, error) {
-	// the same fields as a flow is kept with in the settings files, so one can be copied from there, and the texts
-	// in several languages
-	var doc yaml.Node
-	if err := decodeYAML(raw, &doc); err != nil {
-		return sourcedFlow{}, err
-	}
-	out := sourcedFlow{steps: map[string]sourcedStep{}}
-	var root *yaml.Node
-	if len(doc.Content) == 1 {
-		root = doc.Content[0]
-	}
-	var err error
-	if out.name, err = pullText(root, "name"); err != nil {
-		return sourcedFlow{}, err
-	}
-	if nodes := valueOf(root, "nodes"); nodes != nil && nodes.Kind == yaml.SequenceNode {
-		for _, n := range nodes.Content {
-			var s sourcedStep
-			if s.name, err = pullText(n, "name"); err != nil {
-				return sourcedFlow{}, err
-			}
-			if s.prompt, err = pullText(n, "prompt"); err != nil {
-				return sourcedFlow{}, err
-			}
-			if id := valueOf(n, "id"); id != nil && id.Kind == yaml.ScalarNode {
-				out.steps[id.Value] = s
-			}
-		}
-	}
-	var v any
-	if err := doc.Decode(&v); err != nil {
-		return sourcedFlow{}, err
-	}
-	js, err := json.Marshal(v)
-	if err != nil {
-		return sourcedFlow{}, err
-	}
-	var wf model.Workflow
-	if err := json.Unmarshal(js, &wf); err != nil { // fields it does not know are left out, as in decodeYAML
-		return sourcedFlow{}, err
-	}
-	wf.ID = model.SourcedID(sourceID, name)
-	placed := map[string]bool{}
-	for i := range wf.Nodes {
-		n := &wf.Nodes[i]
-		n.ReplicaIDs = []string{} // who works a step is each task's to pick
-		if n.Kind == "" {
-			n.Kind = enum.NodeWork
-		}
-		if n.Handoff == "" {
-			n.Handoff = enum.HandoffAll
-		}
-		if n.Join == "" {
-			n.Join = enum.JoinAll
-		}
-		if n.Pos != (model.Point{}) {
-			placed[n.ID] = true
-		}
-	}
-	for i := range wf.Edges {
-		if wf.Edges[i].ID == "" {
-			wf.Edges[i].ID = fmt.Sprintf("edge-%d", i+1)
-		}
-	}
-	settleStarts(&wf)
-	if err := (&Engine{w: model.NewWorld()}).checkFlow(&wf); err != nil {
-		return sourcedFlow{}, err
-	}
-	for _, l := range out.name.langs {
-		if strings.TrimSpace(out.name.texts[l]) == "" {
-			return sourcedFlow{}, model.Errorf(model.CodeInvalid, "任務藍圖要有名稱")
-		}
-	}
-	if len(placed) == 0 {
-		placeNodes(&wf, placed)
-	}
-	out.wf = &wf
-	return out, nil
-}
-
 // putSourced puts what source id brings at its version in use in the world, in place of what it brought before.
 // Employees whose blueprint is no longer there keep it as their own settings. Call it holding the lock, inside a
 // change.
@@ -493,17 +331,12 @@ func (e *Engine) putSourced(id string, set sourcedSet) {
 	}
 }
 
-// installSourced puts every kept source's blueprints and flows in the world, and takes out those of sources gone or
-// no longer bringing them. Call it holding the lock.
+// installSourced puts every kept source's blueprints in the world, and takes out those of sources gone or no longer
+// bringing them. Call it holding the lock.
 func (e *Engine) installSourced() {
 	for id := range e.w.Blueprints {
 		if model.SourceOfID(id) != "" {
 			delete(e.w.Blueprints, id)
-		}
-	}
-	for id := range e.w.Workflows {
-		if model.SourceOfID(id) != "" {
-			delete(e.w.Workflows, id)
 		}
 	}
 	ids := make([]string, 0, len(e.sourced))
@@ -523,11 +356,6 @@ func (e *Engine) installSourced() {
 			b.Skills = e.placeSourcedPacks(s, sb.packs)
 			e.w.Blueprints[b.ID] = b
 		}
-		for _, f := range set.Workflows {
-			wf := clone(f.wf)
-			e.localize(wf, e.w.Language)
-			e.w.Workflows[wf.ID] = wf
-		}
 	}
 }
 
@@ -536,33 +364,6 @@ func (e *Engine) language() string {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return e.w.Language
-}
-
-// sourcedFlowOf is the flow a source brings by id, at the version in use. Call it holding the lock.
-func (e *Engine) sourcedFlowOf(id string) (sourcedFlow, bool) {
-	for _, f := range e.sourced[model.SourceOfID(id)].Workflows {
-		if f.wf.ID == id {
-			return f, true
-		}
-	}
-	return sourcedFlow{}, false
-}
-
-// localize puts what the app and the flow's source wrote in a flow, or a task's copy of one, into a language. What
-// the user wrote stays as written. Call it holding the lock.
-func (e *Engine) localize(wf *model.Workflow, language string) {
-	if f, ok := e.sourcedFlowOf(wf.ID); ok {
-		f.localize(wf, language)
-	}
-	localizeFlow(wf, language)
-}
-
-// agentFlow is a flow as employees are told it: what the app wrote is in English, and what a source wrote too when
-// it wrote English. Call it holding the lock.
-func (e *Engine) agentFlow(wf *model.Workflow) *model.Workflow {
-	c := clone(*wf)
-	e.localize(&c, model.LanguageEn)
-	return &c
 }
 
 // agentRole is a blueprint's prompt as employees are told it: a built-in one in English, one a source wrote in
@@ -621,7 +422,7 @@ func (e *Engine) loadSourced(ctx context.Context) {
 		}
 		set, err := e.readSourced(ctx, *s, s.Commit)
 		if err != nil {
-			e.log.Warn().Err(err).Str("source", s.ID).Msg("read blueprints and flows of a source")
+			e.log.Warn().Err(err).Str("source", s.ID).Msg("read blueprints of a source")
 			continue
 		}
 		e.putSourced(s.ID, set)
@@ -667,7 +468,7 @@ func (e *Engine) SourceProblems(id string) ([]string, error) {
 	return out, nil
 }
 
-// sourcedChanges fills in the blueprints and flows a repo source brings that come and go between its version in use
+// sourcedChanges fills in the blueprints a repo source brings that come and go between its version in use
 // and its newest, and the employees who would keep theirs as their own settings.
 func (e *Engine) sourcedChanges(ctx context.Context, src model.Source, out *SourceChanges) error {
 	was, err := e.readSourced(ctx, src, src.Commit)
@@ -683,13 +484,6 @@ func (e *Engine) sourcedChanges(ctx context.Context, src model.Source, out *Sour
 		m := map[string]string{}
 		for _, b := range set.Blueprints {
 			m[b.bp.ID] = b.name.in(language)
-		}
-		return m
-	}
-	wfs := func(set sourcedSet) map[string]string {
-		m := map[string]string{}
-		for _, f := range set.Workflows {
-			m[f.wf.ID] = f.name.in(language)
 		}
 		return m
 	}
@@ -711,7 +505,6 @@ func (e *Engine) sourcedChanges(ctx context.Context, src model.Source, out *Sour
 	}
 	beforeBps, afterBps := bps(was), bps(is)
 	out.AddedBlueprints, out.RemovedBlueprints = diff(beforeBps, afterBps)
-	out.AddedWorkflows, out.RemovedWorkflows = diff(wfs(was), wfs(is))
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	for _, r := range e.w.Replicas {

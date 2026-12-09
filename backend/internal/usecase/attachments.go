@@ -27,7 +27,7 @@ const maxFileBytes = 5 << 20 / 4 * 3
 const maxUploadBytes = 25 << 20
 const uploadURLPrefix = "/api/v1/attachments/"
 
-// SaveUpload stores a file under its content hash and returns the URL a task or chat refers to it by.
+// SaveUpload stores a file under its content hash and returns the URL a chat refers to it by.
 func (e *Engine) SaveUpload(r io.Reader) (string, error) {
 	dir := e.attachmentRoot("uploads")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -121,7 +121,7 @@ func (e *Engine) attachmentRoot(id string) string {
 	return root
 }
 
-// outputRoot keeps the long command output of a task or chat, until the task ends or the chat goes.
+// outputRoot keeps the long command output of a chat, until the chat goes.
 func (e *Engine) outputRoot(id string) string {
 	root, _ := filepath.Abs(filepath.Join(e.dataDir, "cache", "outputs", id))
 	return root
@@ -150,7 +150,7 @@ func (e *Engine) saveAttachments(id string, files []model.Attachment) error {
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			return err
 		}
-		// A hard link gives the file its name inside the root this task or chat may read, without a copy.
+		// A hard link gives the file its name inside the root this chat may read, without a copy.
 		if hash, ok := uploadHash(f); ok {
 			if err := os.Link(e.uploadPath(hash), path); err != nil && !errors.Is(err, fs.ErrExist) {
 				return err

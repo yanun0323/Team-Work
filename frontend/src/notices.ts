@@ -2,22 +2,21 @@
 // clicked notification is about. Outside the app nothing listens, so nothing is sent.
 import { useEffect } from 'react'
 import { create } from 'zustand'
-import { colon, tr } from './core/i18n'
+import { tr } from './core/i18n'
 import { teamAlerts } from './core/model'
 import { homeWorld, useStore } from './core/store'
 import { ghostWaiting, useFeeds } from './core/ghosts'
 import type { World } from './core/domain/types'
 import { chatPreview } from './crew'
-import { mergeFailureShort } from './MergeFailure'
 import { usePrefs, type Prefs } from './prefs'
-import { subscribeChatSound, subscribeNoticeSound, type NoticeTarget } from './sound'
+import { subscribeChatSound, type NoticeTarget } from './sound'
 
 type Mac = { webkit?: { messageHandlers?: Record<string, { postMessage: (x: unknown) => void } | undefined> }; twOpen?: unknown }
 const handler = (name: string) => (globalThis as Mac).webkit?.messageHandlers?.[name]
 
-/** What the app shows as one notification; a newer one for the same task or chat replaces it. */
+/** What the app shows as one notification; a newer one for the same chat replaces it. */
 export interface SystemNotice {
-  kind: 'task' | 'chat'
+  kind: 'chat'
   id: string
   title: string
   subtitle: string
@@ -32,19 +31,10 @@ const clip = (text: string) => {
   return flat.length > BODY_CHARS ? `${flat.slice(0, BODY_CHARS - 1)}…` : flat
 }
 
-/** The notification for a target, or none once the task or chat is gone. */
+/** The notification for a target, or none once the chat is gone. */
 export function noticeOf(w: World, target: NoticeTarget, prefs: Pick<Prefs, 'muteInBackground' | 'soundNotice' | 'effectsMuted' | 'effectsVolume'>): SystemNotice | null {
   const sound = prefs.muteInBackground && prefs.soundNotice && !prefs.effectsMuted && prefs.effectsVolume > 0
   const place = (teamId: string) => (teamId ? w.teams[teamId]?.name ?? '' : tr('機場'))
-  if (target.kind === 'task') {
-    const task = w.tasks[target.id]
-    if (!task) return null
-    const failure = task.merge?.failure
-    if (target.failed && failure) {
-      return { kind: 'task', id: task.id, title: tr('合併失敗'), subtitle: place(task.teamId), body: clip(`#${task.number} ${task.title}${colon()}${mergeFailureShort(failure)}`), sound }
-    }
-    return { kind: 'task', id: task.id, title: `#${task.number} ${task.title}`, subtitle: place(task.teamId), body: target.merge ? tr('可以合併') : tr('需要回覆'), sound }
-  }
   const chat = w.chats[target.id]
   if (!chat) return null
   const last = chat.history?.lastAgent ?? chat.messages.findLast((m) => m.from === 'agent')
@@ -52,39 +42,39 @@ export function noticeOf(w: World, target: NoticeTarget, prefs: Pick<Prefs, 'mut
   return { kind: 'chat', id: chat.id, title: who, subtitle: [place(chat.teamId), chat.title || chatPreview(chat)].filter(Boolean).join(' · '), body: clip(last?.text ?? ''), sound }
 }
 
-/** Everything waiting on the user, as the buildings' tags count it: the airport's chats and every company's chats and tasks. */
+/** Everything waiting on the user, as the buildings' tags count it: the airport's chats and every company's. */
 export function waitingCount(w: World) {
   return ['', ...Object.keys(w.teams)].reduce((sum, id) => {
     const a = teamAlerts(w, id)
-    return sum + a.waitingChats + a.waitingTasks
+    return sum + a.waitingChats
   }, 0)
 }
 
 /** Whether the user is looking elsewhere: the page is hidden or another window has the focus. */
 export const away = (page: Pick<Document, 'hidden' | 'hasFocus'>) => page.hidden || !page.hasFocus()
 
-/** A task or chat to open, as a clicked notification names it. */
-export type OpenTarget = { kind: 'task' | 'chat'; id: string }
+/** A chat to open, as a clicked notification names it. */
+export type OpenTarget = { kind: 'chat'; id: string }
 
 export const isOpenTarget = (x: unknown): x is OpenTarget => {
   const t = x as OpenTarget | null
-  return !!t && (t.kind === 'task' || t.kind === 'chat') && typeof t.id === 'string' && t.id !== ''
+  return !!t && t.kind === 'chat' && typeof t.id === 'string' && t.id !== ''
 }
 
 /** The company a target is in, '' for the airport's chats, or null once it or its company is gone. */
 export function placeOf(w: World, target: OpenTarget): string | null {
-  const teamId = target.kind === 'task' ? w.tasks[target.id]?.teamId : w.chats[target.id]?.teamId
+  const teamId = w.chats[target.id]?.teamId
   if (teamId === undefined) return null
   return teamId === '' || w.teams[teamId] ? teamId : null
 }
 
 /**
  * `asked` is a click not yet acted on; the map takes it once the world has loaded and opens the company or airport.
- * `ready` is then for that company's file or the airport to open on the task or chat.
+ * `ready` is then for that company's file or the airport to open on the chat.
  */
 export const useOpenRequest = create<{ asked: OpenTarget | null; ready: (OpenTarget & { teamId: string }) | null }>(() => ({ asked: null, ready: null }))
 
-/** The company's file, or the airport with teamId '', opens the task or chat a clicked notification asked for. */
+/** The company's file, or the airport with teamId '', opens the chat a clicked notification asked for. */
 export function useOpenedFromNotice(teamId: string, leaving: boolean, show: (target: OpenTarget) => void) {
   const ready = useOpenRequest((s) => s.ready)
   useEffect(() => {
@@ -127,7 +117,7 @@ export function startSystemNotices() {
   }
   badge()
   open()
-  const unsubscribe = [subscribeNoticeSound(send), subscribeChatSound(send), useStore.subscribe(badge), usePrefs.subscribe(badge), useFeeds.subscribe(badge)]
+  const unsubscribe = [subscribeChatSound(send), useStore.subscribe(badge), usePrefs.subscribe(badge), useFeeds.subscribe(badge)]
   window.addEventListener('tw-open', open)
   return () => {
     for (const stop of unsubscribe) stop()

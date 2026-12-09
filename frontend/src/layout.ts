@@ -9,8 +9,8 @@ export interface TeamInput {
   id: string
   name: string
   members: number
-  /** Tasks it has finished: they dress up the building (`decorOf`). */
-  done?: number
+  /** Replies its employees have written in its chats: they dress up the building (`decorOf`). */
+  replies?: number
   /** Bytes of the files on its project's target branch: they raise the building (`floorsOf`). */
   bytes?: number
   /** Where the player put its plot, if they did; otherwise the town hands out a place. */
@@ -53,7 +53,7 @@ export interface Lot {
   building: Rect
   /** Storeys, 1 to `MAX_FLOORS`, by the project's size. */
   floors: number
-  /** How dressed up the building is, 0 to `DECOR_TASKS.length`, by the tasks finished. */
+  /** How dressed up the building is, 0 to `DECOR_REPLIES.length`, by the replies written. */
   decor: number
   style: BuildingStyle
   /** Seed for the building's colours and lit windows, and, with the head count, its office. */
@@ -172,10 +172,10 @@ export const MAX_FLOORS = 10
 export const FLOOR_BYTES = 1024 * 1024
 export const FLOOR_GROWTH = 2.5
 /**
- * Finished tasks that bring each dressing to the building, in turn: a blade sign, flags over the entrance, a
- * billboard on the side, neon along the roof, and the billboard turned into a moving screen.
+ * Replies employees write in a company's chats that bring each dressing to the building, in turn: a blade sign, flags
+ * over the entrance, a billboard on the side, neon along the roof, and the billboard turned into a moving screen.
  */
-export const DECOR_TASKS = [3, 10, 25, 50, 100] as const
+export const DECOR_REPLIES = [30, 100, 300, 1000, 3000] as const
 /** Width of the paved ring round each building, in cells. */
 export const RING_CELLS = 3
 export const PLOT_CELLS = BUILDING_CELLS + RING_CELLS * 2
@@ -254,9 +254,9 @@ export function floorsOf(bytes: number): number {
   return floors
 }
 
-/** How many of `DECOR_TASKS` a company has reached with `done` finished tasks. */
-export function decorOf(done: number): number {
-  return DECOR_TASKS.filter((n) => done >= n).length
+/** How many of `DECOR_REPLIES` a company has reached with `replies` written. */
+export function decorOf(replies: number): number {
+  return DECOR_REPLIES.filter((n) => replies >= n).length
 }
 
 /** Deterministic noise in [0, 1). */
@@ -575,7 +575,7 @@ export function layoutTown(teams: TeamInput[], footpaths = true, landmarks: Land
       building: { x: plot.x + inset, z: plot.z + inset, w: size, d: size },
       props: plotProps(plot),
       floors: floorsOf(t.bytes ?? 0),
-      decor: decorOf(t.done ?? 0),
+      decor: decorOf(t.replies ?? 0),
       style: t.style ?? LEGACY_STYLES[i % LEGACY_STYLES.length],
       seed: t.seed ?? seedOfId(t.id),
       ...(t.ghost ? { ghost: t.ghost } : {}),

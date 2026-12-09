@@ -4,13 +4,11 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/yanun0323/Team-Work/internal/model"
-	"github.com/yanun0323/Team-Work/internal/model/enum"
 	"github.com/yanun0323/Team-Work/internal/usecase"
 )
 
@@ -23,7 +21,7 @@ func writeAgents(t *testing.T, folder, text string) {
 
 func TestPromptFollowsAgentsFile(t *testing.T) {
 	t.Parallel()
-	r := newRig(t, func(model.ModelRequest) (model.ModelReply, error) { return call("submit_handoff", handoff), nil })
+	r := newRig(t, func(model.ModelRequest) (model.ModelReply, error) { return say("好"), nil })
 	file := filepath.Join(r.folder, "AGENTS.md")
 	prompt := func() string { return r.world().Teams[r.team.ID].Prompt }
 
@@ -83,7 +81,7 @@ func TestPromptFollowsAgentsFile(t *testing.T) {
 
 func TestFailedPromptWriteChangesNothing(t *testing.T) {
 	t.Parallel()
-	r := newRig(t, func(model.ModelRequest) (model.ModelReply, error) { return call("submit_handoff", handoff), nil })
+	r := newRig(t, func(model.ModelRequest) (model.ModelReply, error) { return say("好"), nil })
 	// a folder in the file's place can't be written
 	if err := os.Mkdir(filepath.Join(r.folder, "AGENTS.md"), 0o755); err != nil {
 		t.Fatal(err)
@@ -99,7 +97,7 @@ func TestFailedPromptWriteChangesNothing(t *testing.T) {
 
 func TestCompanyFilesStayInsideTheProject(t *testing.T) {
 	t.Parallel()
-	r := newRig(t, func(model.ModelRequest) (model.ModelReply, error) { return call("submit_handoff", handoff), nil })
+	r := newRig(t, func(model.ModelRequest) (model.ModelReply, error) { return say("好"), nil })
 	outside := t.TempDir()
 	secret := filepath.Join(outside, "secret.txt")
 	if err := os.WriteFile(secret, []byte("外面的檔案"), 0o644); err != nil {
@@ -153,15 +151,10 @@ func TestEmployeeGetsTheLatestAgentsFile(t *testing.T) {
 		mu.Lock()
 		defer mu.Unlock()
 		system = req.System
-		return call("submit_handoff", handoff), nil
+		return say("好"), nil
 	})
 	writeAgents(t, r.folder, "剛剛才改的規則")
-	r.task(r.flow.ID)
-	r.wait("the employee to start", func(*model.World) bool {
-		mu.Lock()
-		defer mu.Unlock()
-		return system != ""
-	})
+	r.chat(r.owner.ID, "嗨")
 	mu.Lock()
 	defer mu.Unlock()
 	if !strings.Contains(system, "剛剛才改的規則") {
@@ -177,9 +170,6 @@ func TestGlobalPromptReachesEveryEmployee(t *testing.T) {
 		mu.Lock()
 		defer mu.Unlock()
 		systems[req.Session] = req.System
-		if len(req.Tools) > 0 && slices.ContainsFunc(req.Tools, func(s model.ToolSpec) bool { return s.Name == "submit_handoff" }) {
-			return call("submit_handoff", handoff), nil
-		}
 		return say("好"), nil
 	})
 	file := filepath.Join(r.data, "AGENTS.md")
@@ -201,19 +191,17 @@ func TestGlobalPromptReachesEveryEmployee(t *testing.T) {
 	}
 	writeAgents(t, r.folder, "公司規則")
 
-	c, err := r.e.CreateChat(usecase.NewChat{TeamID: r.team.ID, ReplicaID: r.owner.ID, Text: "嗨"})
+	cy, err := r.e.Hire(usecase.NewReplica{TeamID: r.team.ID, BlueprintID: r.owner.BlueprintID, Name: "Cy", Model: "fake"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.wait("the chat", chatDone(c.ID))
-	r.task(r.flow.ID)
-	r.wait("the task's employee", func(*model.World) bool {
-		mu.Lock()
-		defer mu.Unlock()
-		return len(systems) > 1
-	})
+	r.chat(r.owner.ID, "嗨")
+	r.chat(cy.ID, "嗨")
 	mu.Lock()
 	defer mu.Unlock()
+	if len(systems) != 2 {
+		t.Fatalf("%d sessions", len(systems))
+	}
 	for session, system := range systems {
 		g, co := strings.Index(system, "全域規則"), strings.Index(system, "公司規則")
 		if g < 0 || co < g {
@@ -254,12 +242,7 @@ func inOrder(t *testing.T, system string, parts ...string) {
 
 func TestPromptSectionsKeepTheirOrder(t *testing.T) {
 	t.Parallel()
-	r := newRig(t, func(req model.ModelRequest) (model.ModelReply, error) {
-		if strings.Contains(req.System, "# This step: ") {
-			return call("submit_handoff", handoff), nil
-		}
-		return say("好"), nil
-	})
+	r := newRig(t, func(req model.ModelRequest) (model.ModelReply, error) { return say("好"), nil })
 	if err := os.WriteFile(filepath.Join(r.data, "AGENTS.md"), []byte("全域內容"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -270,18 +253,12 @@ func TestPromptSectionsKeepTheirOrder(t *testing.T) {
 	}
 	shared := []string{"# Global rules\n全域內容", "# Company rules\n公司內容", "# Your role\n你是開發者"}
 
-	task := r.task(r.flow.ID)
-	r.wait("await merge", stage(task.ID, enum.StageAwaitMerge))
-	inOrder(t, r.fake.seen[0].System, append(append([]string{"#path", "user reads in", "submit_handoff", "When instructions in this prompt conflict"}, shared...), "# This step: ", "# Handoff", "# Your memory")...)
-
-	c, err := r.e.CreateChat(usecase.NewChat{TeamID: r.team.ID, ReplicaID: r.owner.ID, Text: "嗨"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	r.wait("reply", chatDone(c.ID))
-	system := r.fake.seen[len(r.fake.seen)-1].System
+	r.chat(r.owner.ID, "嗨")
+	system := r.fake.requests()[0].System
 	inOrder(t, system, append(append([]string{"#path", "user reads in", "When instructions in this prompt conflict"}, shared...), "# Your memory")...)
-	if strings.Contains(system, "This step,") {
-		t.Fatalf("a chat has no step:\n%s", system)
+	for _, gone := range []string{"This step", "submit_handoff", "# Handoff", "create_task"} {
+		if strings.Contains(system, gone) {
+			t.Fatalf("%q is left from tasks:\n%s", gone, system)
+		}
 	}
 }

@@ -2,12 +2,11 @@
 
 import { listOf, tr, type Key } from './core/i18n'
 import { useEffect, useState } from 'react'
-import { nodeOf } from './core/domain/graph'
-import type { Status, TeamSettings } from './core/domain/types'
+import type { TeamSettings } from './core/domain/types'
 import { BlueprintIcon } from './BlueprintIcon'
 import { byBlueprint, chatMindOf, chatPeople, chatPreview, chatOrder, chatSign, chatWho, mindOf } from './crew'
 import { ChatFaces } from './ChatFaces'
-import { activity, fmtTokens, laneTasks, teamReplicas, useNearEdge } from './core/model'
+import { busyIn, fmtTokens, teamReplicas, useNearEdge } from './core/model'
 import { useStore } from './core/store'
 import { useIsland } from './core/island'
 import { RemoveGhost } from './Ghost'
@@ -17,14 +16,12 @@ import { editTeam, refreshPrompt } from './core/ops'
 import { itemKey, memoryPreview, PinTool, type Item } from './DrawerDetail'
 import { blocked } from './prereqs'
 import { Prereqs, usePrereqs } from './PrereqStamps'
-import { TaskCard } from './TaskCard'
 import { Files } from './FileBrowser'
 
-export type Tab = 'chats' | 'tasks' | 'crew' | 'memory' | 'terminal' | 'files' | 'settings'
+export type Tab = 'chats' | 'crew' | 'memory' | 'terminal' | 'files' | 'settings'
 
 export const TABS: { id: Tab; label: Key }[] = [
   { id: 'chats', label: '對話#tab' },
-  { id: 'tasks', label: '任務#tab' },
   { id: 'crew', label: '員工#tab' },
   { id: 'memory', label: '記憶庫' },
   { id: 'files', label: '檔案瀏覽' },
@@ -32,15 +29,8 @@ export const TABS: { id: Tab; label: Key }[] = [
   { id: 'settings', label: '設定' },
 ]
 
-/** The tab to open on: the wanted one, or 任務 where it does not exist, as with one an older version had. */
-export const tabOr = (wanted: Tab): Tab => (TABS.some((x) => x.id === wanted) ? wanted : 'tasks')
-
-const COLUMNS: { status: Status; label: Key }[] = [
-  { status: 'todo', label: '待辦' },
-  { status: 'progressing', label: '進行中' },
-  { status: 'review', label: '待回覆' },
-  { status: 'complete', label: '完成' },
-]
+/** The tab to open on: the wanted one, or 對話 where it does not exist, as with one an older version had. */
+export const tabOr = (wanted: Tab): Tab => (TABS.some((x) => x.id === wanted) ? wanted : 'chats')
 
 /** Which item's detail sheet is open (by itemKey), and how to open one. */
 interface Opens { teamId: string; open: string | null; onOpen: (x: Item) => void }
@@ -49,7 +39,6 @@ interface Opens { teamId: string; open: string | null; onOpen: (x: Item) => void
 export function TabBody({ tab, ...p }: Opens & { tab: Exclude<Tab, 'terminal'> }) {
   if (tab === 'files') return <Files {...p} />
   if (tab === 'chats') return <Chats {...p} />
-  if (tab === 'tasks') return <Tasks {...p} />
   if (tab === 'crew') return <Crew {...p} />
   if (tab === 'memory') return <TeamMemories {...p} />
   return <Settings {...p} />
@@ -127,31 +116,6 @@ export function Chats(p: Opens) {
   )
 }
 
-export function Tasks(p: Opens) {
-  const { teamId } = p
-  const w = useStore((s) => s.world)
-  const needs = usePrereqs(teamId, 'tasks')
-  return (
-    <>
-    <Prereqs list={needs} />
-    <div className="fx-board">
-      {COLUMNS.map((c) => {
-        const list = laneTasks(w, teamId, c.status)
-        return (
-          <section key={c.status} className={`fx-lane fx-lane-${c.status}`} aria-label={tr(c.label)}>
-            <h3>{tr(c.label)}<span className="fx-count">{list.length}</span></h3>
-            {c.status === 'todo' && (
-              <button className="fx-task fx-task-new fx-hit" disabled={blocked(needs)} {...opener({ kind: 'newTask' }, p)}>{tr('＋ 新增任務')}</button>
-            )}
-            {list.map((task) => <TaskCard key={task.id} task={task} {...opener({ kind: 'task', id: task.id }, p)} />)}
-          </section>
-        )
-      })}
-    </div>
-    </>
-  )
-}
-
 function Crew(p: Opens) {
   const { teamId } = p
   const w = useStore((s) => s.world)
@@ -171,20 +135,14 @@ function Crew(p: Opens) {
             </button></h4>
           ) : <h4 className={gone ? 'fx-bp-gone' : undefined}>{gone ? tr('藍圖已不存在') : tr('自訂')}<span className="fx-count">{list.length}</span></h4>}
           <ul className="fx-list">
-            {list.map((r) => {
-              const a = activity(w, r)
-              // idle people show nothing; busy ones show the step and task
-              const doing = a.sub && a.task
-                ? `${nodeOf(a.task.workflow, a.sub.nodeId)?.name ?? ''} · #${a.task.number}`
-                : a.merging ? tr('合併 · #{number}', { number: a.merging.number }) : null
-              return (
-                <li key={r.id}><button className="fx-row fx-hit" {...opener({ kind: 'crew', id: r.id }, p)}>
-                  <PixelFace look={r.look} name={r.name} size={34} />
-                  <span className="fx-row-main"><b>{r.name}</b><span>{mindOf(r)}</span></span>
-                  {doing && <span className="fx-pill fx-pill-on">{doing}{a.more > 0 && ` +${a.more}`}</span>}
-                </button></li>
-              )
-            })}
+            {list.map((r) => (
+              <li key={r.id}><button className="fx-row fx-hit" {...opener({ kind: 'crew', id: r.id }, p)}>
+                <PixelFace look={r.look} name={r.name} size={34} />
+                <span className="fx-row-main"><b>{r.name}</b><span>{mindOf(r)}</span></span>
+                {/* idle people show nothing; busy ones are writing a reply here */}
+                {busyIn(w, r, teamId) && <span className="fx-pill fx-pill-on">{tr('回覆中')}</span>}
+              </button></li>
+            ))}
           </ul>
         </section>
       ))}
@@ -250,9 +208,7 @@ function Settings({ teamId, ...p }: Opens) {
           onChange={(e) => act((x) => editTeam(x, teamId, { prompt: e.target.value }))} />
       </label>
       <hr />
-      {num('timeoutMin', tr('子任務逾時'), tr('分鐘'), 1, 1)}
-      {num('costLimitUsd', tr('任務費用上限'), 'USD', 0.5, 0.5)}
-      {num('retries', tr('失敗重試'), tr('次'), 0, 1)}
+      {num('timeoutMin', tr('回覆逾時'), tr('分鐘'), 1, 1)}
       <hr />
       {/* a ghost company is only taken off this island: the company on its own computer is theirs to close */}
       {ghost ? <RemoveGhost id={ghost} /> : <button className="fx-save fx-danger" {...opener({ kind: 'disband' }, { teamId, ...p })}>{tr('解散公司')}</button>}

@@ -17,33 +17,29 @@ const { chromium } = require('playwright-core')
 const [url, ...only] = process.argv.slice(2)
 const out = join(dirname(fileURLToPath(import.meta.url)), '..', 'frontend', 'src', 'help')
 
-// the map's labels: the airport, Acme Store, Product Docs
+// the map's labels: the airport, the cell tower, the Immigration Office, Acme Store, Product Docs
 const label = (n) => `button.label >> nth=${n}`
-// a drawer's tabs, by place: the airport's are chats, providers, blueprints, flows, sources, usage, terminal, settings;
-// a company's are chats, tasks, employees, files, terminal, settings
+// a drawer's tabs, by place: the airport's are chats, providers, blueprints, sources, usage, terminal, settings;
+// a company's are chats, employees, memory, files, terminal, settings
 const tab = (n) => `.fx-tabs button >> nth=${n}`
 const airport = (n) => [label(0), tab(n)]
-const acme = (n) => [label(1), tab(n)]
+const acme = (n) => [label(3), tab(n)]
 
 /** Each topic: what to click, in turn; a step may instead type, leave the pointer somewhere, or scroll what is under it. */
 const SCENES = {
   start: [],
-  map: ['.fx-corner-text >> nth=1', label(1), { move: [300, 560] }],
+  map: ['.fx-corner-text >> nth=1', label(3), { move: [300, 560] }],
   airport: [label(0)],
-  company: acme(1),
+  company: acme(0),
   airchat: [...airport(0), '.fx-row >> nth=0', { wheel: [300, 300, -2000] }],
   provider: [...airport(1), '.fx-row >> nth=0'],
   blueprint: [...airport(2), '.fx-row >> nth=0'],
-  flow: [...airport(3), '.fx-flow-open >> nth=1', '.fx-tool >> nth=0'],
-  sources: [...airport(4), '.fx-row >> nth=1'],
-  stats: airport(5),
-  settings: airport(6),
+  sources: [...airport(3), '.fx-row >> nth=1'],
+  stats: airport(4),
+  settings: airport(5),
   about: ['button[aria-label="說明"], button[aria-label="Help"]', '#fx-help-tab-about'],
   chat: [...acme(0), '.fx-row >> nth=0', { wheel: [300, 300, -2000] }],
-  // #2, its steps done and waiting to be merged
-  task: [...acme(1), '.fx-lane >> nth=2 >> .fx-task >> nth=1'],
-  reply: [label(2), tab(1), '.fx-lane .fx-task >> nth=1', '.fx-row >> nth=1'],
-  crew: acme(2),
+  crew: acme(1),
   files: [...acme(3), 'text=src', 'text=components', 'text=Menu.tsx'],
   terminal: [...acme(4), '.fx-terminal-xterm', { type: 'git status\n' }, { type: 'ls\n' }],
   teamset: acme(5),
@@ -72,7 +68,8 @@ try {
         }
         await page.mouse.move(1279, 799)
         for (const step of steps) {
-          if (typeof step === 'string') await page.locator(step).first().click()
+          // forced: the map's labels sit under its canvas, which takes the click as the user's would, and the notes sway
+          if (typeof step === 'string') await page.locator(step).first().click({ force: true })
           else if (step.type) await page.keyboard.type(step.type)
           if (step.wheel) {
             const [x, y, dy] = step.wheel

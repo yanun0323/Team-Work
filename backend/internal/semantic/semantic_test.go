@@ -201,7 +201,7 @@ func newRepo(t *testing.T) string {
 
 func search(t *testing.T, s *testService, dir, query string) Result {
 	t.Helper()
-	res, err := s.Search(context.Background(), Query{Cwd: dir, Text: query, Task: "task-1", Replica: "rep-1"})
+	res, err := s.Search(context.Background(), Query{Cwd: dir, Text: query, Chat: "chat-1", Replica: "rep-1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -377,7 +377,7 @@ func TestFullFlow(t *testing.T) {
 		}
 	}
 	searchEv := s.log.events("semantic_search")[0]
-	for _, field := range []string{"task", "replica", "cwd", "keyword", "vector", "merged", "verified", "dropped", "pendingFiles", "queueMs", "embedMs", "compareMs", "verifyMs"} {
+	for _, field := range []string{"chat", "replica", "cwd", "keyword", "vector", "merged", "verified", "dropped", "pendingFiles", "queueMs", "embedMs", "compareMs", "verifyMs"} {
 		if _, ok := searchEv[field]; !ok {
 			t.Errorf("semantic_search has no %s: %v", field, searchEv)
 		}

@@ -110,14 +110,13 @@ type MemoryEntry struct {
 	Source    string  `json:"source"` // work, chat, retro, review or user
 	At        float64 `json:"at"`
 	CreatedAt float64 `json:"createdAt,omitempty"`
-	TaskID    string  `json:"taskId,omitempty"`
 	ChatID    string  `json:"chatId,omitempty"`
 	// By is who wrote a company's note: an employee's id, or empty when the user wrote or last changed it.
 	By string `json:"by,omitempty"`
 }
 
 // StaffingID is the team id of the island's staffing agency (移民署): employees kept there are shared, and any
-// company on the island can pick them to work. It is no company of its own: no Team, no folder and no tasks. Their work
+// company on the island can pick them to work. It is no company of its own: no Team and no folder. Their work
 // runs in the company that asked for it, with that company's folder, rules and permissions.
 const StaffingID = "staffing"
 
@@ -143,44 +142,9 @@ type Point struct {
 	Y float64 `json:"y"`
 }
 
-type WorkflowNode struct {
-	ID     string        `json:"id"`
-	Kind   enum.NodeKind `json:"kind"`
-	Name   string        `json:"name"`
-	Prompt string        `json:"prompt"`
-	// ReplicaIDs are who work the step: one on a work step; on a discussion one, or several who hold it as a meeting,
-	// the first chairing.
-	ReplicaIDs []string `json:"replicaIds"`
-	// Assignment is from before a work step had one employee, read so older settings still load; settleStaff drops it.
-	Assignment string           `json:"assignment,omitempty"`
-	Handoff    enum.HandoffMode `json:"handoff"`
-	Join       enum.JoinMode    `json:"join"`
-	// SendBack is from before every step that can send work back could, read so older settings and sources still
-	// load; settleStaff drops it.
-	SendBack *bool `json:"sendBack,omitempty"`
-	Pos      Point `json:"pos"`
-}
-
-type WorkflowEdge struct {
-	ID        string `json:"id"`
-	From      string `json:"from"`
-	To        string `json:"to"`
-	Condition string `json:"condition"`
-}
-
-type Workflow struct {
-	ID    string         `json:"id"`
-	Name  string         `json:"name"`
-	Nodes []WorkflowNode `json:"nodes"`
-	Edges []WorkflowEdge `json:"edges"`
-	// Order is where a source's file asks to be listed among that source's flows, as a blueprint's Order.
-	Order *float64 `json:"order,omitempty"`
-}
-
+// TeamSettings are a company's own settings: TimeoutMin is how long one reply may run, in minutes, 0 for no limit.
 type TeamSettings struct {
-	TimeoutMin   float64 `json:"timeoutMin"`
-	CostLimitUSD float64 `json:"costLimitUsd"`
-	Retries      int     `json:"retries"`
+	TimeoutMin float64 `json:"timeoutMin"`
 }
 
 type Team struct {
@@ -214,7 +178,7 @@ type Ghost struct {
 
 // The landmarks the island grows by itself, each by a milestone of its own.
 const (
-	// LandmarkPark is the park, grown by finished tasks.
+	// LandmarkPark is the park, grown by employees' replies in chats.
 	LandmarkPark = "park"
 	// LandmarkHill is the hill, with a lookout on it later, grown by days in use.
 	LandmarkHill = "hill"
@@ -253,61 +217,16 @@ type Place struct {
 	At []int `json:"at"`
 }
 
-type NextStep struct {
-	NodeID string `json:"nodeId"`
-	Reason string `json:"reason"`
-}
-
-type AgentHandoff struct {
-	Goal      string    `json:"goal"`
-	Done      []string  `json:"done"`
-	Outputs   []string  `json:"outputs"`
-	Decisions []string  `json:"decisions"`
-	Open      []string  `json:"open"`
-	Next      *NextStep `json:"next,omitempty"`
-}
-
-type HumanSummary struct {
-	Headline string   `json:"headline"`
-	Did      []string `json:"did"`
-	Outputs  []string `json:"outputs"`
-	Ask      string   `json:"ask,omitempty"`
-}
-
-type Handoff struct {
-	Agent  AgentHandoff `json:"agent"`
-	Human  HumanSummary `json:"human"`
-	Commit string       `json:"commit"`
-}
-
-type ReviewOption struct {
-	ID     string `json:"id"`
-	Label  string `json:"label,omitempty"`
-	Detail string `json:"detail,omitempty"`
-}
-
-type Review struct {
-	Kind    enum.ReviewKind `json:"kind"`
-	From    enum.Status     `json:"from"`
-	Prompt  string          `json:"prompt,omitempty"`
-	Reason  string          `json:"reason,omitempty"` // timeout, error or environment
-	Options []ReviewOption  `json:"options"`
-	At      float64         `json:"at"`
-	// Change is what a ReviewChange would write.
-	Change *PendingChange `json:"change,omitempty"`
-}
-
-// PendingChange is a change to a blueprint, flow, model provider or employees that an employee asked for, written only
+// PendingChange is a change to a blueprint, model provider or employees that an employee asked for, written only
 // once the user agrees. Version is what the target's version was when asked; a target that has moved on since is not
 // overwritten. A change to employees has no target of its own: each in Employees carries its own version.
 type PendingChange struct {
-	Kind      string         `json:"kind"` // blueprint, workflow, provider or employees
+	Kind      string         `json:"kind"` // blueprint, provider or employees
 	TargetID  string         `json:"targetId"`
 	Name      string         `json:"name"`
 	Version   string         `json:"version"`
 	Lines     []ChangeLine   `json:"lines"`
 	Blueprint *Blueprint     `json:"blueprint,omitempty"`
-	Workflow  *Workflow      `json:"workflow,omitempty"`
 	Provider  *ModelProvider `json:"provider,omitempty"`
 	// KeyRef names a new API key for Provider. The key is held in memory only, never saved or sent to clients.
 	KeyRef    string           `json:"keyRef,omitempty"`
@@ -327,35 +246,14 @@ type EmployeeChange struct {
 }
 
 // ChangeLine is one difference, for the user to read. Field says what changed: name, prompt, comment, tools, skills,
-// source (a repo a blueprint brings, kept as a new source at the version in After),
-// or for a flow's step (named by Node) also kind, staff, assignment, handoff, join; node and edge are a whole step or
-// connection added or removed, and condition a connection's. A provider's are name, baseUrl, apiKey, prices and models.
+// source (a repo a blueprint brings, kept as a new source at the version in After). A provider's are name, baseUrl,
+// apiKey, prices and models.
 // An employee's (named by Node) are name, blueprint, model and effort.
 type ChangeLine struct {
 	Field  string `json:"field"`
 	Node   string `json:"node,omitempty"`
 	Before string `json:"before,omitempty"`
 	After  string `json:"after,omitempty"`
-}
-
-// DiffLine is one line of a file compared with an earlier version of it.
-type DiffLine struct {
-	Op   string `json:"op"`
-	Text string `json:"text"`
-}
-
-const (
-	DiffSame = "same"
-	DiffAdd  = "add"
-	DiffDel  = "del"
-)
-
-type LogLine struct {
-	At   float64        `json:"at"`
-	Kind enum.LogKind   `json:"kind"`
-	Text string         `json:"text"`
-	Key  string         `json:"key,omitempty"`
-	Args map[string]any `json:"args,omitempty"`
 }
 
 type ChatMessage struct {
@@ -373,13 +271,11 @@ type ChatMessage struct {
 	// Failed marks a reply that did not come, in a chat; SignedOut is the provider to sign in to again, when that is why.
 	Failed    bool   `json:"failed,omitempty"`
 	SignedOut string `json:"signedOut,omitempty"`
-	// Tasks are the ones made in the chat at this message, by the user or with create_task, oldest first.
-	Tasks []string `json:"tasks,omitempty"`
-	// Made are the blueprints, flows and providers an employee created in the chat with this tool line, oldest first.
+	// Made are the blueprints and providers an employee created in the chat with this tool line, oldest first.
 	Made []Made `json:"made,omitempty"`
 }
 
-// Made is something an employee created in a chat: Kind is blueprint, workflow or provider.
+// Made is something an employee created in a chat: Kind is blueprint or provider.
 type Made struct {
 	Kind string `json:"kind"`
 	ID   string `json:"id"`
@@ -411,17 +307,7 @@ type ChatJoin struct {
 	Name      string `json:"name"`
 }
 
-type Talk struct {
-	Messages []ChatMessage `json:"messages"`
-	// ReplyAt is set while the employee writes a reply: when they started.
-	ReplyAt *float64 `json:"replyAt,omitempty"`
-	// Speaker is who replies, or last replied; Next are who reply after them, in a discussion held by several.
-	Speaker string   `json:"speaker,omitempty"`
-	Next    []string `json:"next,omitempty"`
-	Ended   string   `json:"ended,omitempty"`
-}
-
-// Chat is the user talking with an employee outside any task. With guests it is a meeting, which the employee chairs.
+// Chat is the user talking with an employee. With guests it is a meeting, which the employee chairs.
 // Each one's model never changes. Name and Look keep who it was, for when the employee has left.
 // A chat with no TeamID is the airport's: it is with the airport staff, and its model and Effort can change between replies.
 type Chat struct {
@@ -442,7 +328,7 @@ type Chat struct {
 	ReplyAt *float64 `json:"replyAt,omitempty"`
 	// Question is set while the employee waits for the answer to what they asked with ask_user.
 	Question *ChatQuestion `json:"question,omitempty"`
-	// Change is set while the employee waits for the user to agree to a change to a blueprint or flow.
+	// Change is set while the employee waits for the user to agree to a change to a blueprint, a model provider or employees.
 	Change *PendingChange `json:"change,omitempty"`
 	// Unread is set when the employee said something the user has not opened the chat to see.
 	Unread bool `json:"unread,omitempty"`
@@ -495,162 +381,10 @@ type ChatQuestion struct {
 	Options []string `json:"options"`
 }
 
-// TalkEnd is how the user ended a discussion: continue (to To), back (with Reason), or stop.
-type TalkEnd struct {
-	Kind   string `json:"kind"`
-	To     string `json:"to,omitempty"`
-	Reason string `json:"reason,omitempty"`
-}
-
-type SentBack struct {
-	To     []string `json:"to"`
-	Reason string   `json:"reason"`
-}
-
-type Rework struct {
-	From   string `json:"from"`
-	Reason string `json:"reason"`
-}
-
-type SubTask struct {
-	ID          string      `json:"id"`
-	TaskID      string      `json:"taskId"`
-	NodeID      string      `json:"nodeId"`
-	ParentID    *string     `json:"parentId"`
-	UpstreamIDs []string    `json:"upstreamIds"`
-	ReplicaID   *string     `json:"replicaId"`
-	Status      enum.Status `json:"status"`
-	Cancelled   bool        `json:"cancelled"`
-	Progress    float64     `json:"progress"`
-	CreatedAt   float64     `json:"createdAt"`
-	StartedAt   *float64    `json:"startedAt,omitempty"`
-	EndedAt     *float64    `json:"endedAt,omitempty"`
-	Attempts    int         `json:"attempts"`
-	CostUSD     float64     `json:"costUsd"`
-	Tokens      int         `json:"tokens"`
-	RoutedTo    []string    `json:"routedTo"`
-	Routed      bool        `json:"routed"`
-	ArrivedAt   float64     `json:"arrivedAt"`
-	Skipped     bool        `json:"skipped,omitempty"`
-	Waiting     bool        `json:"waiting"`
-	Group       string      `json:"group,omitempty"`
-	Round       int         `json:"round,omitempty"`
-	SentBack    *SentBack   `json:"sentBack,omitempty"`
-	Rework      *Rework     `json:"rework,omitempty"`
-	Review      *Review     `json:"review,omitempty"`
-	Talk        *Talk       `json:"talk,omitempty"`
-	Meeting     *Meeting    `json:"meeting,omitempty"`
-	Handoff     *Handoff    `json:"handoff,omitempty"`
-	// BaseCommit is the work tree's commit when this sub-task first ran: what its handed files are compared against.
-	BaseCommit string    `json:"baseCommit,omitempty"`
-	Log        []LogLine `json:"log"`
-	// SendBackReason is set when this run asks to send the work back; routing acts on it.
-	SendBackReason string `json:"sendBackReason,omitempty"`
-	// Unpriced records that the cost limit was found not to apply to this run's model.
-	Unpriced bool `json:"unpriced,omitempty"`
-	// In an owner-led task: the plan this run was dispatched on, which run of it this is, what the owner told it,
-	// whether the owner accepted its handoff, whether its result still counts, and what its run is doing.
-	PlanVersion    int    `json:"planVersion,omitempty"`
-	RunGeneration  int    `json:"runGeneration,omitempty"`
-	Instruction    string `json:"instruction,omitempty"`
-	OwnerReview    string `json:"ownerReview,omitempty"`
-	Validity       string `json:"validity,omitempty"`
-	ExecutionState string `json:"executionState,omitempty"`
-}
-
-type Merge struct {
-	ReplicaID *string   `json:"replicaId"`
-	Conflict  bool      `json:"conflict"`
-	StartedAt *float64  `json:"startedAt,omitempty"`
-	EndsAt    *float64  `json:"endsAt,omitempty"`
-	Log       []LogLine `json:"log"`
-	// Failure is why the last try failed, while the task waits to be merged again; a new try or a new completion
-	// clears it.
-	Failure *MergeFailure `json:"failure,omitempty"`
-}
-
-// Why a merge failed.
-const (
-	// MergeUncommitted: the project folder has changes not committed to files the merge would overwrite.
-	MergeUncommitted = "uncommitted"
-	// MergeMoved: the target branch moved on while merging.
-	MergeMoved = "moved"
-	// MergeUnresolved: the target branch moved on in a way that clashes, and the clash was not resolved.
-	MergeUnresolved = "unresolved"
-	// MergeNoTarget: the target branch does not exist.
-	MergeNoTarget = "noTarget"
-	// MergeWorktreeDirty: the task's work tree has changes not committed to files the merge would overwrite.
-	MergeWorktreeDirty = "worktreeDirty"
-	// MergeResolveFailed: the model call resolving a clash failed.
-	MergeResolveFailed = "resolveFailed"
-	// MergeUnknown: none of these; Detail is all there is.
-	MergeUnknown = "unknown"
-)
-
-// MergeFailure is why a merge failed, for the user to read and clear, and for the task's owner to explain.
-type MergeFailure struct {
-	Kind   string   `json:"kind"`
-	Target string   `json:"target"`
-	Files  []string `json:"files,omitempty"`  // the first few in the way
-	More   int      `json:"more,omitempty"`   // how many more there are
-	Reason string   `json:"reason,omitempty"` // MergeResolveFailed: what the model call said, in short
-	Detail string   `json:"detail,omitempty"` // git's own words, without paths of this computer
-}
-
-// MergeBlocked is git refusing a step of a merge for a reason it was checked for: one of the Merge kinds, and the
-// files in the way.
-type MergeBlocked struct {
-	Kind  string
-	Files []string
-	Err   error
-}
-
-func (b *MergeBlocked) Error() string { return b.Err.Error() }
-func (b *MergeBlocked) Unwrap() error { return b.Err }
-
 type Attachment struct {
 	Name     string `json:"name"`
 	URL      string `json:"url"`
 	MimeType string `json:"mimeType,omitempty"`
-}
-
-type Task struct {
-	ID            string         `json:"id"`
-	TeamID        string         `json:"teamId"`
-	Number        int            `json:"number"`
-	Title         string         `json:"title"`
-	Description   string         `json:"description"`
-	Images        []Attachment   `json:"images"`
-	Files         []Attachment   `json:"files,omitempty"`
-	WorkflowID    string         `json:"workflowId"`
-	OwnerID       *string        `json:"ownerId"`
-	Workflow      Workflow       `json:"workflow"`
-	CreatedAt     float64        `json:"createdAt"`
-	DoneAt        *float64       `json:"doneAt,omitempty"`
-	Stage         enum.TaskStage `json:"stage"`
-	Merge         *Merge         `json:"merge,omitempty"`
-	Paused        bool           `json:"paused"`
-	PausedAt      *float64       `json:"pausedAt,omitempty"`
-	PausedStatus  enum.Status    `json:"pausedStatus,omitempty"`
-	Branch        string         `json:"branch"`
-	BudgetBonus   float64        `json:"budgetBonus"`
-	CostCarry     float64        `json:"costCarry"`
-	TokensCarry   int            `json:"tokensCarry"`
-	MergeConflict bool           `json:"mergeConflict"`
-	// Origin is who made the task, when it was not the user. Older tasks have none.
-	Origin *TaskOrigin `json:"origin,omitempty"`
-	// Orchestration is owner when the task's owner leads it; older tasks have none and run by their flow alone.
-	Orchestration string        `json:"orchestration,omitempty"`
-	Coordination  *Coordination `json:"coordination,omitempty"`
-}
-
-// TaskOrigin says who made a task with create_task. Name keeps who it was, for when they are gone.
-// Depth counts how many tasks led here through employees working on tasks: a chat's task is 0.
-type TaskOrigin struct {
-	Kind  string `json:"kind"` // employee (working on a task), chat (a company's) or airport (an airport chat)
-	ID    string `json:"id"`   // the employee's or the chat's
-	Name  string `json:"name"`
-	Depth int    `json:"depth"`
 }
 
 // ModelPrice is USD per million tokens.
@@ -792,9 +526,6 @@ type World struct {
 	Blueprints  map[string]*Blueprint     `json:"blueprints"`
 	Sources     map[string]*Source        `json:"sources"`
 	Replicas    map[string]*Replica       `json:"replicas"`
-	Workflows   map[string]*Workflow      `json:"workflows"`
-	Tasks       map[string]*Task          `json:"tasks"`
-	SubTasks    map[string]*SubTask       `json:"subTasks"`
 	Chats       map[string]*Chat          `json:"chats"`
 	Ghosts      map[string]*Ghost         `json:"ghosts"`
 	// Landmarks are the public places the island has grown, by kind.
@@ -817,7 +548,7 @@ const (
 	LanguageKo     = "ko"
 )
 
-// SourcePreset marks a blueprint built into the app. Built-in blueprints and flows have ids starting with PresetPrefix:
+// SourcePreset marks a blueprint built into the app. Built-in blueprints have ids starting with PresetPrefix:
 // they cannot be changed or deleted and are not kept in the settings files, and copies of them get ids of their own.
 const (
 	SourcePreset = "preset"
@@ -826,13 +557,13 @@ const (
 
 func IsPresetID(id string) bool { return strings.HasPrefix(id, PresetPrefix) }
 
-// SourcedSep joins a source's id and a file's name into the id of a blueprint or flow read from that source, as in
+// SourcedSep joins a source's id and a file's name into the id of a blueprint read from that source, as in
 // src-3--reviewer for blueprints/reviewer.yaml. The app never makes such an id for anything else.
 const SourcedSep = "--"
 
 func SourcedID(sourceID, name string) string { return sourceID + SourcedSep + name }
 
-// SourceOfID is the source a blueprint or flow was read from, by its id; "" for one that was not.
+// SourceOfID is the source a blueprint was read from, by its id; "" for one that was not.
 func SourceOfID(id string) string {
 	src, _, found := strings.Cut(id, SourcedSep)
 	if !found || IsPresetID(id) {
@@ -841,7 +572,7 @@ func SourceOfID(id string) string {
 	return src
 }
 
-// IsLockedID says whether a blueprint or flow is kept by something other than the user: built into the app or read
+// IsLockedID says whether a blueprint is kept by something other than the user: built into the app or read
 // from a source. Those cannot be changed or deleted and are not kept in the settings files; copies get ids of their own.
 func IsLockedID(id string) bool { return IsPresetID(id) || SourceOfID(id) != "" }
 
@@ -849,8 +580,7 @@ func NewWorld() *World {
 	return &World{
 		Language: LanguageZh, Preferences: DefaultPreferences(),
 		Teams: map[string]*Team{}, Providers: map[string]*ModelProvider{}, Blueprints: map[string]*Blueprint{}, Sources: map[string]*Source{},
-		Replicas: map[string]*Replica{}, Workflows: map[string]*Workflow{}, Tasks: map[string]*Task{},
-		SubTasks: map[string]*SubTask{}, Chats: map[string]*Chat{}, Ghosts: map[string]*Ghost{}, Landmarks: map[string]*Landmark{}, Places: map[string]*Place{}, Conversations: map[string][]Message{},
+		Replicas: map[string]*Replica{}, Chats: map[string]*Chat{}, Ghosts: map[string]*Ghost{}, Landmarks: map[string]*Landmark{}, Places: map[string]*Place{}, Conversations: map[string][]Message{},
 		Copies: map[string]string{},
 	}
 }

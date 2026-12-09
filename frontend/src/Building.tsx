@@ -1,5 +1,5 @@
 // One company's building: 4 × 4 to 10 × 10 cells to seat its people, one to ten storeys by its project's size, and
-// dressed up as it finishes tasks (a blade sign, flags, a billboard, neon, a moving screen). Seven looks,
+// dressed up as its employees reply in its chats (a blade sign, flags, a billboard, neon, a moving screen). Seven looks,
 // all built the same way: a recessed glass lobby, corner pillars running to the roof, upper floors with
 // pixel window textures (some windows lit), a cornice and parapet, and a roof that differs by style: plant
 // and an antenna, a water tank, a roof garden, a sawtooth roof, a hipped roof, a dome or a helipad.
@@ -2250,7 +2250,7 @@ function Billboard({ len, high, seed, frame, moving }: { len: number; high: numb
 }
 
 /**
- * What a company earns by finishing tasks, one more at each of `DECOR_TASKS`: a blade sign by the corner of the
+ * What a company earns as its employees reply in its chats, one more at each of `DECOR_REPLIES`: a blade sign by the corner of the
  * entrance; flags over it; a billboard on the side above the sign, on the ground floor when there is no other;
  * neon along the roof and up the front corner, which shines at night; and the billboard turned into a moving screen.
  * Everything is on the two sides facing the camera, clear of the roofs, balconies and eaves of every look.

@@ -91,7 +91,7 @@ func (e *Engine) speakersFor(c *model.Chat, mentions []string) []string {
 	return out
 }
 
-// actorOf is who may act outside the chat on a message: create tasks, change blueprints and flows, ask the user.
+// actorOf is who may act outside the chat on a message: change blueprints, employees and providers, ask the user.
 // Only one does each round: the one it mentions alone, or else the chair.
 func actorOf(c *model.Chat, mentions []string) string {
 	if len(mentions) == 1 {
@@ -305,7 +305,7 @@ func meetingRule(name string) string {
 		"Whoever gets the floor replies last in turn, and passes it back or on the same way. " +
 		"There is no set number of passes: go on until what the user asked for is done, such as the rounds they asked for or a conclusion you all accept, or until it needs the user's decision, as when you still disagree after hearing each other out. Then finish normally, with what the user asked for or what they need to decide. " +
 		"A mention in ordinary text does not pass the floor. Do not pass for thanks, agreement or status alone. A pass grants no additional authority. " +
-		"Only one employee a round may create or change tasks, blueprints and flows, or use ask_user. Anyone else asks the user in their reply, and leaves such changes to that employee: pass them the floor if you reply last, or else say what is needed. " +
+		"Only one employee a round may create or change blueprints, employees and providers, or use ask_user. Anyone else asks the user in their reply, and leaves such changes to that employee: pass them the floor if you reply last, or else say what is needed. " +
 		"Who is in the meeting, the order of this round and who acts in it come in a [Meeting] note at the end of the user's latest message; notes on earlier messages were for earlier rounds.\n"
 }
 
@@ -549,7 +549,7 @@ func chatSees(conv []model.Message, speaker string, names map[string]string) []m
 // actsOutside says whether a tool reaches outside the chat, which only the round's actor may do.
 func actsOutside(name string) bool {
 	switch name {
-	case toolAskUser, toolCreateTask, toolUpdateTask, toolSaveSetting, toolSaveBlueprint, toolSaveWorkflow, toolSaveProvider, toolSaveEmployees:
+	case toolAskUser, toolSaveSetting, toolSaveBlueprint, toolSaveWorkflow, toolSaveProvider, toolSaveEmployees:
 		return true
 	}
 	return false

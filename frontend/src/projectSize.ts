@@ -10,7 +10,7 @@ import { MOCK } from './core/mode'
 import { FLOOR_BYTES, FLOOR_GROWTH, seedOfId } from './layout'
 
 const KEPT = 'projectBytes'
-/** How often sizes are asked for again, besides whenever a task is finished: commits made outside the app show up too. */
+/** How often sizes are asked for again, besides whenever an employee has replied: commits made outside the app show up too. */
 const REFRESH_MS = 60_000
 
 function kept(): Record<string, number> {

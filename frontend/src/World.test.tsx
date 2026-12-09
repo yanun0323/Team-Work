@@ -3,13 +3,13 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import { cornersAway, TagWork } from './World'
 
-it('spins a count of the chats and tasks under way after a name, nothing while idle, and 9+ past nine', () => {
-  const tag = (chats: number, tasks: number) => renderToStaticMarkup(createElement(TagWork, { chats, tasks }))
-  expect(tag(0, 0)).toBe('')
-  expect(tag(1, 2)).toContain('<span aria-hidden="true">3</span>')
-  expect(tag(4, 5)).toContain('<span aria-hidden="true">9</span>')
-  expect(tag(4, 6)).toContain('<span aria-hidden="true">9+</span>')
-  expect(tag(4, 6)).toContain('10 件工作進行中')
+it('spins a count of the chats being replied to after a name, nothing while idle, and 9+ past nine', () => {
+  const tag = (n: number) => renderToStaticMarkup(createElement(TagWork, { n }))
+  expect(tag(0)).toBe('')
+  expect(tag(3)).toContain('<span aria-hidden="true">3</span>')
+  expect(tag(9)).toContain('<span aria-hidden="true">9</span>')
+  expect(tag(10)).toContain('<span aria-hidden="true">9+</span>')
+  expect(tag(10)).toContain('10 件工作進行中')
 })
 
 it('keeps the top left in view beside a drawer on the right, until a sheet covers the left, the help opens, or no room is left', () => {

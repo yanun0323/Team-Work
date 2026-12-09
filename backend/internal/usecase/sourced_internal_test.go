@@ -79,7 +79,8 @@ func (v versionsAt) Fetch(_ context.Context, _, commit string) (string, error) {
 }
 func (v versionsAt) Cached(_, commit string) bool { return v.dirs[commit] != "" }
 
-func TestASourceBringsItsBlueprintsAndFlows(t *testing.T) {
+// A source still bringing flows for apps from before tasks were removed brings its blueprints alone.
+func TestASourceBringsItsBlueprints(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	writeSkill(t, root, "skills/review")
@@ -115,15 +116,7 @@ func TestASourceBringsItsBlueprintsAndFlows(t *testing.T) {
 	if problems := e.sourced[src.ID].Problems; len(problems) != 1 || !strings.HasPrefix(problems[0], "blueprints/broken.yaml: ") || !strings.Contains(problems[0], "fly") {
 		t.Errorf("problems = %v", problems)
 	}
-	wf := e.w.Workflows[src.ID+"--ship"]
-	if wf == nil || len(wf.Nodes) != 2 || len(wf.Edges) != 1 || wf.Edges[0].ID == "" {
-		t.Fatalf("flow = %+v", wf)
-	}
-	if len(wf.Nodes[0].ReplicaIDs) != 0 || wf.Nodes[0].Kind != enum.NodeWork || wf.Nodes[1].Pos == wf.Nodes[0].Pos {
-		t.Errorf("a step is worked by whoever each task picks, and placed: %+v", wf.Nodes)
-	}
-	s := model.SettingsOf(e.w)
-	if s.Blueprints[b.ID] != nil || s.Workflows[wf.ID] != nil {
+	if s := model.SettingsOf(e.w); s.Blueprints[b.ID] != nil {
 		t.Error("what a source brings is kept in the settings files")
 	}
 }
@@ -143,48 +136,18 @@ func TestASourcesFileMaySayWhereItIsListed(t *testing.T) {
 	if _, err := readSourcedBlueprint("src-1", "word", []byte("name: Word\norder: first\n")); err == nil {
 		t.Error("an order that is not a number was read")
 	}
-	f, err := readSourcedWorkflow("src-1", "ship", []byte("order: -1\n"+shipFlow))
-	if err != nil || f.wf.Order == nil || *f.wf.Order != -1 {
-		t.Fatalf("flow order = %v, %v", f.wf.Order, err)
-	}
-	if f, err := readSourcedWorkflow("src-1", "ship", []byte(shipFlow)); err != nil || f.wf.Order != nil {
-		t.Errorf("a flow not saying where = %v, %v", f.wf.Order, err)
-	}
 }
 
 // A newer source may write fields an older app does not know; the app reads the rest rather than the whole file
-// failing, so adding a field never takes a source's blueprints and flows away from those who have not updated.
+// failing, so adding a field never takes a source's blueprints away from those who have not updated.
 func TestASourcesFileWithFieldsTheAppDoesNotKnowIsStillRead(t *testing.T) {
 	t.Parallel()
 	b, err := readSourcedBlueprint("src-1", "later", []byte("name: Later\nbadge: gold\nskills:\n  - path: skills\n    pin: true\n"))
 	if err != nil || b.bp.Name != "Later" || len(b.packs) != 1 || b.packs[0].Path != "skills" {
 		t.Fatalf("blueprint = %+v, %v", b.bp, err)
 	}
-	f, err := readSourcedWorkflow("src-1", "ship", []byte("icon: rocket\n"+strings.Replace(shipFlow, "    prompt: Check it.\n", "    prompt: Check it.\n    timeout: 5\n", 1)))
-	if err != nil || f.wf.Name != "Ship" || len(f.wf.Nodes) != 2 || f.wf.Nodes[1].Prompt != "Check it." {
-		t.Fatalf("flow = %+v, %v", f.wf, err)
-	}
 	if _, err := readSourcedBlueprint("src-1", "bad", []byte("name: Bad\ntools: fly\n")); err == nil {
 		t.Error("a field the app knows, written wrong, was read")
-	}
-}
-
-func TestACopyOfASourcedFlowIsListedAsTheUsersOwn(t *testing.T) {
-	t.Parallel()
-	root := t.TempDir()
-	writeFile(t, root, "workflows/ship.yaml", "order: 3\n"+shipFlow)
-	latest := "p1"
-	e := sourcedEngine(t, map[string]string{"p1": t.TempDir()}, &latest)
-	src, err := e.AddSource(context.Background(), NewSource{Kind: "local", Path: root})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if wf := e.w.Workflows[src.ID+"--ship"]; wf == nil || wf.Order == nil || *wf.Order != 3 {
-		t.Fatalf("flow = %+v", wf)
-	}
-	cp, err := e.DuplicateWorkflow(src.ID + "--ship")
-	if err != nil || cp.Order != nil {
-		t.Errorf("copy = %+v, %v", cp, err)
 	}
 }
 
@@ -192,26 +155,18 @@ func TestWhatASourceBringsCannotBeChanged(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	writeFile(t, root, "blueprints/reviewer.yaml", reviewerFile)
-	writeFile(t, root, "workflows/ship.yaml", shipFlow)
 	latest := "p1"
 	e := sourcedEngine(t, map[string]string{"p1": t.TempDir()}, &latest)
 	src, err := e.AddSource(context.Background(), NewSource{Kind: "local", Path: root})
 	if err != nil {
 		t.Fatal(err)
 	}
-	bp, wf := src.ID+"--reviewer", src.ID+"--ship"
+	bp := src.ID + "--reviewer"
 	if err := e.SaveBlueprint(bp, model.Blueprint{Name: "Mine"}); err == nil {
 		t.Error("a blueprint from a source was changed")
 	}
 	if err := e.DeleteBlueprint(bp, ""); err == nil {
 		t.Error("a blueprint from a source was deleted")
-	}
-	if err := e.DeleteWorkflow(wf); err == nil {
-		t.Error("a flow from a source was deleted")
-	}
-	copied, err := e.DuplicateWorkflow(wf)
-	if err != nil || model.IsLockedID(copied.ID) {
-		t.Errorf("a copy is the user's own: %+v, %v", copied, err)
 	}
 }
 
@@ -253,7 +208,6 @@ func TestAnUpdateDroppingABlueprintLeavesItsEmployeesTheirOwn(t *testing.T) {
 	writeFile(t, was, "blueprints/reviewer.yaml", reviewerFile)
 	writeFile(t, was, "blueprints/writer.yaml", "name: Writer\n")
 	writeFile(t, is, "blueprints/writer.yaml", "name: Writer\nprompt: Write more.\n")
-	writeFile(t, is, "workflows/ship.yaml", shipFlow)
 	latest := "c1"
 	e := sourcedEngine(t, map[string]string{"c1": was, "c2": is, "p1": t.TempDir()}, &latest)
 	src, err := e.AddSource(context.Background(), NewSource{Kind: "git", Repo: "a/b"})
@@ -280,7 +234,7 @@ func TestAnUpdateDroppingABlueprintLeavesItsEmployeesTheirOwn(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !slices.Equal(changes.RemovedBlueprints, []string{"Reviewer"}) || len(changes.AddedBlueprints) != 0 ||
-		!slices.Equal(changes.AddedWorkflows, []string{"Ship"}) || !slices.Equal(changes.Kept, []string{"r-1"}) {
+		!slices.Equal(changes.Kept, []string{"r-1"}) {
 		t.Errorf("changes = %+v", changes)
 	}
 	if err := e.ApplySource(context.Background(), src.ID); err != nil {
@@ -292,8 +246,8 @@ func TestAnUpdateDroppingABlueprintLeavesItsEmployeesTheirOwn(t *testing.T) {
 	if own == nil || own.Owner != "r-1" || own.Prompt != "Review the diff." || model.IsLockedID(own.ID) {
 		t.Errorf("the employee keeps the blueprint as their own: %+v", own)
 	}
-	if e.w.Blueprints[reviewer] != nil || e.w.Workflows[src.ID+"--ship"] == nil {
-		t.Error("the blueprints and flows are not those of the new version")
+	if e.w.Blueprints[reviewer] != nil {
+		t.Error("the blueprints are not those of the new version")
 	}
 	if r := e.w.Replicas["r-2"]; r.BlueprintID != writer || e.w.Blueprints[writer].Prompt != "Write more." {
 		t.Errorf("an employee whose blueprint stays follows it: %+v", r)

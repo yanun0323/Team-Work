@@ -3,11 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { seedWorld } from './core/data/seed'
 import * as sim from './core/domain/sim'
 import { STAFFING_ID, worksIn, type World } from './core/domain/types'
-import { crewOf, heirsOf, leavesAlone, strands, teamReplicas } from './core/model'
+import { crewOf, strands, teamReplicas } from './core/model'
 import { copyReplica } from './core/ops'
 import { useStore } from './core/store'
 import { Detail, type Item } from './DrawerDetail'
-import { lastStaff } from './draft'
 import { AIRPORT, CELL, PLOT_CELLS, RUNWAY_CELLS, RUNWAY_LINE, STAFFING, STAFFING_LOT, canPlace, layoutTown, placeProblem, shownSpots } from './layout'
 import { CopyForm, copyLevel, packLine } from './StaffingSheets'
 import type { CopyPreview } from './core/ops'
@@ -17,7 +16,7 @@ const teamOf = (w: World) => Object.values(w.teams).sort((a, b) => a.createdAt -
 const shared = (w: World, name = 'Hal') => sim.hire(w, STAFFING_ID, Object.values(w.blueprints).find((b) => !b.owner)!.id, name, undefined, { model: 'fake', effort: 'default' })
 
 describe('the staffing agency in the simulator', () => {
-  it("is picked by every company and kept out of no company's tasks", () => {
+  it('is picked by every company, after its own', () => {
     const w = world()
     const [a, b] = Object.values(w.teams)
     const hal = shared(w)
@@ -28,28 +27,22 @@ describe('the staffing agency in the simulator', () => {
     // a company's own come first; the agency's own list is only theirs
     expect(crewOf(w, a.id)[0].teamId).toBe(a.id)
     expect(crewOf(w, STAFFING_ID).map((r) => r.id)).toEqual([hal.id])
-    const flow = Object.values(w.workflows)[0]
-    for (const n of flow.nodes) n.replicaIds = [hal.id]
-    const t = sim.createTask(w, { teamId: a.id, title: 't', description: '', workflowId: flow.id, images: [], ownerId: hal.id })
-    expect(t.workflow.nodes.every((n) => n.replicaIds.includes(hal.id))).toBe(true)
-    expect(lastStaff(w, a.id, flow.id).ownerId).toBe(hal.id)
   })
 
-  it('moves someone into the agency as the same employee, with their memory and work and no heir, once', () => {
+  it('moves someone into the agency as the same employee, with their memory and chats, once', () => {
     const w = world()
     const team = teamOf(w)
     const [bo] = teamReplicas(w, team.id)
     bo.memory = [{ id: 'm', text: 'x', source: 'user', at: 0 }]
     const memory = structuredClone(bo.memory)
     const company = structuredClone(team.memory)
-    const flow = Object.values(w.workflows)[0]
-    const t = sim.createTask(w, { teamId: team.id, title: 't', description: '', workflowId: flow.id, images: [], ownerId: bo.id })
-    const moved = sim.moveReplica(w, bo.id, STAFFING_ID, '')
+    const chat = sim.createChat(w, { teamId: team.id, replicaId: bo.id, text: 'hi' })
+    const moved = sim.moveReplica(w, bo.id, STAFFING_ID)
     expect(moved.id).toBe(bo.id)
     expect(w.replicas[bo.id]).toMatchObject({ teamId: STAFFING_ID, memory })
-    expect(w.tasks[t.id].ownerId).toBe(bo.id)
+    expect(w.chats[chat.id].replicaId).toBe(bo.id)
     expect(w.teams[team.id].memory).toEqual(company)
-    expect(() => sim.moveReplica(w, bo.id, STAFFING_ID, '')).toThrow()
+    expect(() => sim.moveReplica(w, bo.id, STAFFING_ID)).toThrow()
     expect(Object.values(w.replicas).filter((r) => r.name === bo.name)).toHaveLength(1)
   })
 
@@ -68,8 +61,8 @@ describe('the staffing agency in the simulator', () => {
     const w = world()
     const team = teamOf(w)
     const hal = shared(w)
-    sim.remember(w, hal.id, '先寫結論', 'work', undefined, true)
-    const moved = sim.moveReplica(w, hal.id, team.id, '')
+    sim.remember(w, hal.id, '先寫結論', 'chat', true)
+    const moved = sim.moveReplica(w, hal.id, team.id)
     expect(w.replicas[moved.id].memory.map((m) => m.text)).toEqual(['先寫結論'])
   })
 
@@ -77,74 +70,36 @@ describe('the staffing agency in the simulator', () => {
     const w = world()
     const [team, other] = Object.values(w.teams).sort((a, b) => a.createdAt - b.createdAt)
     const own = teamReplicas(w, team.id)
-    for (const r of own.slice(1)) sim.fire(w, r.id, own[0].id)
+    for (const r of own.slice(1)) sim.fire(w, r.id)
     expect(strands(w, own[0].id)).toBe(true)
     const before = JSON.stringify(w)
-    expect(() => sim.fire(w, own[0].id, '')).toThrow()
+    expect(() => sim.fire(w, own[0].id)).toThrow()
     expect(JSON.stringify(w)).toBe(before)
     // with someone at the agency, the company's last own may go
     const hal = shared(w)
     expect(strands(w, own[0].id)).toBe(false)
-    sim.fire(w, own[0].id, hal.id)
+    sim.fire(w, own[0].id)
     expect(teamReplicas(w, team.id)).toEqual([])
     // then the agency's only one stays, and does not move to another company
     expect(strands(w, hal.id)).toBe(true)
     const after = JSON.stringify(w)
-    expect(() => sim.fire(w, hal.id, '')).toThrow()
-    expect(() => sim.moveReplica(w, hal.id, other.id, teamReplicas(w, other.id)[0].id)).toThrow()
+    expect(() => sim.fire(w, hal.id)).toThrow()
+    expect(() => sim.moveReplica(w, hal.id, other.id)).toThrow()
     expect(JSON.stringify(w)).toBe(after)
     // with another at the agency, they may go
-    const ivy = shared(w, 'Ivy')
-    sim.fire(w, hal.id, ivy.id)
+    shared(w, 'Ivy')
+    sim.fire(w, hal.id)
     expect(w.replicas[hal.id]).toBeUndefined()
   })
 
   it('lets the agency go empty while every company has its own', () => {
     const w = world()
     const hal = shared(w)
-    expect(leavesAlone(w, hal.id)).toBe(true)
-    sim.fire(w, hal.id, '')
+    expect(strands(w, hal.id)).toBe(false)
+    sim.fire(w, hal.id)
     expect(teamReplicas(w, STAFFING_ID)).toEqual([])
   })
 
-  it('keeps their work at the company they move into, handing over only what is elsewhere', () => {
-    const w = world()
-    const [a, b] = Object.values(w.teams)
-    const hal = shared(w)
-    const flow = Object.values(w.workflows)[0]
-    const here = sim.createTask(w, { teamId: a.id, title: 't', description: '', workflowId: flow.id, images: [], ownerId: hal.id })
-    expect(leavesAlone(w, hal.id, a.id)).toBe(true)
-    const moved = sim.moveReplica(w, hal.id, a.id, '')
-    expect(w.tasks[here.id].ownerId).toBe(moved.id)
-    sim.moveReplica(w, moved.id, STAFFING_ID, '')
-    const there = sim.createTask(w, { teamId: b.id, title: 'u', description: '', workflowId: flow.id, images: [], ownerId: moved.id })
-    expect(leavesAlone(w, moved.id, a.id)).toBe(false)
-    const ofB = teamReplicas(w, b.id)[0]
-    // only someone able to work at b is needed, not at a too
-    expect(heirsOf(w, moved.id, a.id).map((r) => r.id)).toContain(ofB.id)
-    expect(() => sim.moveReplica(w, moved.id, a.id, '')).toThrow()
-    const again = sim.moveReplica(w, moved.id, a.id, ofB.id)
-    expect(w.tasks[here.id].ownerId).toBe(again.id)
-    expect(w.tasks[there.id].ownerId).toBe(ofB.id)
-  })
-
-  it('hands work over only to someone who can work where it is', () => {
-    const w = world()
-    const [a, b] = Object.values(w.teams)
-    const hal = shared(w)
-    const flow = Object.values(w.workflows)[0]
-    sim.createTask(w, { teamId: a.id, title: 't', description: '', workflowId: flow.id, images: [], ownerId: hal.id })
-    expect(leavesAlone(w, hal.id)).toBe(false)
-    const heirs = heirsOf(w, hal.id).map((r) => r.id)
-    const ofB = teamReplicas(w, b.id)[0]
-    const ofA = teamReplicas(w, a.id)[0]
-    expect(heirs).toContain(ofA.id)
-    expect(heirs).not.toContain(ofB.id)
-    expect(() => sim.fire(w, hal.id, '')).toThrow()
-    expect(() => sim.moveReplica(w, hal.id, b.id, ofB.id)).toThrow()
-    const moved = sim.moveReplica(w, hal.id, b.id, ofA.id)
-    expect(w.replicas[moved.id].teamId).toBe(b.id)
-  })
 })
 
 const sheet = (item: Item, teamId: string) => {
@@ -155,7 +110,7 @@ const sheet = (item: Item, teamId: string) => {
 }
 
 describe('the sheets', () => {
-  it('moves a company employee into the agency with nothing to hand over', () => {
+  it('moves a company employee into the agency as they are', () => {
     const w = useStore.getState().world
     const team = teamOf(w)
     const r = teamReplicas(w, team.id)[0]
@@ -165,7 +120,7 @@ describe('the sheets', () => {
     expect(html).toMatch(/<button type="submit" class="fx-save">移動<\/button>/)
   })
 
-  it("lets an agency employee with no work go without an heir, and offers the move to a company", () => {
+  it('lets an agency employee go at once, and offers the move to a company', () => {
     useStore.setState((s) => { shared(s.world, 'Quinn') })
     const w = useStore.getState().world
     const hal = Object.values(w.replicas).find((r) => r.name === 'Quinn')!

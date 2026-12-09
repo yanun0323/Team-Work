@@ -12,7 +12,7 @@ export function sourceOfId(id: string) {
   return at < 0 || id.startsWith('preset-') ? '' : id.slice(0, at)
 }
 
-/** The official source: the blueprints and flows the app comes with. Every world keeps it, by this id. */
+/** The official source: the blueprints the app comes with. Every world keeps it, by this id. */
 export const OFFICIAL_SOURCE = 'team-work'
 
 /** The agents' own folders, kept as sources to pick skills from. */
@@ -106,7 +106,7 @@ export function covers(p: SkillPack, it: SourceItem) {
 export function sourceChanges(w: World, id: string): SourceChanges {
   const s = w.sources[id]
   const out: SourceChanges = { from: s?.commit ?? '', to: s?.latest ?? '', added: [], removed: [], blueprints: [], replicas: [],
-    addedBlueprints: [], removedBlueprints: [], addedWorkflows: [], removedWorkflows: [], kept: [],
+    addedBlueprints: [], removedBlueprints: [], kept: [],
   }
   if (!s || s.kind !== 'git' || !s.latest || s.latest === s.commit) return out
   const was = itemsOf(s, s.commit)
@@ -134,7 +134,7 @@ export function addSource(w: World, kind: Source['kind'], where: string, ref = '
 export function previewSource(kind: Source['kind'], where: string, ref = ''): SourcePreview {
   const commit = kind === 'git' ? hexOf(`${where.trim()}@${ref.trim()}`) : ''
   const s: Source = { id: '', kind, repo: where, ref, path: where, commit, upstream: true, autoApply: false }
-  return { commit, items: itemsOf(s), blueprints: [], workflows: [], problems: [] }
+  return { commit, items: itemsOf(s), blueprints: [], problems: [] }
 }
 
 /** Asks a repo source's upstream for its newest version; one that applies updates itself moves to it. */
@@ -179,8 +179,6 @@ export const sourceUsers = (w: World, id: string): (Blueprint | Replica)[] => [
 export function deleteSource(w: World, id: string): boolean {
   if (!w.sources[id] || id === OFFICIAL_SOURCE || sourceUsers(w, id).length) return false
   delete w.sources[id]
-  for (const all of [w.blueprints, w.workflows]) {
-    for (const key of Object.keys(all)) if (sourceOfId(key) === id) delete all[key]
-  }
+  for (const key of Object.keys(w.blueprints)) if (sourceOfId(key) === id) delete w.blueprints[key]
   return true
 }

@@ -32,20 +32,20 @@ async function stack() {
   return { get: () => sheets, live, escape, escapeWith }
 }
 
-it('puts away only a decision\'s sheet on Esc, keeping the task under it', async () => {
+it('puts away only the top sheet on Esc, keeping the chat under it', async () => {
   const s = await stack()
-  await act(async () => { s.get().open({ kind: 'task', id: 't1' }) })
-  await act(async () => { s.get().push({ kind: 'fact', id: 'fact-692' }) })
-  expect(s.live()).toEqual([{ kind: 'task', id: 't1' }, { kind: 'fact', id: 'fact-692' }])
+  await act(async () => { s.get().open({ kind: 'chat', id: 'c1' }) })
+  await act(async () => { s.get().push({ kind: 'crew', id: 'r1' }) })
+  expect(s.live()).toEqual([{ kind: 'chat', id: 'c1' }, { kind: 'crew', id: 'r1' }])
   await s.escape()
-  expect(s.live()).toEqual([{ kind: 'task', id: 't1' }])
+  expect(s.live()).toEqual([{ kind: 'chat', id: 'c1' }])
   await s.escape()
   expect(s.live()).toEqual([])
 })
 
 it('leaves Esc to an open floating menu, keeping the sheet under it', async () => {
   const s = await stack()
-  await act(async () => { s.get().open({ kind: 'task', id: 't1' }) })
+  await act(async () => { s.get().open({ kind: 'chat', id: 'c1' }) })
   // focus sits on an item of the hand-off menu, a popover that is there only while open
   const inMenu = { closest: (q: string) => (q.split(',').some((p) => p.trim() === '[popover]') ? {} : null) }
   const e = Object.assign(new Event('keydown'), { key: 'Escape' })
@@ -53,14 +53,14 @@ it('leaves Esc to an open floating menu, keeping the sheet under it', async () =
   const stop = vi.spyOn(e, 'stopPropagation')
   await s.escapeWith(e)
   expect(stop).not.toHaveBeenCalled()
-  expect(s.live()).toEqual([{ kind: 'task', id: 't1' }])
+  expect(s.live()).toEqual([{ kind: 'chat', id: 'c1' }])
   await s.escape()
   expect(s.live()).toEqual([])
 })
 
 it('still puts away the sheet on Esc from outside any menu', async () => {
   const s = await stack()
-  await act(async () => { s.get().open({ kind: 'task', id: 't1' }) })
+  await act(async () => { s.get().open({ kind: 'chat', id: 'c1' }) })
   const e = Object.assign(new Event('keydown'), { key: 'Escape' })
   Object.defineProperty(e, 'target', { value: { closest: () => null } })
   const stop = vi.spyOn(e, 'stopPropagation')

@@ -1,78 +1,53 @@
 import { ImagePreview } from './ImagePreview'
-import { attachable, FileAttachment, isImage, MAX_ATTACHMENTS, readAttachments, splitAttachments } from './attachments'
-// The detail sheets: anything in the company file or the settings that can be opened (a task and its sub-tasks,
-// a flow and its steps, an employee, a blueprint, importing a blueprint) is shown on a sheet taped over the upper left of the map. Sheets stack: editing an employee
+// The detail sheets: anything in the company file or the settings that can be opened (a chat, an employee, a
+// blueprint, importing a blueprint) is shown on a sheet taped over the upper left of the map. Sheets stack: editing an employee
 // tapes an edit sheet over theirs, a little lower and to the right, and clicking the strip of the sheet
 // below that still shows puts the top one away unsaved. They read the live world.
 
 import { shownUrl, useRemote } from './core/island'
-import { colon, listOf, tr, trRecorded } from './core/i18n'
+import { tr } from './core/i18n'
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
-import { canSendBack, nodeOf, reshaped } from './core/domain/graph'
-import { blueprintUsers, flowEditable, gitSources, notStarted, ranSteps, statusOf, subsOf, swappable, type OwnSettings } from './core/domain/sim'
-import { STAFFING_ID, TOOLS, type Attachment, type Blueprint, type Chat, type BlueprintSource, type GitSource, type LocalSkills, type Look, type MemoryEntry, type ModelProvider, type ProviderKind, type Replica, type SkillPack, type Source, type SubTask, type Tool, type Workflow, type WorkflowNode, type World } from './core/domain/types'
+import { blueprintUsers, gitSources, type OwnSettings } from './core/domain/sim'
+import { STAFFING_ID, TOOLS, type Attachment, type Blueprint, type Chat, type BlueprintSource, type GitSource, type LocalSkills, type Look, type MemoryEntry, type ModelProvider, type ProviderKind, type Replica, type SkillPack, type Source, type Tool, type World } from './core/domain/types'
 import { keptState, sourceName, sourceState, sourceText, toolName } from './source'
-import { composing } from './ime'
-import { crewOf, heirsOf, leavesAlone, strands, flowList, hireList, unhidden, activity, fmtClock, fmtDateTime, fmtTokens, layers, inEdges, logText, outEdges, taskLines, teamReplicas, useStickToBottom } from './core/model'
-import { useLiveText } from './core/live'
+import { strands, hireList, unhidden, fmtDateTime, teamReplicas } from './core/model'
 import { useNow, useStore } from './core/store'
 import { PixelFace } from './core/voxel/PixelFace'
 import { BlueprintIcon, pinLook } from './BlueprintIcon'
-import { BlueprintSelect, byOrigin, crewOrder, CrewPicks, CrewRow, CrewSelect } from './Pickers'
+import { BlueprintSelect, crewOrder, CrewRow } from './Pickers'
 import { seedOf } from './People'
 import { Standee } from './Standee'
-import { ordered, usePrefs, type LogOrder } from './prefs'
+import { usePrefs } from './prefs'
 import { ClaudeAccount } from './ClaudeAccount'
-import { Markdown, MarkdownLine } from './Markdown'
+import { Markdown } from './Markdown'
 import { LookEditor } from './LookEditor'
 import { useMe } from './core/towers'
-import { useAutoGrow, Reroll, Select, Switcher, Toggle, WaitBadge } from './Controls'
-import { changeAsk, ChangeLines } from './ChangeCard'
-import { FlowNotes, openCard } from './FlowNotes'
-import { copyDraft, customFlow, draftFlow, draftStaff, editCustom, editDraft, lastFlowId, lastStaff, ownerOnEveryStep, unstaffed, useDraft, type TaskDraft } from './draft'
+import { Reroll, Select, Switcher, Toggle } from './Controls'
 import { blueprintGone, blueprintLabel, chatPreview, CONTEXT_UNKNOWN, providerWindow, DEFAULT_EFFORT, effortsOf, isCustom, mindOf, modelGroups, modelsOf, offeredGroups, randomLook, swapPlan } from './crew'
-import { docDiffOf, docOf, outputFile, type Doc } from './doc'
 import { MOCK } from './core/mode'
 import { githubAddress, parseGithub, shortRepo, wholeRef } from './github'
 import { blueprintToYaml } from './blueprintYaml'
 import { blocked } from './prereqs'
 import { Prereqs, usePrereqs } from './PrereqStamps'
-import { MentionBox } from './MentionBox'
-import { ChatFaces } from './ChatFaces'
-import { ALL, mentionedPeople, withAll } from './mentions'
 import { SkillPicker } from './SkillPicker'
 import { NewSource, SourceDetail } from './Sources'
 import { authLabel, isImageSubscription, mockThinking, PROVIDER_KINDS, providerUrl, SUBSCRIPTIONS } from './providers'
-import { MAX_CHAT_PEOPLE, talking, talkPeople } from './core/domain/sim'
-import { AIRPORT_BLUEPRINT, fixedSteps, isLocked } from './core/data/presets'
+import { AIRPORT_BLUEPRINT, isLocked } from './core/data/presets'
 import { sourceOfId } from './core/domain/sources'
-import type { SkillText, TalkEnd } from './core/domain/types'
-import { addProvider, fixedContext, providerUsers, updateProvider, type ProviderLogin, DEFAULT_MODEL, RESOLVE_TIME, costLimit, taskTokens } from './core/domain/sim'
-import { handedImageUrl, readHandedDiff, readHandedFile, request } from './core/backend'
-import { DiffNote, useDocView, useRoomForSplit, ViewSwitch } from './HandedDiff'
-import { tally, type DiffLine } from './diffView'
-import { addTeamMemory, attempt, blueprintSkills, createTask, deleteBlueprint, deleteMemory, deleteTeamMemory, editMemory, editTeamMemory, deleteProvider, deleteTask, deleteTeam, deleteWorkflow, duplicateWorkflow, hideBlueprint, hideWorkflow, endTalk, fireNow, hire, pinChat, projectImageUrl, readChatSkill, readProjectFile, readSourceSkill, pauseTask, refreshModels, refreshStaleModels, replaceModel, resolveReview, resumeTask, returnTask, saveBlueprint, saveWorkflow, sayInTalk, setModelsHidden, updateReplica, updateTask } from './core/ops'
+import type { SkillText } from './core/domain/types'
+import { addProvider, fixedContext, providerUsers, updateProvider, type ProviderLogin, DEFAULT_MODEL } from './core/domain/sim'
+import { request } from './core/backend'
+import { addTeamMemory, attempt, blueprintSkills, deleteBlueprint, deleteMemory, deleteTeamMemory, editMemory, editTeamMemory, deleteProvider, deleteTeam, hideBlueprint, fireNow, hire, pinChat, projectImageUrl, readChatSkill, readProjectFile, readSourceSkill, refreshModels, refreshStaleModels, replaceModel, saveBlueprint, setModelsHidden, updateReplica } from './core/ops'
 import { SubscriptionLogin } from './SubscriptionLogin'
 import { NotesSheet } from './Notes'
 import { FileDetail, FileEdit } from './FileSheets'
 import { CodeFile } from './Highlight'
-import { ChatSheet, SentTo, type ChatTaskSeed } from './ChatSheet'
-import { addStep, blankFlow, branchStep, canLink, insertStep, editFlowDraft, link, nextChoices, putStep, removeStep, unlink, useFlowDraft } from './flowDraft'
-import { isOwnerTask } from './core/domain/owner'
-import { OwnerRunFacts, OwnerTaskDetail, ReturnStep } from './TaskPanel'
-import { MergeButton, MergeFailureView } from './MergeFailure'
-import { FACT_KIND, SaidContext } from './Said'
+import { ChatSheet } from './ChatSheet'
 import { CopyHomeSheet, MoveIcon, MoveSheet, PlaneIcon } from './StaffingSheets'
 import { useWideClass, WideTool } from './WideSheets'
 
 export type Item =
-  | { kind: 'task'; id: string }
-  | { kind: 'sub'; id: string }
-  | { kind: 'flow'; id: string }
-  | { kind: 'taskFlow'; id: string }
   | { kind: 'crew'; id: string }
-  /** A task's record (a decision or a constraint), by its id. */
-  | { kind: 'fact'; id: string }
   | { kind: 'blueprint'; id: string }
   | { kind: 'crewEdit'; id: string }
   /** With copyOf, the sheet starts filled in from that employee. */
@@ -84,25 +59,16 @@ export type Item =
   | { kind: 'copyHome'; id: string }
   /** Deleting a blueprint employees are made from: they move to another one first. */
   | { kind: 'blueprintDelete'; id: string }
-  /** With copyOf, the sheet starts filled in from that task. */
-  | { kind: 'newTask'; copyOf?: string; seed?: ChatTaskSeed }
   | { kind: 'chat'; id: string }
   | { kind: 'newChat' }
-  | { kind: 'staff'; node: string }
-  | { kind: 'taskEdit'; id: string }
-  | { kind: 'doc'; sub: string; path: string }
   /** A file in the company's folder as it is now, and a skill of someone in a chat, that a message mentions. */
   | { kind: 'file'; path: string }
   | { kind: 'fileEdit'; path: string }
   | { kind: 'skill'; chat: string; name: string }
-  /** A picture at full width; `key` says where it was opened from, and `task` or `chat` what it belongs to. */
-  | { kind: 'image'; key: string; image: Attachment; task?: string; chat?: string }
-  | { kind: 'flowEdit'; id: string }
-  | { kind: 'newFlow' }
+  /** A picture at full width; `key` says where it was opened from, and `chat` what it belongs to. */
+  | { kind: 'image'; key: string; image: Attachment; chat?: string }
   /** The user's own look and name, from their profile. */
   | { kind: 'look' }
-  /** A step of the blueprint being written on the sheet under it. */
-  | { kind: 'flowStep'; node: string }
   /** With copyOf, the sheet starts filled in from that blueprint. */
   | { kind: 'newBlueprint'; copyOf?: string }
   | { kind: 'provider'; id: string }
@@ -122,15 +88,7 @@ export type Item =
   | { kind: 'newTeamMemory' }
 
 export const itemKey = (x: Item) =>
-  x.kind === 'newTask' ? `newTask:${x.copyOf ?? (x.seed ? 'chat' : '')}` : x.kind === 'newBlueprint' ? `newBlueprint:${x.copyOf ?? ''}` : x.kind === 'newCrew' && x.copyOf ? `newCrew:${x.copyOf}` : x.kind === 'newChat' || x.kind === 'look' || x.kind === 'newFlow' || x.kind === 'newCrew' || x.kind === 'newProvider' || x.kind === 'disband' || x.kind === 'notes' || x.kind === 'newSource' || x.kind === 'newTeamMemory' ? x.kind : x.kind === 'staff' || x.kind === 'flowStep' ? `${x.kind}:${x.node}` : x.kind === 'doc' ? `doc:${x.sub}:${x.path}` : x.kind === 'file' || x.kind === 'fileEdit' ? `${x.kind}:${x.path}` : x.kind === 'skill' ? `skill:${x.chat}:${x.name}` : x.kind === 'sourceSkill' ? `sourceSkill:${x.source}:${x.path}` : x.kind === 'image' ? `image:${x.key}` : `${x.kind}::${x.id}`
-
-const STATUS = { todo: '待辦', progressing: '進行中', review: '待回覆', complete: '完成' } as const
-const HANDOFF = { pickOne: '交給其中一個下一步', all: '交給所有下一步' } as const
-const JOIN = { any: '任一個前一步完成就開始', all: '所有前一步都完成才開始' } as const
-/** What a step in the middle of a flow can be. */
-const KINDS = { work: '員工執行', talk: '開會討論' } as const
-/** The last lines of a log worth showing on a sheet this size. The backend sends each sub-task only this many (logShown). */
-const LOG_LINES = 40
+  x.kind === 'newBlueprint' ? `newBlueprint:${x.copyOf ?? ''}` : x.kind === 'newCrew' && x.copyOf ? `newCrew:${x.copyOf}` : x.kind === 'newChat' || x.kind === 'look' || x.kind === 'newCrew' || x.kind === 'newProvider' || x.kind === 'disband' || x.kind === 'notes' || x.kind === 'newSource' || x.kind === 'newTeamMemory' ? x.kind : x.kind === 'file' || x.kind === 'fileEdit' ? `${x.kind}:${x.path}` : x.kind === 'skill' ? `skill:${x.chat}:${x.name}` : x.kind === 'sourceSkill' ? `sourceSkill:${x.source}:${x.path}` : x.kind === 'image' ? `image:${x.key}` : `${x.kind}::${x.id}`
 
 /** How far across each sheet in the stack sits, from the left (0) to right beside the company file (1). */
 const SHEET_ACROSS = [0, 1, 1 / 3, 2 / 3]
@@ -178,30 +136,8 @@ export function Detail({ item, teamId, depth, covered, above, leaving, onGone, o
       <span className="fx-tape fx-tape-l" aria-hidden="true" />
       <div className={`fx-sheet${scrolled ? ' fx-scrolled' : ''}`} inert={covered || undefined}>
         <div className="fx-detail-body" onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}>
-          {item.kind === 'task' && (
-            <TaskDetail id={item.id} title={title} tid={id} open={above?.kind === 'sub' ? above.id : null}
-              onOpen={(x) => onPush({ kind: 'sub', id: x })} editing={above?.kind === 'taskEdit'}
-              flowOpen={above?.kind === 'taskFlow'} onFlow={() => onPush({ kind: 'taskFlow', id: item.id })}
-              onEdit={() => onPush({ kind: 'taskEdit', id: item.id })} onGoneTask={onDone}
-              copying={above?.kind === 'newTask'} onCopy={() => onPush({ kind: 'newTask', copyOf: item.id })}
-              crew={above?.kind === 'crew' ? above.id : null} onCrew={(x) => onPush({ kind: 'crew', id: x })} onFact={(x) => onPush({ kind: 'fact', id: x })}
-              onTask={(x) => onPush({ kind: 'task', id: x })}
-              image={above?.kind === 'image' ? above.key : null} onImage={(key, image) => onPush({ kind: 'image', key, image, task: item.id })} />
-          )}
           {item.kind === 'image' && <ImageDetail item={item} title={title} tid={id} />}
-          {item.kind === 'taskFlow' && (
-            <TaskFlow taskId={item.id} title={title} tid={id}
-              crew={above?.kind === 'crew' ? above.id : null} onCrew={(x) => onPush({ kind: 'crew', id: x })} />
-          )}
-          {item.kind === 'sub' && (
-            <SubDetail id={item.id} title={title} tid={id} open={above?.kind === 'doc' ? above.path : null}
-              onOpen={(path) => onPush({ kind: 'doc', sub: item.id, path })}
-              crew={above?.kind === 'crew' ? above.id : null} onCrew={(x) => onPush({ kind: 'crew', id: x })}
-              onFact={(x) => onPush({ kind: 'fact', id: x })} />
-          )}
-          {item.kind === 'fact' && <FactDetail id={item.id} title={title} tid={id} />}
           {item.kind === 'look' && <LookSheet title={title} tid={id} />}
-          {item.kind === 'doc' && <DocDetail sub={item.sub} path={item.path} title={title} tid={id} />}
           {item.kind === 'file' && (teamId && !MOCK
             ? <FileDetail teamId={teamId} path={item.path} title={title} tid={id} editing={above?.kind === 'fileEdit'}
                 onEdit={() => onPush({ kind: 'fileEdit', path: item.path })} />
@@ -214,18 +150,6 @@ export function Detail({ item, teamId, depth, covered, above, leaving, onGone, o
           {item.kind === 'sourceSkill' && (
             <SkillDetail name={item.path.split('/').pop() ?? item.path} at={`${item.source}:${item.path}`} title={title} tid={id}
               read={(signal) => readSourceSkill(useStore.getState().world, item.source, item.path, signal)} />
-          )}
-          {item.kind === 'taskEdit' && (
-            <TaskEdit id={item.id} teamId={teamId} title={title} tid={id} open={above?.kind === 'staff' ? above.node : null}
-              onOpen={(node) => onPush({ kind: 'staff', node })} onDone={onDone} />
-          )}
-          {item.kind === 'flow' && (
-            <FlowDetail id={item.id} title={title} tid={id} editing={above?.kind === 'flowEdit'}
-              onEdit={() => onPush({ kind: 'flowEdit', id: item.id })} onGoneFlow={onDone} />
-          )}
-          {(item.kind === 'flowEdit' || item.kind === 'newFlow') && (
-            <FlowEdit id={item.kind === 'flowEdit' ? item.id : null} title={title} tid={id} onDone={onDone}
-              open={above?.kind === 'flowStep' ? above.node : null} onOpen={(node) => onPush({ kind: 'flowStep', node })} />
           )}
           {item.kind === 'crew' && (
             <CrewDetail id={item.id} title={title} tid={id} editing={above?.kind === 'crewEdit'} firing={above?.kind === 'fire'}
@@ -257,7 +181,7 @@ export function Detail({ item, teamId, depth, covered, above, leaving, onGone, o
           {item.kind === 'source' && (
             <SourceDetail id={item.id} title={title} tid={id} open={above?.kind === 'sourceSkill' ? above.path : null}
               onSkill={(path) => onPush({ kind: 'sourceSkill', source: item.id, path })}
-              openItem={above?.kind === 'blueprint' || above?.kind === 'flow' ? itemKey(above) : null} onItem={onPush} onGoneSource={onDone} />
+              openItem={above?.kind === 'blueprint' ? itemKey(above) : null} onItem={onPush} onGoneSource={onDone} />
           )}
           {item.kind === 'newSource' && <NewSource title={title} tid={id} onDone={onDone} />}
           {(item.kind === 'crewEdit' || item.kind === 'newCrew') && (
@@ -268,21 +192,15 @@ export function Detail({ item, teamId, depth, covered, above, leaving, onGone, o
           {item.kind === 'move' && <MoveSheet id={item.id} title={title} tid={id} onDone={onClear} />}
           {item.kind === 'copyHome' && <CopyHomeSheet id={item.id} title={title} tid={id} />}
           {item.kind === 'blueprintDelete' && <BlueprintDelete id={item.id} teamId={teamId} title={title} tid={id} onDone={onClear} />}
-          {item.kind === 'newTask' && (
-            <NewTask teamId={teamId} copyOf={item.copyOf} seed={item.seed} title={title} tid={id} open={above?.kind === 'staff' ? above.node : null}
-              onOpen={(node) => onPush({ kind: 'staff', node })} image={above?.kind === 'image' ? above.key : null}
-              onImage={(key, image) => onPush({ kind: 'image', key, image })} onDone={onDone} />
-          )}
           {(item.kind === 'chat' || item.kind === 'newChat') && (
-            <ChatSheet id={item.kind === 'chat' ? item.id : undefined} teamId={teamId} title={title} tid={id} creating={above?.kind === 'newTask'}
+            <ChatSheet id={item.kind === 'chat' ? item.id : undefined} teamId={teamId} title={title} tid={id}
               crewOpen={above?.kind === 'crew'} onCrew={(x) => onPush({ kind: 'crew', id: x })}
               onFile={(path) => onPush({ kind: 'file', path })} onSkill={(chat, name) => onPush({ kind: 'skill', chat, name })}
               image={above?.kind === 'image' ? above.key : null} onImage={(key, image, chat) => (above?.kind === 'image' && onSwap ? onSwap : onPush)({ kind: 'image', key, image, chat })}
-              onTask={(seed) => onPush({ kind: 'newTask', seed })} onHandOff={(x) => onOpen({ kind: 'chat', id: x })}
+              onHandOff={(x) => onOpen({ kind: 'chat', id: x })}
               chat={above?.kind === 'chat' ? above.id : null} onOpenChat={(x) => onPush({ kind: 'chat', id: x })}
-              task={above?.kind === 'task' ? above.id : null} onOpenTask={(x) => onPush({ kind: 'task', id: x })}
-              made={above?.kind === 'blueprint' || above?.kind === 'provider' ? above : above?.kind === 'flow' ? { kind: 'workflow', id: above.id } : null}
-              onOpenMade={(x) => onPush({ kind: x.kind === 'workflow' ? 'flow' : x.kind, id: x.id })}
+              made={above?.kind === 'blueprint' || above?.kind === 'provider' ? above : null}
+              onOpenMade={(x) => onPush({ kind: x.kind, id: x.id })}
               onProvider={(x) => onPush({ kind: 'providerEdit', id: x })} onGoneChat={onDone} />
           )}
           {item.kind === 'disband' && <Disband teamId={teamId} title={title} tid={id} onDone={onDone} />}
@@ -290,11 +208,8 @@ export function Detail({ item, teamId, depth, covered, above, leaving, onGone, o
           {item.kind === 'newTeamMemory' && <NewTeamMemory teamId={teamId} title={title} tid={id} onDone={onDone} />}
           {item.kind === 'teamMemory' && (
             <TeamMemoryDetail teamId={teamId} id={item.id} title={title} tid={id} onDone={onDone}
-              open={above} onCrew={(x) => onPush({ kind: 'crew', id: x })}
-              onTask={(x) => onPush({ kind: 'task', id: x })} onChat={(x) => onPush({ kind: 'chat', id: x })} />
+              open={above} onCrew={(x) => onPush({ kind: 'crew', id: x })} onChat={(x) => onPush({ kind: 'chat', id: x })} />
           )}
-          {item.kind === 'flowStep' && <FlowStepSheet node={item.node} title={title} tid={id} onDone={onDone} />}
-          {item.kind === 'staff' && <StepSheet node={item.node} teamId={teamId} title={title} tid={id} onDone={onDone} />}
         </div>
         <WideTool />
       </div>
@@ -335,152 +250,6 @@ export function Section({ name, tool, children }: { name: string; tool?: React.R
   )
 }
 
-/** Log lines, given oldest first; shown in the order the preferences ask for. */
-type LogLine = { at: number; kind: string; text: string; node?: string; who?: React.ReactNode }
-
-function Log({ lines }: { lines: LogLine[] }) {
-  return <LogList lines={lines} order={usePrefs((s) => s.logOrder)} />
-}
-
-export function LogList({ lines, order }: { lines: LogLine[]; order: LogOrder }) {
-  if (!lines.length) return <p className="fx-d-muted">{tr('還沒有紀錄')}</p>
-  return (
-    <ol className="fx-d-log" reversed={order === 'newestFirst' || undefined}>
-      {ordered(lines, order).map((l, i) => (
-        <li key={i} className={`fx-d-log-${l.kind}`}>
-          <time>{fmtClock(l.at)}</time>
-          {l.who}
-          {l.node && <b>{l.node}</b>}
-          {/* the user's own replies, merges and send-backs */}
-          {l.kind === 'human' && <strong className="fx-d-log-user">{tr('使用者')}</strong>}
-          {/* what an employee says or thinks is Markdown; tool calls and the user's own words are as they are */}
-          {l.kind === 'say' || l.kind === 'think' ? <div className="fx-d-log-text"><Markdown text={l.text} /></div> : <span className="fx-d-log-plain">{l.text}</span>}
-        </li>
-      ))}
-    </ol>
-  )
-}
-
-function Bar({ value }: { value: number }) {
-  return <span className="fx-d-bar" role="img" aria-label={`${Math.round(value * 100)}%`}><i style={{ width: `${value * 100}%` }} /></span>
-}
-
-/** A task someone asked for. The sub-tasks the employees made for it are listed here and open on their own sheet. */
-function TaskDetail({ id, open, onOpen, flowOpen, onFlow, editing, onEdit, copying, onCopy, onGoneTask, crew, onCrew, onFact, onTask, image, onImage, ...h }: Head & {
-  id: string
-  /** The picture open on the sheet above, by its key, and how to open one. */
-  image: string | null
-  onImage: (key: string, image: Attachment) => void
-  /** The employee open on the sheet above, and how to open one (the task's owner). */
-  crew: string | null
-  onCrew: (id: string) => void
-  /** Opens a record its owner names by id. */
-  onFact: (id: string) => void
-  /** Opens another task, one its owner made. */
-  onTask: (id: string) => void
-  open: string | null
-  onOpen: (subId: string) => void
-  /** Whether its flow, spelled out step by step, is the sheet above. */
-  flowOpen: boolean
-  onFlow: () => void
-  editing: boolean
-  onEdit: () => void
-  /** Whether a new task copied from this one is the sheet above, and how to open one. */
-  copying: boolean
-  onCopy: () => void
-  /** Called once the task is deleted, to put its sheet away. */
-  onGoneTask: () => void
-}) {
-  const w = useStore((s) => s.world)
-  const act = useStore((s) => s.act)
-  const task = w.tasks[id]
-  if (!task) return <Gone {...h} />
-  if (isOwnerTask(task)) {
-    return <OwnerTaskDetail id={id} open={open} onOpen={onOpen} flowOpen={flowOpen} onFlow={onFlow} editing={editing} onEdit={onEdit} copying={copying}
-      onCopy={onCopy} onGoneTask={onGoneTask} crew={crew} onCrew={onCrew} onFact={onFact} onTask={onTask} image={image} onImage={onImage} {...h} />
-  }
-  const canPause = task.stage === 'running'
-  const remove = () => {
-    onGoneTask()
-    act((x) => deleteTask(x, id))
-  }
-  const subs = subsOf(w, task.id).filter((s) => !s.cancelled).sort((a, b) => a.createdAt - b.createdAt)
-  const status = statusOf(w, task)
-  const flow = w.workflows[task.workflowId]?.name ?? task.workflow.name
-  const staffOf = (n: string) => nodeOf(task.workflow, n)?.replicaIds ?? []
-  const owner = task.ownerId ? w.replicas[task.ownerId] : undefined
-  const lines = [
-    ...taskLines(subs).map((l) => ({ ...l, text: logText(l), node: stepName(task.workflow, l.s.nodeId) })),
-    ...(task.merge?.log ?? []).map((l) => ({ ...l, node: tr('合併') })),
-  ].sort((a, b) => a.at - b.at).slice(-LOG_LINES)
-  return (
-    <>
-      <div className="fx-tools">
-        <EditTool onClick={onEdit} open={editing} />
-        <button type="button" className="fx-tool fx-hit" onClick={onCopy} aria-expanded={copying} aria-label={tr('複製')} title={tr('複製')}>
-          <CopyIcon />
-        </button>
-        <button type="button" className="fx-tool fx-hit" disabled={!canPause} aria-pressed={task.paused}
-          onClick={() => act((x) => (task.paused ? resumeTask(x, id) : pauseTask(x, id)))}
-          aria-label={tr(notStarted(task) ? '開始' : task.paused ? '繼續' : '暫停')} title={tr(notStarted(task) ? '開始' : task.paused ? '繼續' : '暫停')}>
-          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-            {task.paused ? <path d="M5 3l8 5-8 5z" fill="currentColor" /> : <path d="M5 3v10M11 3v10" stroke="currentColor" strokeWidth="2" />}
-          </svg>
-        </button>
-        <DeleteTool what={tr('任務')} onConfirm={remove} />
-      </div>
-      <header className="fx-d-head">
-        <Heading {...h}><span className="fx-task-no">#{task.number}</span>{task.title}</Heading>
-        <p className="fx-d-sub">
-          <span className="fx-branch" title={tr('任務分支')}><BranchIcon /><span className="fx-sr">{tr('任務分支 ')}</span><code>{task.branch}</code></span>
-        </p>
-        <p className="fx-d-meta">
-          {/* one state: paused or merging says more than the column it sits in */}
-          <span className="fx-pill">{task.stage === 'cancelled' ? tr('已停止') : task.paused && !notStarted(task) ? tr('已暫停') : task.stage === 'merging' ? tr('合併中') : tr(STATUS[status])}</span>
-          {owner && (
-            <span className="fx-d-owner">{tr('負責人')}
-              <button type="button" className="fx-hit" aria-expanded={crew === owner.id} onClick={() => onCrew(owner.id)}>
-                <PixelFace look={owner.look} name={owner.name} size={18} />{owner.name}
-              </button>
-            </span>
-          )}
-          {task.origin && <span>{tr('由 {name} 建立', { name: task.origin.kind === 'airport' ? tr('機場服務人員') : task.origin.name })}</span>}
-          <span>Token {fmtTokens(taskTokens(w, task))}</span>
-          {/* made before owners ran tasks: its flow runs itself, and the owner only merges */}
-          <span className="fx-d-muted">{tr('舊制流程')}</span>
-        </p>
-      </header>
-      {/* the drawing opens as a whole, as flows do in the company file: its title is the button */}
-      <section className="fx-flow fx-flow-card fx-d-flowcard" onClick={openCard}>
-        <h3><button type="button" className="fx-flow-open" aria-expanded={flowOpen} onClick={onFlow}>{flow}</button></h3>
-        <FlowNotes wf={task.workflow} staff={staffOf} done={(n) => stepDone(subs, n)} />
-      </section>
-      <Section name={tr('進度')}>
-        <Progress wf={task.workflow} subs={subs} open={open} onOpen={onOpen} />
-        <MergeRow taskId={task.id} />
-        <dl className="fx-d-facts"><dt>{tr('Token')}</dt><dd>{fmtTokens(taskTokens(w, task))}</dd></dl>
-      </Section>
-      {task.description && <div className="fx-doc-note"><Markdown text={task.description} /></div>}
-      {task.images.length > 0 && (
-        <div className="fx-thumbs">
-          {task.images.map((im, i) => (
-            <button key={i} type="button" className="fx-thumb fx-hit" aria-expanded={image === `task:${task.id}:${i}`} onClick={() => onImage(`task:${task.id}:${i}`, im)}>
-              <img src={shownUrl(im.url)} alt={im.name} />
-            </button>
-          ))}
-        </div>
-      )}
-      {!!task.files?.length && <div className="fx-thumbs">{task.files.map((file, i) => <FileAttachment key={i} file={file} />)}</div>}
-      <Section name={tr('紀錄')}><Log lines={lines} /></Section>
-    </>
-  )
-}
-
-const stepName = (wf: Workflow, nodeId: string) => nodeOf(wf, nodeId)?.name ?? nodeId
-
-/** A step's note colour, as on the flow drawing: a discussion blue, the rest white. */
-const noteCls = (wf: Workflow, nodeId: string) => (nodeOf(wf, nodeId)?.kind === 'talk' ? ' fx-node-talk' : '')
-
 /** A git branch, drawn small before its name. */
 export const BranchIcon = () => (
   <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
@@ -488,571 +257,6 @@ export const BranchIcon = () => (
     <circle cx="5" cy="3" r="1.6" fill="currentColor" /><circle cx="5" cy="13" r="1.6" fill="currentColor" /><circle cx="11" cy="4" r="1.6" fill="currentColor" />
   </svg>
 )
-
-
-
-/**
- * Every sub-task of a task, in the order they started: who has it at which step, then what they handed on
- * (or sent back) once it is done, or how far along it is until then. One waiting on the user carries a red
- * badge; the user answers on its own sheet.
- */
-function Progress({ wf, subs, open, onOpen }: { wf: Workflow; subs: SubTask[]; open: string | null; onOpen: (subId: string) => void }) {
-  const w = useStore((s) => s.world)
-  const replicas = w.replicas
-  if (!subs.length) return <p className="fx-d-muted">{tr('還沒有開始')}</p>
-  return (
-    <ul className="fx-list">
-      {subs.map((s) => {
-        const r = s.replicaId ? replicas[s.replicaId] : undefined
-        const out = s.status === 'complete' && !s.skipped ? s.handoff?.human.headline : undefined
-        return (
-          <li key={s.id}>
-            <button type="button" className="fx-row fx-d-hand fx-hit" aria-expanded={open === s.id} onClick={() => onOpen(s.id)}>
-              {r ? <PixelFace look={r.look} name={r.name} size={26} /> : <span className="fx-d-noface" />}
-              <span className="fx-row-main">
-                <span className="fx-d-hand-head">
-                  <span className={`fx-d-stepname fx-d-stepname-sm${noteCls(wf, s.nodeId)}`}>{stepName(wf, s.nodeId)}</span>
-                  {s.rework && <span className="fx-d-muted">{tr('重做')}</span>}
-                </span>
-                {out
-                  ? <span className={s.sentBack ? 'fx-d-hand-text fx-d-hand-back' : 'fx-d-hand-text'}><MarkdownLine text={out} noLinks /></span>
-                  : <SubState sub={s} />}
-              </span>
-              {out && s.endedAt !== undefined && <time>{fmtClock(s.endedAt)}</time>}
-              {s.review && <WaitBadge inline />}
-            </button>
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
-
-/** What an employee waiting on the user says, in full. */
-function askText(w: World, sub: SubTask): string {
-  const r = sub.review!
-  const task = w.tasks[sub.taskId]
-  if (r.kind === 'question') return r.prompt ?? ''
-  if (r.kind === 'change' && r.change) return changeAsk(r.change)
-  if (r.kind === 'pickRoute') return tr('這一步做完了，但我不確定接下來要交給哪一步，請幫我選一個。')
-  if (r.kind === 'failed') {
-    if (r.reason === 'environment' && r.prompt) return r.prompt
-    const max = w.teams[task.teamId]?.settings.retries ?? 0
-    return tr('執行{a}，自動重試 {max} 次都沒成功。要再試一次，還是略過這一步？', { a: r.reason === 'timeout' ? tr('逾時') : tr('出錯'), max })
-  }
-  return tr('任務花費已經到上限 ${a}，我先停下來了。要提高上限繼續，還是暫停任務？', { a: costLimit(w, task).toFixed(2) })
-}
-
-/**
- * The user's answer to an employee waiting on them, on the step's sheet under what they ask: its choices, a
- * box to write in and 確認. A question can be answered in words alone; anything else needs one of its choices.
- */
-function Reply({ sub }: { sub: SubTask }) {
-  const act = useStore((s) => s.act)
-  const [choice, setChoice] = useState('')
-  const [text, setText] = useState('')
-  const r = sub.review!
-  const question = r.kind === 'question'
-  const ready = !!choice || (question && !!text.trim())
-  const send = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (ready) act((x) => resolveReview(x, sub.id, choice, text))
-  }
-  return (
-    <form className="fx-d-reply" onSubmit={send}>
-      {r.options.length > 0 && <div className="fx-d-choices" role="group" aria-label={tr('選項')}>
-        {r.options.map((o) => (
-          <button key={o.id} type="button" aria-pressed={choice === o.id} className="fx-choice"
-            title={o.detail || undefined} onClick={() => setChoice(choice === o.id ? '' : o.id)}>
-            {o.label ?? trRecorded(`option.${o.id}`)}
-          </button>
-        ))}
-      </div>}
-      <textarea className="fx-control" rows={2} value={text} aria-label={tr('回覆')}
-        placeholder={!question ? tr('補充說明') : r.options.length ? tr('回覆，或選上面一個') : tr('回覆')} onChange={(e) => setText(e.target.value)} />
-      <div className="fx-d-merge-acts"><button type="submit" className="fx-save" disabled={!ready}>{tr('確認')}</button></div>
-    </form>
-  )
-}
-
-/**
- * A 使用者討論 step's conversation: the employees' messages on the left under their faces, the user's on the
- * right, and while it is open a box to write in (Enter sends, Shift+Enter starts a new line) and 結束討論.
- * Held by several, it is a meeting: "@" picks who replies, "@All" everyone, the chair last; with no one, the chair.
- * Ending asks how to go on: 繼續 (to which next step, when the step picks one of several), 退回 with a
- * reason, or 停止任務, which asks once more.
- */
-function Chat({ sub }: { sub: SubTask }) {
-  const w = useStore((s) => s.world)
-  const act = useStore((s) => s.act)
-  const [text, setText] = useState('')
-  const box = useRef<HTMLTextAreaElement>(null)
-  useAutoGrow(box, text)
-  const [ending, setEnding] = useState<null | 'pick' | 'back' | 'stop'>(null)
-  const [reason, setReason] = useState('')
-  // the employee opens a discussion, so before their first words there is no talk yet
-  const talk = sub.talk ?? { messages: [], replyAt: sub.startedAt ?? 0 }
-  const task = w.tasks[sub.taskId]
-  const wf = task.workflow
-  const r = sub.replicaId ? w.replicas[sub.replicaId] : undefined
-  const people = talkPeople(w, sub).map((id) => w.replicas[id])
-  const meeting = people.length > 1
-  const mentionable = meeting ? [ALL, ...people.map((x) => ({ id: x.id, name: x.name }))] : []
-  const mentionRow = (id: string) => id === ALL.id ? (
-    <>
-      <ChatFaces people={people} size={26} />
-      <span className="fx-row-main">
-        <b className="fx-crew-head"><span className="fx-crew-name">{ALL.name}</span></b>
-        <span>{listOf(people.map((x) => x.name))}</span>
-      </span>
-    </>
-  ) : w.replicas[id] && <CrewRow r={w.replicas[id]} on chair={id === people[0]?.id} />
-  // who said it: the one tagged, or in a discussion from before that, its one employee
-  const by = (id?: string) => (id ? w.replicas[id] : undefined) ?? r
-  const speaker = by(talk.speaker)
-  const open = talking(sub) && task.stage === 'running'
-  const writing = talk.replyAt !== undefined
-  const live = useLiveText(sub.id)
-  // the newest words in view, inside the chat's own scroll, unless the user scrolled up to read
-  const [list, pin] = useStickToBottom<HTMLOListElement>(`${talk.messages.length}:${writing}:${live.length}`)
-  const node = nodeOf(wf, sub.nodeId)
-  const outs = outEdges(wf, sub.nodeId)
-  // the step picks one of several next steps: going on names which
-  const routes = node?.handoff === 'pickOne' && outs.length > 1 ? outs.map((e) => e.to) : null
-  const mentionsIn = (words: string) => (meeting ? withAll(mentionedPeople(words, mentionable), people.slice(1).map((x) => x.id), people[0].id) : [])
-  // who the message goes to as it is typed: those it mentions, or else the chair
-  const sendTo = meeting && text.trim() ? (() => { const m = mentionsIn(text); return m.length ? m : [people[0].id] })().flatMap((id) => (w.replicas[id] ? [w.replicas[id]] : [])) : []
-  const send = () => {
-    if (!text.trim() || writing) return
-    const mentions = mentionsIn(text)
-    pin()
-    act((x) => sayInTalk(x, sub.id, text, mentions))
-    setText('')
-  }
-  const end = (e: TalkEnd) => {
-    act((x) => endTalk(x, sub.id, e))
-    setEnding(null)
-  }
-  const face = (p = r) => (p ? <PixelFace look={p.look} name={p.name} size={22} /> : <span className="fx-d-noface" />)
-  const ENDED = { continue: tr('討論結束，繼續下一步'), back: tr('討論結束，退回重做'), stop: tr('討論結束，任務已停止') } as const
-  return (
-    <div className="fx-chat">
-      <ol ref={list} className="fx-chat-log" aria-live="polite" aria-label={tr('和 {a} 的討論', { a: people.length ? listOf(people.map((x) => x.name)) : r?.name ?? tr('員工') })}>
-        {talk.messages.map((m, i) => (
-          <li key={i} className={`fx-chat-msg fx-chat-${m.from}`}>
-            {m.from === 'agent' && face(by(m.by))}
-            {m.from === 'agent'
-              ? <div className="fx-chat-bubble"><span className="fx-sr">{by(m.by)?.name ?? tr('員工')}{colon()}</span><Markdown text={m.text} /></div>
-              : <p className="fx-chat-bubble"><span className="fx-sr">{tr('你：')}</span>{m.text}</p>}
-            <time>{fmtClock(m.at)}</time>
-          </li>
-        ))}
-        {writing && (
-          <li className="fx-chat-msg fx-chat-agent fx-chat-writing">
-            {face(speaker)}
-            <span className="fx-sr">{tr('{a} 正在回覆', { a: speaker?.name ?? tr('員工') })}</span>
-            {live
-              // read out when it is done, not piece by piece
-              ? <div className="fx-chat-bubble" aria-hidden="true"><Markdown text={live} /></div>
-              : <p><span className="fx-chat-dots" aria-hidden="true"><span /><span /><span /></span></p>}
-          </li>
-        )}
-      </ol>
-      {talk.ended && <p className="fx-d-muted">{ENDED[talk.ended]}</p>}
-      {open && !ending && (
-        <form className="fx-chat-say" onSubmit={(e) => { e.preventDefault(); send() }}>
-          {sendTo.length > 0 && <SentTo people={sendTo} live />}
-          {meeting ? (
-            <div className="fx-mention-wrap">
-              <MentionBox box={box} grow value={text} teamId={task.teamId} people={mentionable} personRow={mentionRow} label={tr('訊息')}
-                placeholder={writing ? tr('{a} 正在回覆…', { a: speaker?.name ?? tr('員工') }) : tr('輸入訊息，@ 找員工，@All 所有人')} onChange={setText} onSend={send} />
-            </div>
-          ) : (
-            <textarea ref={box} className="fx-control" rows={2} value={text} aria-label={tr('訊息')} placeholder={writing ? tr('{a} 正在回覆…', { a: speaker?.name ?? tr('員工') }) : tr('輸入訊息')}
-              onChange={(e) => setText(e.target.value)}
-              onKeyDown={(e) => {
-                // Enter sends; not while a Chinese word is still being picked in the input method
-                if (e.key === 'Enter' && !e.shiftKey && !composing(e.nativeEvent)) {
-                  e.preventDefault()
-                  send()
-                }
-              }} />
-          )}
-          <div className="fx-d-merge-acts">
-            <button type="submit" className="fx-save" disabled={!text.trim() || writing}>{tr('送出')}</button>
-            <button type="button" className="fx-save fx-plain" onClick={() => setEnding('pick')}>{tr('結束討論')}</button>
-          </div>
-        </form>
-      )}
-      {open && ending && (
-        <div className="fx-chat-end" role="group" aria-label={tr('結束討論')}
-          onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setEnding(null) } }}>
-          {ending === 'back' ? (
-            <form className="fx-d-merge-back" onSubmit={(e) => { e.preventDefault(); if (reason.trim()) end({ kind: 'back', reason }) }}>
-              <textarea className="fx-control" rows={2} autoFocus value={reason} aria-label={tr('退回原因')} placeholder={tr('要改什麼')}
-                onChange={(e) => setReason(e.target.value)} />
-              <div className="fx-d-merge-acts">
-                <button type="submit" className="fx-save fx-plain" disabled={!reason.trim()}>{tr('退回')}</button>
-                <button type="button" className="fx-add" onClick={() => setEnding('pick')}>{tr('返回')}</button>
-              </div>
-            </form>
-          ) : (
-            <div className="fx-d-merge-acts">
-              {routes
-                ? routes.map((to) => (
-                    <button key={to} type="button" className="fx-save" onClick={() => end({ kind: 'continue', to })}>{tr('繼續：{a}', { a: stepName(wf, to) })}</button>
-                  ))
-                : <button type="button" className="fx-save" autoFocus onClick={() => end({ kind: 'continue' })}>{tr('繼續')}</button>}
-              {sub.upstreamIds.length > 0 && <button type="button" className="fx-save fx-plain" onClick={() => setEnding('back')}>{tr('退回')}</button>}
-              {ending === 'stop'
-                ? <button type="button" className="fx-save fx-danger" autoFocus onClick={() => end({ kind: 'stop' })} onBlur={() => setEnding('pick')}>{tr('確定停止任務')}</button>
-                : <button type="button" className="fx-save fx-plain" onClick={() => setEnding('stop')}>{tr('停止任務')}</button>}
-              <button type="button" className="fx-add" onClick={() => setEnding(null)}>{tr('取消')}</button>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  )
-}
-
-/**
- * The last row of a task's progress once every step is done: the owner merging the task's work tree into
- * the target branch. It opens nothing. While it waits for the user it carries 合併 and 退回 at its end; 退回
- * asks under the row what to change, and sends the work back to the steps before the last step.
- */
-function MergeRow({ taskId }: { taskId: string }) {
-  const now = useNow()
-  const w = useStore((s) => s.world)
-  const act = useStore((s) => s.act)
-  const [returning, setReturning] = useState(false)
-  const [feedback, setFeedback] = useState('')
-  const task = w.tasks[taskId]
-  const m = task?.merge
-  const waiting = task?.stage === 'awaitMerge'
-  if (!task || (!waiting && !m)) return null
-  const id = m?.replicaId ?? task.ownerId
-  const r = id ? w.replicas[id] : undefined
-  const target = w.teams[task.teamId]?.targetBranch ?? 'main'
-  const done = task.stage === 'done'
-  const busy = m?.startedAt !== undefined && m.endsAt !== undefined && !done
-  const state = waiting ? `${task.branch} → ${target}`
-    : done ? tr('已合併回 {target}', { target })
-    : !busy ? tr('合併中')
-    : m!.conflict && now - m!.startedAt! < RESOLVE_TIME ? tr('解衝突中') : tr('合併中')
-  const sendBack = () => {
-    act((x) => returnTask(x, taskId, feedback))
-    setReturning(false)
-    setFeedback('')
-  }
-  const face = r ? <PixelFace look={r.look} name={r.name} size={26} /> : <span className="fx-d-noface" />
-  const main = (
-    <span className="fx-row-main">
-      <span className="fx-d-hand-head"><span className="fx-d-stepname fx-d-stepname-sm fx-node-fixed">{tr('合併')}</span></span>
-      {busy
-        ? <span className="fx-d-run fx-d-hand-text"><Bar value={(now - m!.startedAt!) / (m!.endsAt! - m!.startedAt!)} /><span className="fx-d-muted">{state}</span></span>
-        : <span className="fx-d-hand-text fx-d-muted">{state}</span>}
-    </span>
-  )
-  return (
-    <div className="fx-d-merge">
-      <div className="fx-row fx-d-hand">
-        {face}{main}
-        {done && task.doneAt !== undefined && <time>{fmtClock(task.doneAt)}</time>}
-        {/* one child: the row's grid has a single column left for its end */}
-        {waiting && (
-          <div className="fx-d-merge-acts">
-            <WaitBadge merge inline />
-            {!returning && <>
-              <MergeButton task={task} />
-              <button type="button" className="fx-save fx-plain" onClick={() => setReturning(true)}>{tr('退回')}</button>
-            </>}
-          </div>
-        )}
-      </div>
-      {waiting && m?.failure && <MergeFailureView failure={m.failure} git />}
-      {waiting && returning && (
-        <form className="fx-d-merge-back" onSubmit={(e) => { e.preventDefault(); sendBack() }}
-          onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setReturning(false) } }}>
-          <textarea className="fx-control" rows={3} autoFocus value={feedback} aria-label={tr('退回原因')}
-            placeholder={tr('要改什麼')} onChange={(e) => setFeedback(e.target.value)} />
-          <div className="fx-d-merge-acts">
-            <button type="submit" className="fx-save fx-plain" disabled={!feedback.trim()}>{tr('退回')}</button>
-            <button type="button" className="fx-add" onClick={() => setReturning(false)}>{tr('取消')}</button>
-          </div>
-        </form>
-      )}
-    </div>
-  )
-}
-
-/** Where a sub-task that has not handed on yet stands: a bar while worked on, else a word. */
-function SubState({ sub }: { sub: SubTask }) {
-  if (sub.status === 'progressing') {
-    return (
-      <span className="fx-d-run fx-d-hand-text">
-        <Bar value={sub.progress} /><span className="fx-d-muted">{Math.round(sub.progress * 100)}%{sub.attempts > 1 ? tr('・第 {attempts} 次', { attempts: sub.attempts }) : ''}</span>
-      </span>
-    )
-  }
-  const word = sub.skipped ? tr('略過')
-    : sub.status === 'complete' ? tr('完成')
-    : sub.review ? (sub.review.kind === 'talk' ? tr('討論中，等你回覆') : tr('等你回覆'))
-    : sub.waiting ? tr('等其他前一步完成')
-    : sub.replicaId ? tr('準備開始') : tr('等人接手')
-  return <span className="fx-d-hand-text fx-d-muted">{word}</span>
-}
-
-/** Every step, in the order the flow runs them, left to right and then top to bottom as drawn. */
-function inOrder(wf: Workflow) {
-  const { at } = layers(wf)
-  const place = (id: string) => (at[id] ? at[id].layer * 1000 + at[id].rank : Infinity)
-  return [...wf.nodes].sort((a, b) => place(a.id) - place(b.id))
-}
-
-/**
- * A flow drawing with each step spelled out under it, so its notes need not be opened one by one: clicking a
- * note brings its step into view instead.
- */
-function FlowSteps({ blueprint, ...p }: Parameters<typeof StepList>[0] & { blueprint?: boolean }) {
-  const list = useRef<HTMLOListElement>(null)
-  const show = (nodeId: string) => {
-    const li = list.current?.querySelector<HTMLElement>(`[data-step-item="${CSS.escape(nodeId)}"]`)
-    if (!li) return
-    li.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
-    // a brief shade, so the eye finds which step it landed on
-    li.classList.remove('fx-d-flash')
-    void li.offsetWidth
-    li.classList.add('fx-d-flash')
-  }
-  return (
-    <div className={blueprint ? 'fx-blueprint fx-contents' : 'fx-contents'}>
-      <div className="fx-flow"><FlowNotes wf={p.wf} staff={p.staff} done={p.done} onOpen={show} /></div>
-      <StepList {...p} listRef={list} />
-    </div>
-  )
-}
-
-/** Under a flow drawing: each step spelled out on a whole note, coloured like its note in the drawing. */
-function StepList({ wf, staff, done, crew, onCrew, listRef }: {
-  listRef?: React.Ref<HTMLOListElement>
-  wf: Workflow
-  staff?: (nodeId: string) => string[]
-  done?: (nodeId: string) => boolean
-  /** The employee open on the sheet above, and how to open one. */
-  crew?: string | null
-  onCrew?: (id: string) => void
-}) {
-  return (
-    <ol ref={listRef} className="fx-d-steps">
-      {inOrder(wf).map((n) => {
-        const finished = done?.(n.id)
-        return (
-          <li key={n.id} data-step-item={n.id} className={`fx-step-note${noteCls(wf, n.id)}${finished ? ' fx-node-done' : ''}`}>
-            <h4>{n.name}</h4>
-            {staff && <Crew ids={staff(n.id)} open={crew} onOpen={onCrew} />}
-            {n.prompt && n.kind !== 'talk' && <p className="fx-d-text">{n.prompt}</p>}
-            <StepFacts wf={wf} id={n.id} />
-          </li>
-        )
-      })}
-    </ol>
-  )
-}
-
-/** How a step takes work in and hands it on. */
-function StepFacts({ wf, id }: { wf: Workflow; id: string }) {
-  const n = nodeOf(wf, id)
-  if (!n) return null
-  const next = outEdges(wf, id).map((e) => nodeOf(wf, e.to)?.name).filter(Boolean)
-  const before = inEdges(wf, id).length
-  return (
-    <dl className="fx-d-facts">
-      {n.kind === 'talk' && <><dt>{tr('種類')}</dt><dd>{KINDS.talk}</dd></>}
-      {before > 1 && <><dt>{tr('開始條件')}</dt><dd>{tr(JOIN[n.join])}</dd></>}
-      {next.length > 1 && <><dt>{tr('交接')}</dt><dd>{tr(HANDOFF[n.handoff])}</dd></>}
-      {canSendBack(wf, id) && <><dt>{tr('退回')}</dt><dd>{tr('可以退回上一步')}</dd></>}
-      <dt>{tr('下一步')}</dt><dd>{next.length ? listOf(next.filter((x) => x !== undefined)) : tr('結束')}</dd>
-    </dl>
-  )
-}
-
-/** The employees on a step, face and name; each opens on its own sheet when `onOpen` is given. */
-function Crew({ ids, open, onOpen }: { ids: string[]; open?: string | null; onOpen?: (id: string) => void }) {
-  const replicas = useStore((s) => s.world.replicas)
-  const crew = ids.map((id) => replicas[id]).filter(Boolean)
-  if (!crew.length) return <p className="fx-d-muted">{tr('沒有人')}</p>
-  return (
-    <ul className="fx-d-crew">
-      {crew.map((r) => {
-        const face = <><PixelFace look={r.look} name={r.name} size={18} />{r.name}</>
-        return (
-          <li key={r.id}>
-            {onOpen ? <button type="button" className="fx-hit" aria-expanded={open === r.id} onClick={() => onOpen(r.id)}>{face}</button> : face}
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
-
-/** A task's flow spelled out: the drawing with this time's staff, and every step listed under it. */
-function TaskFlow({ taskId, crew, onCrew, ...h }: Head & {
-  taskId: string
-  crew: string | null
-  onCrew: (id: string) => void
-}) {
-  const w = useStore((s) => s.world)
-  const task = w.tasks[taskId]
-  if (!task) return <Gone {...h} />
-  const subs = subsOf(w, task.id).filter((s) => !s.cancelled)
-  const staffOf = (n: string) => nodeOf(task.workflow, n)?.replicaIds ?? []
-  const done = (n: string) => stepDone(subs, n)
-  return (
-    <>
-      <header className="fx-d-head">
-        <Heading {...h}>{w.workflows[task.workflowId]?.name ?? task.workflow.name}</Heading>
-        <p className="fx-d-meta"><span><span className="fx-task-no">#{task.number}</span>{task.title}</span></p>
-      </header>
-      <FlowSteps wf={task.workflow} staff={staffOf} done={done} crew={crew} onCrew={onCrew} />
-    </>
-  )
-}
-
-/** One piece of a task, made by an employee: who did it, what came in, what they handed on, and their log. */
-function SubDetail({ id, open, onOpen, crew, onCrew, onFact, ...h }: Head & {
-  id: string; open: string | null; onOpen: (path: string) => void
-  /** The employee whose sheet lies on this one, if any. */
-  crew: string | null; onCrew: (id: string) => void
-  onFact: (id: string) => void
-}) {
-  const w = useStore((s) => s.world)
-  const sub = w.subTasks[id]
-  const task = sub && w.tasks[sub.taskId]
-  if (!sub || !task) return <Gone {...h} />
-  const wf = task.workflow
-  const r = sub.replicaId ? w.replicas[sub.replicaId] : undefined
-  // a meeting lists everyone in it, the chair first; any other step its one employee
-  const held = nodeOf(wf, sub.nodeId)?.kind === 'talk' ? talkPeople(w, sub).map((id) => w.replicas[id]) : r ? [r] : []
-  const name = (nodeId: string) => stepName(wf, nodeId)
-  const from = sub.upstreamIds.map((x) => w.subTasks[x]).filter(Boolean).map((x) => name(x.nodeId))
-  const out = sub.handoff?.human
-  return (
-    <>
-      <header className="fx-d-head">
-        <Heading {...h}>{name(sub.nodeId)}</Heading>
-        <p className="fx-d-meta">
-          <span className="fx-pill">{task.stage === 'cancelled' ? tr('已停止') : sub.skipped ? tr('略過') : tr(STATUS[sub.status])}</span>
-          <span><span className="fx-task-no">#{task.number}</span>{task.title}</span>
-        </p>
-      </header>
-      {sub.status === 'progressing' && <p className="fx-d-run"><Bar value={sub.progress} /><span className="fx-d-muted">{Math.round(sub.progress * 100)}%</span></p>}
-      <SaidContext.Provider value={{ person: onCrew, canPerson: (x) => !!w.replicas[x], fact: onFact }}><OwnerRunFacts task={task} sub={sub} /></SaidContext.Provider>
-      <ReturnStep key={sub.id} task={task} sub={sub} />
-      {/* the user answers here: a discussion in its chat, anything else under what the employee asks; under an owner, in the task's conversation */}
-      {(sub.talk || (nodeOf(wf, sub.nodeId)?.kind === 'talk' && sub.status === 'progressing')) && <Section name={tr('討論')}><Chat key={sub.id} sub={sub} /></Section>}
-      {sub.review && sub.review.kind !== 'talk' && !isOwnerTask(task) && (
-        <Section name={tr('等你回覆')}>
-          <div className="fx-d-text-md fx-d-quote"><Markdown text={askText(w, sub)} /></div>
-          {sub.review.change && <ChangeLines change={sub.review.change} />}
-          <Reply key={sub.review.at} sub={sub} />
-        </Section>
-      )}
-      <Section name={tr('負責員工')}>
-        {held.length ? (
-          <ul className="fx-list">
-            {held.map((p, i) => (
-              <li key={p.id}><button type="button" className="fx-row fx-hit" aria-expanded={crew === p.id} onClick={() => onCrew(p.id)}>
-                <PixelFace look={p.look} name={p.name} size={34} />
-                <span className="fx-row-main"><b className="fx-crew-head">{p.name}{held.length > 1 && i === 0 && <span className="fx-pill">{tr('主持人')}</span>}</b><span>{blueprintLabel(w, p)}</span></span>
-              </button></li>
-            ))}
-          </ul>
-        ) : <p className="fx-d-muted">{tr('等人接手')}</p>}
-      </Section>
-      <Section name={tr('經過')}>
-        <dl className="fx-d-facts">
-          <dt>{tr('接自')}</dt><dd>{from.length ? listOf(from) : tr('任務本身')}</dd>
-          {sub.rework && <><dt>{tr('退回自')}</dt><dd>{name(w.subTasks[sub.rework.from]?.nodeId ?? '')}{colon()}<MarkdownLine text={sub.rework.reason} /></dd></>}
-          {sub.startedAt !== undefined && <><dt>{tr('開始')}</dt><dd>{fmtClock(sub.startedAt)}</dd></>}
-          {sub.endedAt !== undefined && <><dt>{tr('結束')}</dt><dd>{fmtClock(sub.endedAt)}</dd></>}
-          {sub.attempts > 1 && <><dt>{tr('嘗試')}</dt><dd>{tr('{attempts} 次', { attempts: sub.attempts })}</dd></>}
-          <dt>{tr('花費')}</dt><dd>${sub.costUsd.toFixed(2)}</dd>
-          <dt>{tr('Token')}</dt><dd>{fmtTokens(sub.tokens)}</dd>
-          {sub.sentBack
-            ? <><dt>{tr('退回給')}</dt><dd>{listOf(sub.sentBack.to.map(name))}</dd></>
-            : sub.routedTo.length > 0 && <><dt>{tr('交給')}</dt><dd>{listOf(sub.routedTo.map(name))}</dd></>}
-        </dl>
-      </Section>
-      {out && (
-        <Section name={tr('交接')}>
-          <p className="fx-d-text"><b><MarkdownLine text={out.headline} /></b></p>
-          {out.did.length > 0 && <ul className="fx-d-memory">{out.did.map((x, i) => <li key={i}><Markdown text={x} /></li>)}</ul>}
-          {out.outputs.length > 0 && (
-            <ul className="fx-list fx-d-files" aria-label={tr('交出的檔案')}>
-              {out.outputs.map((x) => {
-                const file = outputFile(x)
-                if (!file) return <li key={x} className="fx-d-text"><MarkdownLine text={x} /></li>
-                return (
-                  <li key={x}>
-                    <button type="button" className="fx-row fx-hit" aria-expanded={open === file} onClick={() => onOpen(file)}>
-                      <FileIcon />
-                      <span className="fx-row-main"><b>{file.split('/').pop()}</b><span><MarkdownLine text={x} noLinks /></span></span>
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-        </Section>
-      )}
-      <Section name={tr('紀錄')}><Log lines={sub.log.slice(-LOG_LINES).map((l) => ({ ...l, text: logText(l) }))} /></Section>
-    </>
-  )
-}
-
-function FlowDetail({ id, editing, onEdit, onGoneFlow, ...h }: Head & {
-  id: string
-  editing: boolean
-  onEdit: () => void
-  /** Called once the flow is deleted, to put its sheet away. */
-  onGoneFlow: () => void
-}) {
-  const w = useStore((s) => s.world)
-  const act = useStore((s) => s.act)
-  const wf = w.workflows[id]
-  const hidden = usePrefs((s) => s.hiddenWorkflows.includes(id))
-  if (!wf) return <Gone {...h} />
-  const remove = () => {
-    onGoneFlow()
-    act((x) => deleteWorkflow(x, id))
-  }
-  const tasks = Object.values(w.tasks).filter((t) => t.workflowId === wf.id && statusOf(w, t) !== 'complete')
-  // where a flow that cannot be edited comes from, so it is plain why: its source, or 內建
-  const from = sourceOfId(id)
-  const origin = from ? (w.sources[from] ? sourceName(w.sources[from]) : from) : isLocked(id) ? tr('內建') : ''
-  return (
-    <>
-      <div className="fx-tools">
-        {!isLocked(id) && <EditTool onClick={onEdit} open={editing} />}
-        <button type="button" className="fx-tool fx-hit" onClick={() => act((x) => void duplicateWorkflow(x, id))} aria-label={tr('複製')} title={tr('複製')}>
-          <CopyIcon />
-        </button>
-        <HideTool hidden={hidden} onChange={(on) => act((x) => hideWorkflow(x, id, on))} />
-        {!isLocked(id) && <DeleteTool what={tr('任務藍圖')} onConfirm={remove} />}
-      </div>
-      <header className="fx-d-head">
-        <Heading {...h}>{wf.name}</Heading>
-        <p className="fx-d-meta">
-          {origin && <span className="fx-d-origin">{origin}</span>}
-          <span>{tr('{length} 個步驟', { length: wf.nodes.length })}</span>
-          <span>{tasks.length ? tr('{length} 個任務未完成', { length: tasks.length }) : tr('沒有未完成的任務')}</span>
-        </p>
-      </header>
-      <FlowSteps wf={wf} blueprint />
-    </>
-  )
-}
 
 function CrewDetail({ id, editing, firing, moving, copying, duplicating, blueprintOpen, onEdit, onFire, onMove, onCopy, onDuplicate, onBlueprint, ...h }: Head & {
   id: string
@@ -1077,7 +281,6 @@ function CrewDetail({ id, editing, firing, moving, copying, duplicating, bluepri
   const remote = useRemote()
   const r = w.replicas[id]
   if (!r) return <Gone {...h} />
-  const steps = staffedOn(w, r)
   const doing = doingOf(w, r)
   // the only one able to work at a company stays; moving into the agency, they still work there
   const alone = strands(w, r.id)
@@ -1132,11 +335,6 @@ function CrewDetail({ id, editing, firing, moving, copying, duplicating, bluepri
           <div className="fx-bp-facts"><BlueprintFacts bp={w.blueprints[r.blueprintId]} /></div>
         </Section>
       ))}
-      <Section name={tr('負責的任務')}>
-        {steps.length === 0 ? <p className="fx-d-muted">{tr('還沒被安排')}</p> : (
-          <p className="fx-d-chips">{steps.map(({ task, n }) => <span key={task.id + n.id}>#{task.number} › {stepName(task.workflow, n.id)}</span>)}</p>
-        )}
-      </Section>
       <Section name={tr('個人記憶 {length}', { length: r.memory.length })}>
         {r.memory.length === 0 ? <p className="fx-d-muted">{tr('還沒有記憶')}</p> : (
           <ul className="fx-d-memory">
@@ -1161,7 +359,6 @@ function MemoryNote({ note, author, onSave, onDelete }: {
   onSave: (text: string) => Promise<boolean> | void
   onDelete: () => Promise<unknown> | void
 }) {
-  const w = useStore((s) => s.world)
   const [draft, setDraft] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   if (draft !== null) {
@@ -1190,12 +387,11 @@ function MemoryNote({ note, author, onSave, onDelete }: {
       </li>
     )
   }
-  const task = note.taskId ? w.tasks[note.taskId] : undefined
   return (
     <li className="fx-d-note">
       <span>
         {note.text}
-        {(author || task) && <span className="fx-d-muted">{author && ` · ${author}`}{task && ` #${task.number}`}</span>}
+        {author && <span className="fx-d-muted">{` · ${author}`}</span>}
       </span>
       <div className="fx-d-note-tools">
         <EditTool onClick={() => setDraft(note.text)} />
@@ -1244,14 +440,13 @@ export function NewTeamMemory({ teamId, onDone, ...h }: Head & { teamId: string;
 }
 
 /** One company memory note on a detail sheet: who wrote it, where it came from and when above the full text, which the user can correct or remove. */
-export function TeamMemoryDetail({ teamId, id, onDone, open, onCrew, onTask, onChat, ...h }: Head & {
+export function TeamMemoryDetail({ teamId, id, onDone, open, onCrew, onChat, ...h }: Head & {
   teamId: string
   id: string
   onDone: () => void
   /** The sheet open above this one, to mark the button that opened it. */
   open?: Item
   onCrew?: (replicaId: string) => void
-  onTask?: (taskId: string) => void
   onChat?: (chatId: string) => void
 }) {
   const w = useStore((s) => s.world)
@@ -1260,7 +455,6 @@ export function TeamMemoryDetail({ teamId, id, onDone, open, onCrew, onTask, onC
   const [draft, setDraft] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   if (!note) return <Gone {...h} />
-  const task = note.taskId ? w.tasks[note.taskId] : undefined
   const chat = note.chatId ? w.chats[note.chatId] : undefined
   const created = note.createdAt ?? note.at
   const modified = note.createdAt !== undefined && note.at > note.createdAt
@@ -1300,13 +494,7 @@ export function TeamMemoryDetail({ teamId, id, onDone, open, onCrew, onTask, onC
               </button>
             </span>
           ) : <span>{note.by ? tr('已離職員工') : tr('使用者建立')}</span>}
-          {task ? (
-            <span className="fx-d-owner">
-              <button type="button" className="fx-hit" aria-expanded={isOpen('task', task.id)} onClick={() => onTask?.(task.id)}>
-                <span className="fx-task-no">#{task.number}</span><span className="fx-memory-from">{task.title}</span>
-              </button>
-            </span>
-          ) : chat && (
+          {chat && (
             <span className="fx-d-owner">
               <button type="button" className="fx-hit" aria-expanded={isOpen('chat', chat.id)} onClick={() => onChat?.(chat.id)}>
                 <span className="fx-memory-from">{chat.title || chatPreview(chat)}</span>
@@ -1337,20 +525,10 @@ export function TeamMemoryDetail({ teamId, id, onDone, open, onCrew, onTask, onC
   )
 }
 
-/** The steps someone works in the tasks not yet finished. */
-export function staffedOn(w: World, r: Replica) {
-  return Object.values(w.tasks)
-    .filter((t) => (r.teamId === STAFFING_ID || t.teamId === r.teamId) && t.stage !== 'done' && t.stage !== 'cancelled')
-    .sort((a, b) => a.number - b.number)
-    .flatMap((task) => task.workflow.nodes.filter((n) => n.replicaIds.includes(r.id)).map((n) => ({ task, n })))
-}
-
-/** What someone is working on right now, or null when idle. */
+/** The chat someone is writing a reply in right now, or null when idle. */
 function doingOf(w: World, r: Replica) {
-  const a = activity(w, r)
-  const more = a.more > 0 ? ` +${a.more}` : ''
-  if (a.sub && a.task) return `${nodeOf(a.task.workflow, a.sub.nodeId)?.name ?? ''} · #${a.task.number}${more}`
-  return a.merging ? tr('合併 · #{number}', { number: a.merging.number }) + more : null
+  const chat = Object.values(w.chats).find((c) => c.replyAt !== undefined && (c.speaker ?? c.replicaId) === r.id)
+  return chat ? chat.title || chatPreview(chat) : null
 }
 
 /** A model provider: how it is reached, the models it offers, and who runs on them. */
@@ -2162,68 +1340,19 @@ function ownPacks(bp: Blueprint): SkillPack[] {
   return bp.skills.flatMap((p) => (p.sourceId || p.source ? [p] : own ? [{ ...p, source: own }] : []))
 }
 
-/**
- * What an employee leaving hands over, and who takes it: someone able to work wherever it is. One of the staffing
- * agency's with nothing to hand over needs nobody. `stays` is a company they are moving into, keeping their work there.
- */
-export function Handover({ id, heir, onHeir, stays = '' }: { id: string; heir: string | null; onHeir: (id: string) => void; stays?: string }) {
-  const w = useStore((s) => s.world)
-  const r = w.replicas[id]
-  if (!r) return null
-  const steps = staffedOn(w, r).filter(({ task }) => task.teamId !== stays)
-  const owned = Object.values(w.tasks)
-    .filter((t) => t.ownerId === id && t.teamId !== stays && t.stage !== 'done' && t.stage !== 'cancelled')
-    .sort((a, b) => a.number - b.number)
-  const heirs = heirsOf(w, id, stays)
-  const alone = leavesAlone(w, id, stays)
-  return (
-    <>
-      <Section name={tr('要交接的工作')}>
-        {owned.length + steps.length === 0 ? <p className="fx-d-muted">{tr('沒有')}</p> : (
-          <p className="fx-d-chips">
-            {owned.map((t) => <span key={t.id}>{tr('#{number} 負責人', { number: t.number })}</span>)}
-            {steps.map(({ task, n }) => <span key={task.id + n.id}>#{task.number} › {stepName(task.workflow, n.id)}</span>)}
-          </p>
-        )}
-      </Section>
-      {!alone && (
-        <Section name={tr('交接給')}>
-          {heirs.length === 0 ? <p className="fx-d-muted">{tr('沒有能接手的員工')}</p> : (
-            <ul className="fx-list">
-              {crewOrder(w, heirs).map((x) => (
-                <li key={x}>
-                  <button type="button" className="fx-row fx-hit" aria-pressed={heir === x} onClick={() => onHeir(x)}>
-                    <CrewRow r={w.replicas[x]} on={heir === x} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Section>
-      )}
-    </>
-  )
-}
-
-/**
- * Let an employee go. Someone has to take over first: the tasks they own, the steps they are on and
- * whatever they are in the middle of all go to the one picked here, and only then are they let go.
- */
+/** Let an employee go: their chats end with them; their notes in the company's memory stay. */
 function Fire({ id, onDone, ...h }: Head & { id: string; onDone: () => void }) {
   const w = useStore((s) => s.world)
   const act = useStore((s) => s.act)
-  const [heir, setHeir] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState('')
   const r = w.replicas[id]
   if (!r) return <Gone {...h} />
-  const alone = leavesAlone(w, id)
   const go = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!heir && !alone) return
     setBusy(true)
     setFailed('')
-    fireNow(act, id, alone ? '' : heir ?? '').then(onDone, (err: Error) => { setBusy(false); setFailed(err.message) })
+    fireNow(act, id).then(onDone, (err: Error) => { setBusy(false); setFailed(err.message) })
   }
   return (
     <form className="fx-d-form" onSubmit={go} aria-busy={busy}>
@@ -2231,9 +1360,8 @@ function Fire({ id, onDone, ...h }: Head & { id: string; onDone: () => void }) {
         <PixelFace look={r.look} name={r.name} size={52} />
         <Heading {...h}>{tr('解僱 {name}', { name: r.name })}</Heading>
       </header>
-      <Handover id={id} heir={heir} onHeir={setHeir} />
       {failed && <p className="fx-room-warn" role="alert">{failed}</p>}
-      <button type="submit" className="fx-save" disabled={busy || (!heir && !alone)}>{alone ? tr('解僱') : tr('交接並解僱')}</button>
+      <button type="submit" className="fx-save" disabled={busy}>{tr('解僱')}</button>
     </form>
   )
 }
@@ -2297,7 +1425,6 @@ function Disband({ teamId, onDone, ...h }: Head & { teamId: string; onDone: () =
   if (!team) return <Gone {...h} />
   const own = teamReplicas(w, teamId)
   const order = crewOrder(w, own)
-  const open = Object.values(w.tasks).filter((t) => t.teamId === teamId && t.stage !== 'done' && t.stage !== 'cancelled').length
   const toggle = (id: string) => setKeep((k) => (k.includes(id) ? k.filter((x) => x !== id) : [...k, id]))
   const go = (e: React.FormEvent) => {
     e.preventDefault()
@@ -2312,7 +1439,7 @@ function Disband({ teamId, onDone, ...h }: Head & { teamId: string; onDone: () =
     <form className="fx-d-form" onSubmit={go} aria-busy={busy}>
       <header className="fx-d-head">
         <Heading {...h}>{tr('解散 {name}', { name: team.name })}</Heading>
-        <p className="fx-d-meta"><span>{tr('{people} 位員工', { people: own.length })}</span><span>{tr('{open} 個未完成的任務', { open })}</span></p>
+        <p className="fx-d-meta"><span>{tr('{people} 位員工', { people: own.length })}</span></p>
       </header>
       {own.length > 0 && (
         <Section name={tr('移到移民署')}>
@@ -2340,474 +1467,6 @@ function Disband({ teamId, onDone, ...h }: Head & { teamId: string; onDone: () =
       <button type="submit" className="fx-save fx-danger" disabled={busy}>{busy ? tr('解散中…') : tr('解散公司')}</button>
     </form>
   )
-}
-
-/**
- * A new task: what it is, which flow it runs, and who works each step this time. The staff starts as the
- * last task's on that flow; a step's note opens a sheet to change it. It can start once every step has
- * someone.
- */
-function NewTask({ teamId, copyOf, seed, open, onOpen, image, onImage, onDone, ...h }: Head & {
-  teamId: string
-  /** The task to start from, if it is a copy. */
-  copyOf?: string
-  /** What a chat came to, if it starts from one. */
-  seed?: ChatTaskSeed
-  open: string | null
-  onOpen: (nodeId: string) => void
-  /** The attached picture open on the sheet above, by its key, and how to open one. */
-  image: string | null
-  onImage: (key: string, image: Attachment) => void
-  onDone: () => void
-}) {
-  const w = useStore((s) => s.world)
-  const act = useStore((s) => s.act)
-  const draft = useDraft((s) => s.draft)
-  const [reading, setReading] = useState(false)
-  const [attachmentError, setAttachmentError] = useState('')
-  const attachmentSession = useRef(0)
-  // the flow of the task's own last saved as a blueprint, so saving again waits for a change
-  const [saved, setSaved] = useState<Workflow | null>(null)
-  const hiddenFlows = usePrefs((s) => s.hiddenWorkflows)
-  // what a task needs may go while this is open
-  const needs = usePrereqs(teamId, 'tasks').filter((x) => x.blocks)
-  // a fresh draft on the flow last chosen, or a copy of a task; dropped when the sheet goes
-  useEffect(() => {
-    const s = useStore.getState().world
-    const workflowId = lastFlowId(s, teamId)
-    const source = copyOf ? s.tasks[copyOf] : undefined
-    const last = lastStaff(s, teamId, workflowId)
-    useDraft.setState({ draft: source ? copyDraft(s, teamId, source) : {
-      workflowId, ...last, title: seed?.title ?? '', description: seed?.description ?? '', ownerId: seed?.ownerId ?? last.ownerId,
-    } })
-    return () => { attachmentSession.current++; useDraft.setState({ draft: null }) }
-  }, [teamId, copyOf, seed])
-  if (!draft) return null
-  const { custom } = draft
-  // hidden flows are not offered, but the one this draft is on stays
-  const flowIds = unhidden(flowList(w), hiddenFlows, custom ? undefined : draft.workflowId).map((x) => x.id)
-  const flowGroups = byOrigin(flowIds, w.sources)
-  const wf = draftFlow(w, draft)
-  const missing = unstaffed(w, draft)
-  const unnamed = !!custom?.nodes.some((n) => !n.name.trim())
-  const flowReady = custom ? !!custom.name.trim() && !unnamed : !!wf
-  const ready = !reading && draft.title.trim() && flowReady && missing.length === 0 && !blocked(needs)
-  const start = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!ready || !draft.ownerId) return
-    const { title, description, workflowId, staff, ownerId, images, files } = draft
-    const workflow = custom && trimmedFlow(custom)
-    act((x) => void createTask(x, { teamId, title: title.trim(), description: description.trim(), workflowId, workflow, staff, ownerId, images, files, chatId: seed?.chatId }))
-    onDone()
-  }
-  // a blueprint to run on, its staff from the company's last task on it
-  const onFlow = (id: string, own: boolean) => {
-    editDraft((d) => {
-      const s = useStore.getState().world
-      const last = lastStaff(s, teamId, id)
-      return { workflowId: id, custom: own ? customFlow(s, id) : undefined, ...last, ownerId: d.ownerId ?? last.ownerId }
-    })
-  }
-  // to a flow of its own, blank until a blueprint is imported; back to a blueprint, the one imported, or the last
-  // one chosen
-  const blank = () => editDraft(() => ({ workflowId: '', custom: customFlow(useStore.getState().world, ''), staff: {}, from: null }))
-  const setMode = (mode: 'blueprint' | 'custom') => {
-    const s = useStore.getState().world
-    if (mode === 'custom') blank()
-    else onFlow(s.workflows[draft.workflowId] ? draft.workflowId : lastFlowId(s, teamId), false)
-  }
-  // a step just made goes into the flow; one made with ＋ also opens on its sheet, ready to be written
-  const made = ([next, id]: [Workflow, string], open = false) => {
-    if (!id) return
-    editCustom(() => next)
-    if (open) onOpen(id)
-  }
-  const keep = () => {
-    if (!custom) return
-    act((x) => saveWorkflow(x, null, trimmedFlow(custom)))
-    setSaved(custom)
-  }
-  // a screenshot pasted into either text box comes in as a picture
-  const paste = (e: React.ClipboardEvent) => {
-    const files = [...e.clipboardData.files]
-    if (!files.length) return
-    e.preventDefault()
-    void attach(files)
-  }
-  const images = [...(draft.images ?? []), ...(draft.files ?? [])]
-  const attach = async (files: Iterable<File>) => {
-    if (reading) return
-    const session = attachmentSession.current
-    const { fit, refused } = attachable([...files], MAX_ATTACHMENTS - images.length)
-    setAttachmentError(refused ? tr('附件每個最大 25MB，最多 6 個') : '')
-    setReading(true)
-    try {
-      const { added, refused: tooLarge } = await readAttachments(fit)
-      // Do not add late reads to a different sheet.
-      if (attachmentSession.current !== session) return
-      if (tooLarge) setAttachmentError(tr('附件每個最大 25MB，最多 6 個'))
-      editDraft((d) => splitAttachments([...(d.images ?? []), ...(d.files ?? []), ...added].slice(0, MAX_ATTACHMENTS)))
-    } catch { setAttachmentError(tr('讀取附件失敗，請重試')) }
-    finally { setReading(false) }
-  }
-  return (
-    <form className="fx-d-form" onSubmit={start} onPaste={paste}>
-      <header className="fx-d-head"><Heading {...h}>{tr('新增任務')}</Heading></header>
-      <div className="fx-fields">
-        <label className="fx-field">
-          <span>{tr('標題')}</span>
-          <input className="fx-control" value={draft.title} onChange={(e) => editDraft(() => ({ title: e.target.value }))} required />
-        </label>
-        <label className="fx-field fx-field-top">
-          <span>{tr('說明#task')}</span>
-          <div className="fx-mention-wrap">
-            <MentionBox value={draft.description} teamId={teamId} label={tr('說明#task')} placeholder={tr('# 選檔案，可直接貼上截圖')}
-              rows={3} below onChange={(description) => editDraft(() => ({ description }))} />
-          </div>
-        </label>
-        <div className="fx-field fx-field-top" role="group" aria-labelledby="fx-images-label">
-          <span id="fx-images-label">{tr('附件')}</span>
-          <div className="fx-thumbs">
-            {images.map((im, i) => (
-              <figure key={i} className={isImage(im) ? "fx-thumb" : "fx-file-wrap"}>
-                {isImage(im)
-                  ? (
-                    <button type="button" className="fx-thumb-open" aria-expanded={image === `newTask:${i}`} onClick={() => onImage(`newTask:${i}`, im)}>
-                      <img src={shownUrl(im.url)} alt={im.name} />
-                    </button>
-                  )
-                  : <FileAttachment file={im} />}
-                <button type="button" className="fx-thumb-x" aria-label={tr('移除 {name}', { name: im.name })}
-                  onClick={() => editDraft(() => splitAttachments(images.filter((_, j) => j !== i)))}>×</button>
-              </figure>
-            ))}
-            <label className="fx-thumb fx-thumb-add fx-hit">
-              <span aria-hidden="true">＋</span>
-              <input type="file" disabled={reading} multiple className="fx-sr" aria-label={tr('加入附件')}
-                onChange={(e) => { void attach(e.target.files ?? []); e.target.value = '' }} />
-            </label>
-          </div>
-        </div>
-        {attachmentError && <p role="alert" className="fx-room-warn">{attachmentError}</p>}
-        {wf && <OwnerField teamId={teamId} draft={draft} />}
-        <Switcher label={tr('流程')} value={custom ? 'custom' : 'blueprint'} options={['blueprint', 'custom'] as const}
-          labelOf={(x) => (x === 'blueprint' ? tr('使用任務藍圖') : tr('自訂'))} onChange={setMode} />
-        <Select label={custom ? tr('從任務藍圖匯入') : tr('任務藍圖')} value={draft.workflowId}
-          // importing may also start from none: a blank flow
-          options={custom ? ['', ...flowIds] : flowIds} groups={flowGroups.groups}
-          groupOf={(x) => (x ? flowGroups.groupOf(x) : -1)}
-          labelOf={(x) => (x ? w.workflows[x]?.name ?? x : tr('無'))}
-          shownAs={(x) => w.workflows[x]?.name ?? <span className="fx-d-muted">{tr(custom ? '無' : '沒有')}</span>}
-          onChange={(id) => (id ? onFlow(id, !!custom) : blank())} />
-        {custom && (
-          <label className="fx-field">
-            <span>{tr('名稱')}</span>
-            <input className="fx-control" value={custom.name} required onChange={(e) => editCustom((f) => ({ ...f, name: e.target.value }))} />
-          </label>
-        )}
-      </div>
-      {wf && (
-        // a task blueprint is set apart in a dashed box, as a blueprint is on the employee form
-        <div className={custom ? undefined : 'fx-bp-facts'}>
-        <Section name={custom ? tr('流程') : tr('人員')}>
-          {draft.from !== null && <p className="fx-d-muted">{tr('沿用 #{from} 的配置', { from: draft.from })}</p>}
-          {custom ? (
-            <div className="fx-d-flowedit">
-              <div className="fx-flow">
-                <FlowNotes wf={custom} staff={(n) => draftStaff(w, draft, n)} open={open} onOpen={onOpen} edit={{
-                  canLink: (a, b) => canLink(custom, a, b),
-                  link: (a, b) => editCustom((f) => link(f, a, b)),
-                  unlink: (e) => editCustom((f) => unlink(f, e)),
-                  branch: (from) => made(branchStep(custom, from)),
-                  insert: (e) => made(insertStep(custom, e)),
-                  remove: (n) => editCustom((f) => removeStep(f, n)),
-                }} />
-              </div>
-              <button type="button" className="fx-task fx-task-new fx-flow-new fx-hit" onClick={() => made(addStep(custom), true)}>{tr('＋ 新增步驟')}</button>
-              <p className="fx-d-actions">
-                <button type="button" className="fx-save fx-plain" disabled={!flowReady || saved === custom} onClick={keep}>
-                  {saved === custom ? tr('已存成任務藍圖') : tr('存成任務藍圖')}
-                </button>
-              </p>
-            </div>
-          ) : (
-            <div className="fx-flow">
-              <FlowNotes wf={wf} staff={(n) => draftStaff(w, draft, n)} open={open} onOpen={onOpen} />
-            </div>
-          )}
-        </Section>
-        </div>
-      )}
-      <p className="fx-d-actions">
-        <button type="submit" className="fx-save" disabled={!ready}>{tr('建立任務')}</button>
-        <Prereqs list={needs} />
-        {unnamed ? <span className="fx-d-muted">{tr('有步驟沒有名稱')}</span> : wf && <Missing draft={draft} missing={missing.length} />}
-      </p>
-    </form>
-  )
-}
-
-/**
- * One step of the task being written, on the sheet over it: who works it (one employee on a work step; on a
- * discussion one, or several who hold it as a meeting, the first picked chairing), and on a flow of the task's own,
- * the step itself. Every change counts at once; 完成 only puts the sheet away.
- */
-function StepSheet({ node, teamId, onDone, ...h }: Head & { node: string; teamId: string; onDone: () => void }) {
-  const w = useStore((s) => s.world)
-  const draft = useDraft((s) => s.draft)
-  const wf = draft && draftFlow(w, draft)
-  const n = wf && nodeOf(wf, node)
-  if (!draft || !wf || !n) return <Gone {...h} />
-  const own = draft.custom ?? null
-  // a step of a task that already ran stays in its flow
-  const removable = !!own && own.nodes.length > 1 && !(draft.taskId && ranSteps(w, draft.taskId).has(node))
-  const crew = crewOf(w, teamId)
-  const picked = draftStaff(w, draft, node).filter((id) => w.replicas[id])
-  // in the order picked, as the first chairs a discussion
-  const pick = (ids: string[]) => editDraft((d) => ({ staff: { ...d.staff, [node]: ids } }))
-  return (
-    <div className="fx-d-form">
-      <header className="fx-d-head">
-        {own ? (
-          <div className="fx-step-head">
-            <Heading {...h}><span className="fx-sr">{n.name || tr('這一步')}</span></Heading>
-            <StepName flow={own} id={node} edit={editCustom} />
-            {removable && <DeleteTool what={tr('步驟')} onConfirm={() => { onDone(); editCustom((f) => removeStep(f, node)) }} />}
-          </div>
-        ) : (
-          <>
-            <Heading {...h}>{stepName(wf, node)}</Heading>
-            <p className="fx-d-meta"><span>{wf.name}</span></p>
-          </>
-        )}
-      </header>
-      {!own && n.prompt && <p className="fx-d-text fx-d-quote">{n.prompt}</p>}
-      <div className="fx-fields">
-        {n.kind === 'talk'
-          ? <CrewPicks label={tr('人員')} value={picked} crew={crew} max={MAX_CHAT_PEOPLE} placeholder={tr('選擇員工')} onChange={pick} />
-          : <CrewSelect label={tr('人員')} value={picked[0] ?? ''} crew={crew} placeholder={tr('選擇員工')} onChange={(id) => pick([id])} />}
-      </div>
-      {own && <StepFields flow={own} id={node} edit={editCustom} />}
-      <p className="fx-d-actions">
-        <button type="button" className="fx-save" onClick={onDone}>{tr('完成#button')}</button>
-      </p>
-    </div>
-  )
-}
-
-/**
- * Change a task: its title, what it asks, who works each step from here on, and while it is still open, its own flow,
- * written as a new task's is. A step that ran stays, faded. What the owner changed of the plan after the sheet opened
- * turns the save down, and the sheet keeps what was written.
- */
-function TaskEdit({ id, teamId, open, onOpen, onDone, ...h }: Head & {
-  id: string
-  teamId: string
-  open: string | null
-  onOpen: (nodeId: string) => void
-  onDone: () => void
-}) {
-  const w = useStore((s) => s.world)
-  const act = useStore((s) => s.act)
-  const draft = useDraft((s) => s.draft)
-  // the plan the sheet was opened on, which a changed flow is written over
-  const [seenPlan, setSeenPlan] = useState<number | undefined>()
-  const [saving, setSaving] = useState(false)
-  useEffect(() => {
-    const s = useStore.getState().world
-    const task = s.tasks[id]
-    if (!task) return
-    const staff = Object.fromEntries(task.workflow.nodes.map((n) => [n.id, [...n.replicaIds]]))
-    setSeenPlan(task.coordination?.planVersion)
-    useDraft.setState({ draft: {
-      title: task.title, description: task.description, workflowId: task.workflowId, staff, from: null, taskId: id, ownerId: task.ownerId,
-      custom: flowEditable(task) ? structuredClone(task.workflow) : undefined,
-    } })
-    return () => useDraft.setState({ draft: null })
-  }, [id])
-  const task = w.tasks[id]
-  if (!task) return <Gone {...h} />
-  if (!draft) return null
-  const { custom } = draft
-  const flow = custom ?? task.workflow
-  const ran = ranSteps(w, id)
-  const missing = unstaffed(w, draft)
-  const unnamed = !!custom?.nodes.some((n) => !n.name.trim())
-  // the flow itself changed, not only who works it
-  const changed = !!custom && reshaped(task.workflow, trimmedFlow(custom))
-  const ready = draft.title.trim() && missing.length === 0 && !unnamed && !saving
-  // someone already on a step comes off it: say whether they finish it or hand it over now. A task its owner runs
-  // keeps every run it started as it was told (the backend turns a swap away once it is under way), so only a task
-  // that has not started, or one an older flow runs, offers it
-  const swapping = (!isOwnerTask(task) || notStarted(task)) && swappable(w, id, draft.staff).length > 0
-  const save = async (swap: boolean) => {
-    if (!ready) return
-    // only the steps still in the flow are staffed
-    const staff = Object.fromEntries(Object.entries(draft.staff).filter(([n]) => nodeOf(flow, n)))
-    const edit = { title: draft.title.trim(), description: draft.description.trim(), staff, ownerId: draft.ownerId, swap }
-    setSaving(true)
-    const ok = await updateTask(w, act, id, changed ? { ...edit, workflow: trimmedFlow(custom), planVersion: seenPlan } : edit)
-    setSaving(false)
-    if (ok) onDone()
-  }
-  // a step just made goes into the flow; one made with ＋ also opens on its sheet, ready to be written
-  const made = ([next, step]: [Workflow, string], show = false) => {
-    if (!step) return
-    editCustom(() => next)
-    if (show) onOpen(step)
-  }
-  return (
-    <form className="fx-d-form" onSubmit={(e) => { e.preventDefault(); void save(false) }}>
-      <header className="fx-d-head"><Heading {...h}>{tr('編輯 #{number}', { number: task.number })}</Heading></header>
-      <div className="fx-fields">
-        <label className="fx-field">
-          <span>{tr('標題')}</span>
-          <input className="fx-control" value={draft.title} onChange={(e) => editDraft(() => ({ title: e.target.value }))} required />
-        </label>
-        <label className="fx-field fx-field-top">
-          <span>{tr('說明#task')}</span>
-          <div className="fx-mention-wrap">
-            <MentionBox value={draft.description} teamId={task.teamId} label={tr('說明#task')} placeholder={tr('# 選檔案')}
-              rows={3} below onChange={(description) => editDraft(() => ({ description }))} />
-          </div>
-        </label>
-        <OwnerField teamId={task.teamId} draft={draft} />
-      </div>
-      <Section name={custom ? tr('流程') : tr('人員')}>
-        {custom ? (
-          <div className="fx-d-flowedit">
-            <div className="fx-flow">
-              <FlowNotes wf={custom} staff={(n) => draftStaff(w, draft, n)} open={open} onOpen={onOpen} done={(n) => ran.has(n)} edit={{
-                canLink: (a, b) => canLink(custom, a, b),
-                link: (a, b) => editCustom((f) => link(f, a, b)),
-                unlink: (e) => editCustom((f) => unlink(f, e)),
-                branch: (from) => made(branchStep(custom, from)),
-                insert: (e) => made(insertStep(custom, e)),
-                remove: (n) => { if (!ran.has(n)) editCustom((f) => removeStep(f, n)) },
-                removable: (n) => !ran.has(n),
-              }} />
-            </div>
-            <button type="button" className="fx-task fx-task-new fx-flow-new fx-hit" onClick={() => made(addStep(custom), true)}>{tr('＋ 新增步驟')}</button>
-          </div>
-        ) : (
-          <div className="fx-flow">
-            <FlowNotes wf={task.workflow} staff={(n) => draftStaff(w, draft, n)} open={open} onOpen={onOpen}
-              done={(n) => subsOf(w, id).some((s) => s.skipped && !s.cancelled && s.nodeId === n)} />
-          </div>
-        )}
-      </Section>
-      <p className="fx-d-actions">
-        <button type="submit" className={swapping ? 'fx-save fx-plain' : 'fx-save'} disabled={!ready}>{swapping ? tr('儲存，下一步起生效') : tr('儲存')}</button>
-        {swapping && <button type="button" className="fx-save" disabled={!ready} onClick={() => void save(true)}>{tr('儲存並立刻換人')}</button>}
-        {unnamed ? <span className="fx-d-muted">{tr('有步驟沒有名稱')}</span> : <Missing draft={draft} missing={missing.length} />}
-      </p>
-    </form>
-  )
-}
-
-/** The task's owner on a task being written: who answers for the task, and who can be put on every step at once. */
-function OwnerField({ teamId, draft }: { teamId: string; draft: TaskDraft }) {
-  const w = useStore((s) => s.world)
-  return (
-    <div className="fx-owner-field">
-      <CrewSelect label={tr('任務負責人')} value={draft.ownerId ?? ''} crew={crewOf(w, teamId)} placeholder={tr('選擇員工')} onChange={(id) => editDraft(() => ({ ownerId: id }))} />
-      <button type="button" className="fx-save fx-plain fx-owner-apply" disabled={!draft.ownerId} onClick={() => editDraft((d) => ownerOnEveryStep(w, d))}>{tr('套用到所有節點')}</button>
-    </div>
-  )
-}
-
-/** What still keeps a task from starting: its owner first, then the steps nobody works. */
-function Missing({ draft, missing }: { draft: TaskDraft; missing: number }) {
-  if (!draft.ownerId) return <span className="fx-d-muted">{tr('還沒有任務負責人')}</span>
-  return missing > 0 ? <span className="fx-d-muted">{tr('還有 {missing} 步沒有人', { missing })}</span> : null
-}
-
-function FileIcon() {
-  return (
-    <svg className="fx-file" viewBox="0 0 16 16" width="22" height="22" aria-hidden="true">
-      <path d="M3.5 1.5h6l3 3v10h-9z" fill="var(--clip)" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
-      <path d="M9.5 1.5v3h3M5.5 8h5M5.5 10.5h5" fill="none" stroke="currentColor" strokeWidth="1.2" />
-    </svg>
-  )
-}
-
-/**
- * A file an employee handed on, as it reads, or compared with how it was when the step began, when it was there
- * then.
- */
-function DocDetail({ sub: subId, path, ...h }: Head & { sub: string; path: string }) {
-  const w = useStore((s) => s.world)
-  const [view, setView] = useDocView()
-  const note = useRef<HTMLDivElement>(null)
-  const room = useRoomForSplit(note)
-  const fetched = useHandedDiff(subId, path)
-  const sub = w.subTasks[subId]
-  const task = sub && w.tasks[sub.taskId]
-  if (!sub || !task) return <Gone {...h} />
-  const step = stepName(task.workflow, sub.nodeId)
-  const r = sub.replicaId ? w.replicas[sub.replicaId] : undefined
-  const doc = MOCK ? docOf(task, step, sub, path) : undefined
-  const lines = doc ? docDiffOf(doc) : fetched
-  const compare = lines?.length ? lines : null
-  const shown = !compare ? 'read' : view === 'split' && !room ? 'stacked' : view
-  const change = compare && tally(compare)
-  return (
-    <>
-      {compare && <ViewSwitch view={shown} onView={setView} split={room} />}
-      <header className="fx-d-head">
-        <Heading {...h}>{path.split('/').pop()}</Heading>
-        <p className="fx-d-meta">
-          <code>{path}</code>
-          <span>{step}{r ? ` · ${r.name}` : ''}</span>
-          {sub.handoff && <code>{sub.handoff.commit}</code>}
-          {change && <span className="fx-diff-tally"><ins>+{change.added}</ins> <del>−{change.removed}</del></span>}
-        </p>
-      </header>
-      {/* the file itself, on a white sticky note */}
-      <div ref={note} className="fx-doc-note">
-        {compare && shown !== 'read' ? <DiffNote lines={compare} split={shown === 'split'} />
-          : doc ? <MockDoc doc={doc} /> : <RealDoc sub={subId} path={path} />}
-      </div>
-    </>
-  )
-}
-
-/**
- * A handed file compared with how it was when its step began; null while it is read, and when it cannot be compared
- * (new, a picture, or unreadable), as reading it then is all there is.
- */
-function useHandedDiff(sub: string, path: string) {
-  const [lines, setLines] = useState<DiffLine[] | null>(null)
-  useEffect(() => {
-    setLines(null)
-    if (MOCK || /\.(png|jpe?g|gif|webp)$/i.test(path)) return
-    const stop = new AbortController()
-    readHandedDiff(sub, path, stop.signal).then(setLines, () => { /* reading the file says what is wrong */ })
-    return () => stop.abort()
-  }, [sub, path])
-  return lines
-}
-
-function MockDoc({ doc }: { doc: Doc }) {
-  return doc.lang === 'code' ? <pre className="fx-doc-code"><code>{doc.text}</code></pre> : <Markdown text={doc.text} file />
-}
-
-/** The file as committed: a Markdown file rendered, anything else character for character, wrapped to stay on the note. */
-function RealDoc({ sub, path }: { sub: string; path: string }) {
-  return /\.(png|jpe?g|gif|webp)$/i.test(path) ? <HandedImage sub={sub} path={path} /> : <HandedText sub={sub} path={path} />
-}
-
-/** A picture as committed; the backend refuses anything that is not one. */
-function HandedImage({ sub, path }: { sub: string; path: string }) {
-  const [failed, setFailed] = useState(false)
-  useEffect(() => setFailed(false), [sub, path])
-  if (failed) return <p className="fx-d-text" role="alert">{tr('{name} 讀不到，請到專案資料夾打開', { name: path.split('/').pop() ?? path })}</p>
-  return <ImagePreview key={`${sub}:${path}`} src={handedImageUrl(sub, path)} alt={path} onError={() => setFailed(true)} />
-}
-
-function HandedText({ sub, path }: { sub: string; path: string }) {
-  return <ReadText path={path} read={(signal) => readHandedFile(sub, path, signal)} at={`${sub}:${path}`}
-    imageUrl={(p) => handedImageUrl(sub, p)} />
 }
 
 /**
@@ -2859,25 +1518,6 @@ function ProjectFileDetail({ teamId, path, ...h }: Head & { teamId: string; path
   )
 }
 
-/** A task's record: its kind, the whole of it, and the task that keeps it. */
-function FactDetail({ id, ...h }: Head & { id: string }) {
-  const w = useStore((s) => s.world)
-  for (const task of Object.values(w.tasks)) {
-    const fact = task.coordination?.facts.find((f) => f.id === id)
-    if (!fact) continue
-    return (
-      <>
-        <header className="fx-d-head">
-          <Heading {...h}>{tr(FACT_KIND[fact.kind])}</Heading>
-          <p className="fx-d-meta"><span><span className="fx-task-no">#{task.number}</span>{task.title}</span></p>
-        </header>
-        <p className="fx-d-text">{fact.text}</p>
-      </>
-    )
-  }
-  return <Gone {...h} />
-}
-
 /**
  * A skill, as a message names it or a source has it: what it is for, where it is, and its instructions. It is read
  * again whenever at, what it is read by, changes.
@@ -2910,16 +1550,14 @@ function SkillDetail({ name, at, read, ...h }: Head & { name: string; at: string
   )
 }
 
-/** A picture from a task, a chat or one about to be sent, at full width, under what it belongs to. */
+/** A picture from a chat or one about to be sent, at full width, under what it belongs to. */
 function ImageDetail({ item, ...h }: Head & { item: Extract<Item, { kind: 'image' }> }) {
-  const task = useStore((s) => (item.task ? s.world.tasks[item.task] : undefined))
   const chat = useStore((s) => (item.chat ? s.world.chats[item.chat] : undefined))
   const im = item.image
   return (
     <>
       <header className="fx-d-head">
         <Heading {...h}>{im.name}</Heading>
-        {task && <p className="fx-d-meta"><span><span className="fx-task-no">#{task.number}</span>{task.title}</span></p>}
         {chat && <p className="fx-d-meta"><span>{chat.title || chatPreview(chat)}</span></p>}
       </header>
       <ImagePreview key={im.url} src={shownUrl(im.url)} alt={im.name} />
@@ -3044,190 +1682,3 @@ export function DeleteTool({ what, onConfirm, disabled, why }: {
   )
 }
 
-/**
- * Write a flow: a new one (`id` null) or one the company has. Each step is written on its own sheet over this one,
- * opened from its note (`open` is the one open). Nothing is kept until it is saved.
- */
-function FlowEdit({ id, open, onOpen, onDone, ...h }: Head & {
-  id: string | null
-  open: string | null
-  onOpen: (node: string) => void
-  onDone: () => void
-}) {
-  const w = useStore((s) => s.world)
-  const act = useStore((s) => s.act)
-  const draft = useFlowDraft((s) => s.draft)
-  useEffect(() => {
-    const s = useStore.getState().world
-    const wf = id ? s.workflows[id] : undefined
-    if (id && !wf) return
-    const flow = wf ? structuredClone(wf) : blankFlow()
-    useFlowDraft.setState({ draft: { flow } })
-    return () => useFlowDraft.setState({ draft: null })
-  }, [id])
-  if (id && !w.workflows[id]) return <Gone {...h} />
-  if (!draft) return null
-  const { flow } = draft
-  const unnamed = flow.nodes.some((n) => !n.name.trim())
-  const ready = flow.name.trim() && flow.nodes.length > 0 && !unnamed
-  // a step just made goes into the draft; one made with ＋ also opens on its sheet, ready to be written
-  const made = ([next, step]: [Workflow, string], show = false) => {
-    if (!step) return
-    editFlowDraft(() => ({ flow: next }))
-    if (show) onOpen(step)
-  }
-  const add = () => made(addStep(flow), true)
-  const save = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!ready) return
-    act((x) => saveWorkflow(x, id, {
-      name: flow.name.trim(),
-      nodes: flow.nodes.map((n) => ({ ...structuredClone(n), name: n.name.trim(), prompt: n.prompt.trim() })),
-      edges: structuredClone(flow.edges),
-    }))
-    onDone()
-  }
-  return (
-    <form className="fx-d-form" onSubmit={save}>
-      <header className="fx-d-head"><Heading {...h}>{id ? tr('編輯 {name}', { name: w.workflows[id].name }) : tr('新增任務藍圖')}</Heading></header>
-      <div className="fx-fields">
-        <label className="fx-field">
-          <span>{tr('名稱')}</span>
-          <input className="fx-control" value={flow.name} required
-            onChange={(e) => editFlowDraft((d) => ({ flow: { ...d.flow, name: e.target.value } }))} />
-        </label>
-      </div>
-      <div className="fx-d-flowedit fx-blueprint">
-        <div className="fx-flow">
-          <FlowNotes wf={flow} open={open} onOpen={onOpen} edit={{
-            canLink: (a, b) => canLink(flow, a, b),
-            link: (a, b) => editFlowDraft((d) => ({ flow: link(d.flow, a, b) })),
-            unlink: (e) => editFlowDraft((d) => ({ flow: unlink(d.flow, e) })),
-            branch: (from) => made(branchStep(flow, from)),
-            insert: (e) => made(insertStep(flow, e)),
-            remove: (n) => editFlowDraft((d) => ({ flow: removeStep(d.flow, n) })),
-          }} />
-        </div>
-        <button type="button" className="fx-task fx-task-new fx-flow-new fx-hit" onClick={add}>{tr('＋ 新增步驟')}</button>
-      </div>
-      <p className="fx-d-actions">
-        <button type="submit" className="fx-save" disabled={!ready}>{id ? tr('儲存') : tr('建立')}</button>
-        {unnamed && <span className="fx-d-muted">{tr('有步驟沒有名稱')}</span>}
-      </p>
-    </form>
-  )
-}
-
-/** A flow as it is kept: names and prompts without the spaces typed around them. */
-const trimmedFlow = (flow: Workflow): Workflow => ({
-  ...structuredClone(flow),
-  name: flow.name.trim(),
-  nodes: flow.nodes.map((n) => ({ ...structuredClone(n), name: n.name.trim(), prompt: n.prompt.trim() })),
-})
-
-/** A change to the flow being written. */
-type FlowChange = (f: (wf: Workflow) => Workflow) => void
-
-/**
- * One step of the blueprint being written, on the sheet over it: its name, how it works and where it hands on. Every
- * change goes into the blueprint's draft at once, still kept only when the blueprint is saved; 完成 puts the sheet away.
- */
-function FlowStepSheet({ node, onDone, ...h }: Head & { node: string; onDone: () => void }) {
-  const draft = useFlowDraft((s) => s.draft)
-  const flow = draft?.flow
-  const n = flow && nodeOf(flow, node)
-  if (!flow || !n) return <Gone {...h} />
-  const edit: FlowChange = (f) => editFlowDraft((d) => ({ flow: f(d.flow) }))
-  return (
-    <div className="fx-d-form fx-blueprint">
-      <header className="fx-d-head">
-        <div className="fx-step-head">
-          <Heading {...h}><span className="fx-sr">{n.name || tr('這一步')}</span></Heading>
-          <StepName flow={flow} id={node} edit={edit} />
-          {flow.nodes.length > 1 && <DeleteTool what={tr('步驟')} onConfirm={() => { onDone(); edit((f) => removeStep(f, node)) }} />}
-        </div>
-      </header>
-      <StepFields flow={flow} id={node} edit={edit} />
-      <p className="fx-d-actions">
-        <button type="button" className="fx-save" onClick={onDone}>{tr('完成#button')}</button>
-      </p>
-    </div>
-  )
-}
-
-/** A change to one step's own fields. */
-const putIn = (edit: FlowChange, id: string) => (x: Partial<WorkflowNode>) => edit((wf) => {
-  const cur = nodeOf(wf, id)
-  return cur ? putStep(wf, { ...cur, ...x }) : wf
-})
-
-/** A step's name, written in place. */
-function StepName({ flow, id, edit }: { flow: Workflow; id: string; edit: FlowChange }) {
-  const n = nodeOf(flow, id)
-  if (!n) return null
-  return (
-    <input className="fx-control fx-step-name" aria-label={tr('步驟名稱')} placeholder={tr('步驟名稱')} value={n.name}
-      onChange={(e) => putIn(edit, id)({ name: e.target.value })} />
-  )
-}
-
-/** How a step of the flow being written works: what kind, its instructions, when it starts, and where it hands on. */
-function StepFields({ flow, id, edit }: { flow: Workflow; id: string; edit: FlowChange }) {
-  const n = nodeOf(flow, id)
-  if (!n) return null
-  const next = outEdges(flow, id).map((e) => e.to)
-  const choices = nextChoices(flow, id)
-  const before = inEdges(flow, id).length
-  const put = putIn(edit, id)
-  const toggle = (to: string) => edit((wf) => {
-    const cur = nodeOf(wf, id)
-    const now = outEdges(wf, id).map((e) => e.to)
-    return cur ? putStep(wf, cur, now.includes(to) ? now.filter((x) => x !== to) : [...now, to]) : wf
-  })
-  return (
-      <div className="fx-fields">
-        {(
-          <>
-            {/* a discussion has its own fixed instructions; back to work, it starts with no instructions and keeps
-                one employee */}
-            <Switcher label={tr('種類')} value={n.kind === 'talk' ? 'talk' : 'work'} options={['work', 'talk'] as const} labelOf={(x) => tr(KINDS[x])}
-              onChange={(x) => put(x === 'talk'
-                ? { kind: 'talk', prompt: fixedSteps(useStore.getState().world.language).talkPrompt }
-                : { kind: 'work', prompt: n.kind === 'task' ? n.prompt : '', replicaIds: n.replicaIds.slice(0, 1) })} />
-            {n.kind !== 'talk' && (
-              <label className="fx-field fx-field-top">
-                <span>{tr('Prompt')}</span>
-                <textarea className="fx-control" rows={2} value={n.prompt} onChange={(e) => put({ prompt: e.target.value })} />
-              </label>
-            )}
-          </>
-        )}
-        {before > 1 && (
-          <Select label={tr('開始條件')} value={n.join} options={Object.keys(JOIN)} labelOf={(x) => tr(JOIN[x as keyof typeof JOIN])}
-            onChange={(x) => put({ join: x as typeof n.join })} />
-        )}
-        {next.length > 1 && (
-          <Select label={tr('交接')} value={n.handoff} options={Object.keys(HANDOFF)} labelOf={(x) => tr(HANDOFF[x as keyof typeof HANDOFF])}
-            onChange={(x) => put({ handoff: x as typeof n.handoff })} />
-        )}
-        {choices.length > 0 && (
-          <div className="fx-field fx-field-top" role="group" aria-label={tr('{a}的下一步', { a: n.name || tr('這一步') })}>
-            <span>{tr('下一步')}</span>
-            <div className="fx-d-picks">
-              {choices.map((c) => (
-                <button key={c.id} type="button" className="fx-hit" aria-pressed={next.includes(c.id)} onClick={() => toggle(c.id)}>
-                  {next.includes(c.id) && <span aria-hidden="true">✓ </span>}{c.name.trim() || tr('沒有名稱')}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-  )
-}
-
-/** A step is finished once it has run and every live sub-task at it is complete. */
-function stepDone(subs: SubTask[], nodeId: string) {
-  const at = subs.filter((s) => s.nodeId === nodeId)
-  return at.length > 0 && at.every((s) => s.status === 'complete')
-}

@@ -9,17 +9,17 @@ afterEach(() => vi.unstubAllGlobals())
 describe('changes from the backend', () => {
   it('writes and removes entities in the right book', () => {
     const w = emptyWorld()
-    applyPatches(w, { upserts: [{ kind: 'team', id: 'a', data: { id: 'a' } }, { kind: 'subTask', id: 's', data: { id: 's' } }] })
+    applyPatches(w, { upserts: [{ kind: 'team', id: 'a', data: { id: 'a' } }, { kind: 'chat', id: 's', data: { id: 's' } }] })
     expect(w.teams.a).toEqual({ id: 'a' })
-    expect(w.subTasks.s).toEqual({ id: 's' })
+    expect(w.chats.s).toEqual({ id: 's' })
     applyPatches(w, { deletes: [{ kind: 'team', id: 'a' }] })
     expect(w.teams.a).toBeUndefined()
-    expect(w.subTasks.s).toBeDefined()
+    expect(w.chats.s).toBeDefined()
   })
 
-  it('ignores kinds it does not know, for a newer backend', () => {
+  it('ignores kinds it does not know, for a newer backend, and the tasks and flows of an older one', () => {
     const w = emptyWorld()
-    applyPatches(w, { upserts: [{ kind: 'unknown', id: 'x', data: {} }], deletes: [{ kind: 'unknown', id: 'x' }] })
+    applyPatches(w, { upserts: [{ kind: 'unknown', id: 'x', data: {} }, { kind: 'task', id: 't', data: {} }, { kind: 'workflow', id: 'f', data: {} }], deletes: [{ kind: 'unknown', id: 'x' }] })
     expect(w).toEqual({ ...emptyWorld(), now: w.now })
   })
 

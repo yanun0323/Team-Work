@@ -3,9 +3,7 @@ import { expect, it } from 'vitest'
 import { filterOptions, Select, Switcher } from './Controls'
 import { unhidden } from './core/model'
 import { useStore } from './core/store'
-import { lastFlowId } from './draft'
 import { CrewRow } from './Pickers'
-import { usePrefs } from './prefs'
 
 it('shows the picked value its own way when closed', () => {
   const html = renderToStaticMarkup(<Select label="員工" value="a" options={['a']} shownAs={() => <i>Mira</i>} onChange={() => {}} />)
@@ -29,20 +27,6 @@ it('lays every choice out in view, with the current one checked', () => {
   expect(html.match(/checked=""/g)).toHaveLength(1)
   expect(html.indexOf('checked=""')).toBeGreaterThan(html.indexOf('>A<'))
   expect(html).not.toContain('role="combobox"')
-})
-
-it('starts a new task on a flow that is not hidden', () => {
-  const w = useStore.getState().world
-  const teamId = Object.keys(w.teams)[0]
-  const first = lastFlowId(w, teamId)
-  usePrefs.setState({ hiddenWorkflows: [first] })
-  try {
-    const next = lastFlowId(w, teamId)
-    expect(next).not.toBe('')
-    expect(next).not.toBe(first)
-  } finally {
-    usePrefs.setState({ hiddenWorkflows: [] })
-  }
 })
 
 it('shows an employee whose blueprint is gone without crashing', () => {

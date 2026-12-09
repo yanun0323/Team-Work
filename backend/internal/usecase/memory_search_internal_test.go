@@ -157,8 +157,8 @@ func TestSearchMemorySeesRememberAndForget(t *testing.T) {
 	r := &ranker{pick: ids}
 	e.rankNotes = r.rank
 	ada := "ada"
-	e.remember("A", &ada, scopeCompany, "部署走 make deploy", "work", "", "")
-	e.remember("", &ada, scopeMine, "先讀再改", "work", "", "")
+	e.remember("A", &ada, scopeCompany, "部署走 make deploy", "work", "")
+	e.remember("", &ada, scopeMine, "先讀再改", "work", "")
 	company, own := e.w.Teams["A"].Memory[0].ID, e.w.Replicas["ada"].Memory[0].ID
 	if got := resultIDs(searchAs(e, "A", "ada", "上線").Text); !slices.Equal(got, []string{company, own}) {
 		t.Fatalf("%v", got)

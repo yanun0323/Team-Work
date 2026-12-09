@@ -26,11 +26,3 @@ func (e *Engine) SemanticStatus() semantic.Status {
 	e.mu.Unlock()
 	return e.semantic.Status(enabled)
 }
-
-// replicaOf is who a run is, for logs; "" when unknown.
-func replicaOf(r *run) string {
-	if r == nil {
-		return ""
-	}
-	return r.replicaID
-}

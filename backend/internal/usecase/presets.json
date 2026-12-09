@@ -5,45 +5,6 @@
     "~/.codex/",
     "~/.claude/"
   ],
-  "start": {
-    "name": {
-      "zh": "整理需求",
-      "en": "Clarify requirements",
-      "zh-Hans": "整理需求",
-      "ja": "要件を整理",
-      "ko": "요구 사항 정리"
-    },
-    "prompt": {
-      "zh": "讀懂任務說明和附圖，看過專案現況，把需求整理成下一步不用再猜就能動手的內容。這一步只整理，不實作。\n\n交接時寫清楚：\n1. 目標：要解決什麼問題，做完後會有什麼不同。\n2. 範圍：這次要做的事，以及明確不做的事。\n3. 驗收條件：逐條列出，每條都能實際檢查，並判定通過或不通過。\n4. 相關檔案、已知限制和你做的假設。\n\n任務沒寫的細節，能從專案現況判斷的就自己決定，並記在決策裡；會影響範圍或結果又判斷不了的，用 ask_user 問使用者。",
-      "en": "Read the task description and images and look at the project's current state. Turn the request into something the next step can act on without guessing. Only organize in this step; do not implement.\n\nIn your handoff, state:\n1. Goal: the problem to solve and what will be different afterwards.\n2. Scope: what this task includes and what it explicitly excludes.\n3. Acceptance criteria: a numbered list. Each one must be checkable and end in pass or fail.\n4. Relevant files, known constraints and your assumptions.\n\nFor details the task leaves out: if the project's current state answers them, decide and record the decision. If they affect scope or results and you cannot tell, ask with ask_user.",
-      "zh-Hans": "读懂任务说明和附图，看过项目现况，把需求整理成下一步不用再猜就能动手的内容。这一步只整理，不实现。\n\n交接时写清楚：\n1. 目标：要解决什么问题，做完后会有什么不同。\n2. 范围：这次要做的事，以及明确不做的事。\n3. 验收条件：逐条列出，每条都能实际检查，并判定通过或不通过。\n4. 相关文件、已知限制和你做的假设。\n\n任务没写的细节，能从项目现况判断的就自己决定，并记在决策里；会影响范围或结果又判断不了的，用 ask_user 问用户。",
-      "ja": "タスクの説明と添付画像を読み、プロジェクトの現状を確認する。依頼内容を、次のステップが推測せずに着手できる形にまとめる。このステップでは整理だけを行い、実装はしない。\n\n引き継ぎには次を書く：\n1. 目的：解決する問題と、終わったあとに何が変わるか。\n2. 範囲：このタスクでやることと、明確にやらないこと。\n3. 受け入れ条件：番号付きのリスト。各項目は実際に確かめられ、合格か不合格かを判定できること。\n4. 関連ファイル、既知の制約、置いた前提。\n\nタスクに書かれていない細かい点は、プロジェクトの現状から判断できるなら自分で決めて記録する。範囲や結果に影響し、判断できないものは ask_user でユーザーに聞く。",
-      "ko": "작업 설명과 첨부 이미지를 읽고 프로젝트의 현재 상태를 살펴보세요. 요청을 다음 단계가 추측 없이 바로 손댈 수 있는 형태로 정리합니다. 이 단계에서는 정리만 하고 구현하지 않습니다.\n\n인계에는 다음을 적으세요.\n1. 목표: 해결할 문제와, 끝난 뒤 무엇이 달라지는지.\n2. 범위: 이번 작업에 포함되는 것과 명확히 제외하는 것.\n3. 인수 기준: 번호를 매긴 목록. 각 항목은 실제로 확인할 수 있고 통과 또는 실패로 판정되어야 합니다.\n4. 관련 파일, 알려진 제약, 내가 세운 가정.\n\n작업에 적혀 있지 않은 세부 사항은 프로젝트의 현재 상태로 판단할 수 있으면 직접 정하고 그 결정을 기록하세요. 범위나 결과에 영향을 주는데 판단할 수 없다면 ask_user로 사용자에게 물어보세요."
-    }
-  },
-  "end": {
-    "name": {
-      "zh": "驗收",
-      "en": "Acceptance review",
-      "zh-Hans": "验收",
-      "ja": "受け入れ確認",
-      "ko": "인수 검토"
-    },
-    "prompt": {
-      "zh": "逐條檢查成果是否符合上游交接裡的驗收條件；上游沒寫就依任務說明判斷。不要只看上游的說法：用 git 讀實際的改動，也檢查有沒有超出範圍的改動，以及上游標記未完成的項目。\n\n實際驗證由你負責，前面沒有另外的測試步驟：跑一次完整的測試和建置（專案有的話）；修 Bug 的任務照重現步驟再走一次；最關鍵的條件親自驗，需要時實際操作功能，也試邊界與錯誤情況。其他條件，上游附了指令和結果、之後程式沒有再改動的驗證可以採用；沒附結果的、驗證後程式又改過的，以及上游沒驗到的，由你實際執行。上游審查列為必須修、但還沒處理的項目，算不符合。\n\n- 全部符合：呼叫 submit_handoff，寫下每一條的結果和依據，再交給使用者決定是否合併。\n- 有不符合：呼叫 send_back，理由寫清楚哪一條沒過、實際看到什麼、應該變成怎樣。不要自己修改。\n- 不符合但沒有 send_back 可用（已達退回上限）：呼叫 submit_handoff，把沒過的項目列在未完成，讓使用者決定。",
-      "en": "Check the work against each acceptance criterion in the handoffs. If there are none, judge by the task description. Do not rely on what earlier steps claim: read the actual changes with git, and check for changes outside the scope and for items marked as open.\n\nVerifying is yours, as no separate test step comes before you: run the full tests and build once, if the project has them; for a bug fix, follow the steps to reproduce again; verify the most important criteria yourself, using the feature when needed, and try edge and error cases. For the other criteria, an earlier step's verification that comes with its commands and results, with no code change after it, may stand. Run the rest yourself: verification without results, verification the code changed after, and criteria no one verified. A must-fix item from an earlier review that is still unhandled counts as a fail.\n\n- All pass: call submit_handoff with each criterion's result and evidence. The user then decides whether to merge.\n- Any fail: call send_back. State which criterion failed, what you saw and what it should be. Do not fix it yourself.\n- Any fail but send_back is unavailable (the send-back limit is reached): call submit_handoff and list the failed items as open, so the user decides.",
-      "zh-Hans": "逐条检查成果是否符合上游交接里的验收条件；上游没写就依任务说明判断。不要只看上游的说法：用 git 读实际的改动，也检查有没有超出范围的改动，以及上光标记未完成的项目。\n\n实际验证由你负责，前面没有另外的测试步骤：跑一次完整的测试和构建（项目有的话）；修 Bug 的任务照重现步骤再走一次；最关键的条件亲自验，需要时实际操作功能，也试边界与错误情况。其他条件，上游附了命令和结果、之后代码没有再改动的验证可以采用；没附结果的、验证后代码又改过的，以及上游没验到的，由你实际执行。上游审查列为必须修、但还没处理的项目，算不符合。\n\n- 全部符合：调用 submit_handoff，写下每一条的结果和依据，再交给用户决定是否合并。\n- 有不符合：调用 send_back，理由写清楚哪一条没过、实际看到什么、应该变成怎样。不要自己修改。\n- 不符合但没有 send_back 可用（已达退回上限）：调用 submit_handoff，把没过的项目列在未完成，让用户决定。",
-      "ja": "引き継ぎにある受け入れ条件を一つずつ確認する。条件がなければタスクの説明で判断する。前のステップの主張をうのみにせず、git で実際の変更を読み、範囲外の変更と未解決とされた項目を確認する。\n\nこの前に別のテストステップはないので、検証はあなたの仕事である。プロジェクトにテストとビルドがあれば一通り実行する。バグ修正なら再現手順をもう一度たどる。最も重要な条件は、必要なら機能を実際に使って自分で検証し、境界やエラーのケースも試す。ほかの条件は、前のステップの検証にコマンドと結果が付いていて、その後コードが変わっていなければ、それを採用してよい。結果のない検証、その後コードが変わった検証、誰も検証していない条件は自分で実行する。前のレビューの必須修正項目が未対応のままなら不合格とする。\n\n- すべて合格：各条件の結果と根拠を添えて submit_handoff を呼ぶ。マージするかはユーザーが決める。\n- 不合格がある：send_back を呼ぶ。どの条件が不合格か、何を見たか、どうあるべきかを書く。自分では直さない。\n- 不合格があるが send_back が使えない（差し戻しの上限に達した）：submit_handoff を呼び、不合格の項目を未解決として挙げ、ユーザーが判断できるようにする。",
-      "ko": "인계에 있는 인수 기준을 하나씩 확인하세요. 기준이 없으면 작업 설명으로 판단합니다. 앞 단계의 주장을 그대로 믿지 말고 git으로 실제 변경을 읽고, 범위를 벗어난 변경과 미해결로 표시된 항목을 확인하세요.\n\n앞에 별도의 테스트 단계가 없으므로 검증은 당신의 몫입니다. 프로젝트에 테스트와 빌드가 있으면 전체를 한 번 실행하세요. 버그 수정이라면 재현 단계를 다시 따라 해 보세요. 가장 중요한 기준은 필요하면 기능을 직접 써 보며 스스로 검증하고, 경계와 오류 상황도 시도하세요. 나머지 기준은 앞 단계의 검증에 명령과 결과가 함께 있고 그 뒤 코드가 바뀌지 않았다면 그대로 인정해도 됩니다. 결과 없는 검증, 이후 코드가 바뀐 검증, 아무도 검증하지 않은 기준은 직접 실행하세요. 앞선 리뷰의 필수 수정 항목이 아직 처리되지 않았다면 실패로 봅니다.\n\n- 모두 통과: 각 기준의 결과와 근거를 담아 submit_handoff를 호출하세요. 병합 여부는 사용자가 정합니다.\n- 하나라도 실패: send_back을 호출하세요. 어떤 기준이 실패했는지, 무엇을 보았는지, 어떻게 되어야 하는지 적으세요. 직접 고치지 마세요.\n- 실패가 있지만 send_back을 쓸 수 없음(되돌려 보내기 한도 도달): submit_handoff를 호출하고 실패한 항목을 미해결로 나열해 사용자가 결정하게 하세요."
-    }
-  },
-  "talk": {
-    "zh": "讀過上游的交接，也看下一步需要什麼，和使用者談到下一步可以直接動手為止。\n\n- 先用幾句話說明你對現況的理解，再提問。一次問幾個最影響結果的問題，可以附上選項和你的建議。\n- 要談定的事：目標、範圍和不做的事、驗收條件，以及下一步需要知道的資訊。\n- 使用者沒談到的不要自己假設，列為待確認。\n\n每次回覆的最後都整理一次目前的結論、完整的驗收條件和待確認事項：討論結束時，你最後一則回覆會原文交給下一步。",
-    "en": "Read the handoffs and what the next step needs, then talk with the user until the next step can start.\n\n- First say in a few sentences how you understand the situation, then ask. Ask the few questions that most affect the result, with options and your recommendation where useful.\n- Settle: the goal, scope and exclusions, acceptance criteria, and what the next step needs to know.\n- Do not assume anything the user has not discussed. List it as open.\n\nEnd every reply with the current conclusions, the complete acceptance criteria and the open items: when the discussion ends, your last reply goes to the next step word for word.",
-    "zh-Hans": "读过上游的交接，也看下一步需要什么，和用户谈到下一步可以直接动手为止。\n\n- 先用几句话说明你对现况的理解，再提问。一次问几个最影响结果的问题，可以附上选项和你的建议。\n- 要谈定的事：目标、范围和不做的事、验收条件，以及下一步需要知道的信息。\n- 用户没谈到的不要自己假设，列为待确认。\n\n每次回复的最后都整理一次目前的结论、完整的验收条件和待确认事项：讨论结束时，你最后一条回复会原文交给下一步。",
-    "ja": "引き継ぎと次のステップに必要なことを読み、次のステップを始められるまでユーザーと話し合う。\n\n- まず状況の理解を数文で述べてから質問する。結果を最も左右する少数の質問をし、役立つ場合は選択肢とおすすめを添える。\n- 目的、範囲と除外、受け入れ条件、次のステップが知るべきことを固める。\n- ユーザーと話していないことを前提にしない。未解決として挙げる。\n\n毎回の返信の最後に、現時点の結論、受け入れ条件の全文、未解決の項目を書く。ディスカッションが終わると、最後の返信がそのまま次のステップに渡される。",
-    "ko": "인계와 다음 단계에 필요한 것을 읽고, 다음 단계를 시작할 수 있을 때까지 사용자와 논의하세요.\n\n- 먼저 상황을 어떻게 이해했는지 몇 문장으로 말한 뒤 질문하세요. 결과에 가장 큰 영향을 주는 몇 가지 질문만 하고, 도움이 되면 선택지와 추천을 함께 제시하세요.\n- 목표, 범위와 제외 사항, 인수 기준, 다음 단계가 알아야 할 것을 확정하세요.\n- 사용자와 논의하지 않은 것은 가정하지 마세요. 미해결로 나열하세요.\n\n모든 답장 끝에 현재까지의 결론, 인수 기준 전체, 미해결 항목을 적으세요. 논의가 끝나면 마지막 답장이 그대로 다음 단계로 전달됩니다."
-  },
   "blueprints": [
     {
       "id": "preset-airport",

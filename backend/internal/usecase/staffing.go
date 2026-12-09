@@ -19,7 +19,7 @@ import (
 // ---------- copying employees between islands ----------
 //
 // An employee is copied from a paired computer to this island's staffing agency: the other computer exports who they
-// are and how they work (ExportReplica), and this one hires someone new from that (CopyReplica), with their own notes. Their tasks,
+// are and how they work (ExportReplica), and this one hires someone new from that (CopyReplica), with their own notes. Their
 // chats, company, the company's notes and credentials never leave, and the employee there stays as they were.
 
 // Skill copy modes: SkillsSource keeps where the skills come from (a Git source is read again here; a folder on the
@@ -48,7 +48,7 @@ type ReplicaExport struct {
 	Packs     []ExportPack    `json:"packs"`
 	// Files are the skills' files, only when asked for.
 	Files []ExportSkill `json:"files,omitempty"`
-	// Memory is their own notes, without the tasks and chats they came from, which stay on the other island. An
+	// Memory is their own notes, without the chats they came from, which stay on the other island. An
 	// island from before notes were copied sends none.
 	Memory []model.MemoryEntry `json:"memory,omitempty"`
 }
@@ -125,7 +125,7 @@ func (e *Engine) ExportReplica(ctx context.Context, id string, files bool) (Repl
 	if r != nil {
 		out = ReplicaExport{Name: r.Name, Look: r.Look, Model: r.Model, Effort: r.Effort, Packs: []ExportPack{}, Memory: []model.MemoryEntry{}}
 		for _, m := range r.Memory {
-			m.TaskID, m.ChatID = "", ""
+			m.ChatID = ""
 			out.Memory = append(out.Memory, m)
 		}
 	}
@@ -419,7 +419,7 @@ func (e *Engine) CopyReplica(x ReplicaExport, o CopyOptions) (CopyResult, error)
 				continue
 			}
 			// ids are numbered on each island: the other's could be one already given here
-			m.ID, m.TaskID, m.ChatID, m.By = e.uid("mem"), "", "", ""
+			m.ID, m.ChatID, m.By = e.uid("mem"), "", ""
 			r.Memory = append(r.Memory, m)
 		}
 		missing := []string{}

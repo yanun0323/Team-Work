@@ -2,12 +2,12 @@
 // simulator's stand-in for the backend's growing them (backend/internal/usecase/landmarks.go).
 
 import { canPlace, dockFace, layoutTown, PLOT_CELLS, STAFFING_SPOT, type LandmarkInput, type Spot } from '../layout'
-import { LANDMARK_KINDS, type Landmark, type LandmarkKind, type World } from './domain/types'
+import { LANDMARK_KINDS, repliesIn, type Landmark, type LandmarkKind, type World } from './domain/types'
 
 /** The milestones that grow each landmark, stage by stage. Keep in step with landmarkSteps in the backend. */
 export const STEPS: Record<LandmarkKind, readonly number[]> = {
-  // finished tasks: a small park, then medium, then large
-  park: [10, 50, 200],
+  // employees' replies in the companies' chats: a small park, then medium, then large
+  park: [100, 1000, 10000],
   // days in use: a hill, then a lookout on it
   hill: [7, 30],
   // chats: a fountain, then a lake with a wooden bridge
@@ -18,7 +18,7 @@ export const STEPS: Record<LandmarkKind, readonly number[]> = {
   clock: [365],
 }
 
-/** The finished tasks that grow the park: small, then medium, then large. */
+/** The replies that grow the park: small, then medium, then large. */
 export const PARK_STEPS = STEPS.park
 
 /** A landmark's road, as the profile shows it: the milestones that grow it, and how far the user has got along them. */
@@ -26,7 +26,7 @@ export interface LandmarkRoad {
   kind: LandmarkKind
   /** The stage it has reached, 0 before it appears. */
   stage: number
-  /** The count its milestones go by now, such as tasks finished. */
+  /** The count its milestones go by now, such as replies employees wrote. */
   value: number
   /** The counts that grow each stage, in order. */
   steps: number[]
@@ -55,12 +55,11 @@ const daysBetween = (since: number, now: number) => (since > 0 ? Math.max(1, Mat
 function values(w: World): Record<LandmarkKind, number> {
   // a world made up only in part, as a test's, counts what it has
   const chats = Object.values(w.chats ?? {})
-  const tasks = Object.values(w.tasks ?? {})
-  const starts = [...tasks.map((t) => t.createdAt), ...chats.flatMap((c) => (c.messages ?? []).map((m) => m.at))].filter((t) => t > 0)
+  const starts = chats.flatMap((c) => (c.messages ?? []).map((m) => m.at)).filter((t) => t > 0)
   // the simulator keeps its own clock
   const days = daysBetween(starts.length ? Math.min(...starts) : 0, w.now)
   return {
-    park: tasks.filter((t) => t.stage === 'done').length,
+    park: chats.reduce((n, c) => (c.teamId ? n + repliesIn(c) : n), 0),
     hill: days,
     pond: chats.length,
     dock: Object.keys(w.teams ?? {}).length,

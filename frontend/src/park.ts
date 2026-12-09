@@ -1,5 +1,5 @@
-// The park the island grows by itself as tasks are finished (backend/internal/usecase/landmarks.go): small, then
-// medium, then large, from the middle of its ground outward. Its ground, as large as a company's plot, is kept for it
+// The park the island grows by itself as employees reply in the companies' chats (backend/internal/usecase/landmarks.go):
+// small, then medium, then large, from the middle of its ground outward. Its ground, as large as a company's plot, is kept for it
 // from the start. What stands where, in cells from the ground's corner; pure data, no three.js.
 
 import type { Prop, Rect } from './layout'

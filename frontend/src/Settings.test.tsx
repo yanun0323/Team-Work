@@ -4,7 +4,7 @@ import { expect, it, vi } from 'vitest'
 import { version } from '../package.json'
 import { useStore } from './core/store'
 import { createAirportChat } from './core/domain/sim'
-import { airportTabOr, DEFAULT_PREFS, ISLAND_PREFS, ordered, showDebug, splitPrefs, type AirportTab, usePrefs } from './prefs'
+import { airportTabOr, DEFAULT_PREFS, ISLAND_PREFS, showDebug, splitPrefs, type AirportTab, usePrefs } from './prefs'
 import { AdvancedSection, ChatTitleFields, CompactSection, PrefsPage, QuitTool, Settings, ReloadSettings, ResetSettings, SystemSection } from './Settings'
 
 it('is a drawer headed as the airport, its model providers listed under the first tab', () => {
@@ -25,9 +25,7 @@ it('is a drawer headed as the airport, its model providers listed under the firs
 })
 
 it('starts with every preference on and the newest log line first', () => {
-  expect(DEFAULT_PREFS).toEqual({ muteInBackground: true, systemNotices: true, musicStyle: 'bossa', soundNotice: true, soundOpenTeam: true, soundOpenAirport: true, soundOpenTower: true, soundOpenStaffing: true, soundWaves: true, musicVolume: 50, effectsVolume: 100, musicMuted: false, effectsMuted: false, soundTakeoff: true, soundLanding: true, soundFlyover: true, soundUI: true, logOrder: 'newestFirst', detail: true, shadows: true, crowd: true, planes: true, clouds: true, daylight: 'minecraft', keepTerminals: false, debug: false, wideSheets: false, mapClick: 'sheets', autoView: 'panZoom', busyAnimation: 'money', zoomSensitivity: 100, idleFollow: 15, idleFollowTarget: 'map', terminalCommand: '', defaultTab: 'tasks', defaultAirportTab: 'providers', autoTab: 'chats', chatTitleModel: '', chatTitleEffort: '', imageProvider: '', imageModel: '', codexSkills: true, claudeSkills: true, hiddenBlueprints: [], hiddenWorkflows: [], compact1M: 40, compact256K: 90, compact128K: 95, compactSmall: 95, semanticSearch: false, codeMode: true })
-  expect(ordered([1, 2, 3], 'newestFirst')).toEqual([3, 2, 1])
-  expect(ordered([1, 2, 3], 'newestLast')).toEqual([1, 2, 3])
+  expect(DEFAULT_PREFS).toEqual({ muteInBackground: true, systemNotices: true, musicStyle: 'bossa', soundNotice: true, soundOpenTeam: true, soundOpenAirport: true, soundOpenTower: true, soundOpenStaffing: true, soundWaves: true, musicVolume: 50, effectsVolume: 100, musicMuted: false, effectsMuted: false, soundTakeoff: true, soundLanding: true, soundFlyover: true, soundUI: true, detail: true, shadows: true, crowd: true, planes: true, clouds: true, daylight: 'minecraft', keepTerminals: false, debug: false, wideSheets: false, mapClick: 'sheets', autoView: 'panZoom', busyAnimation: 'money', zoomSensitivity: 100, idleFollow: 15, idleFollowTarget: 'map', terminalCommand: '', defaultTab: 'chats', defaultAirportTab: 'providers', autoTab: 'chats', chatTitleModel: '', chatTitleEffort: '', imageProvider: '', imageModel: '', codexSkills: true, claudeSkills: true, hiddenBlueprints: [], compact1M: 40, compact256K: 90, compact128K: 95, compactSmall: 95, semanticSearch: false, codeMode: true })
 })
 
 it("enables the script tool by default as the island's own setting", () => {
@@ -59,8 +57,6 @@ it('leaves the power button to the app', () => {
   expect(renderToStaticMarkup(<Settings leaving={false} onGone={() => {}} />)).not.toContain('aria-label="檢查更新"')
 })
 
-
-
 it('offers a keyboard-accessible reload action with persistent announcement regions', () => {
   const html = renderToStaticMarkup(<ReloadSettings />)
   expect(html).toContain('<button type="button" class="fx-save">重新載入設定</button>')
@@ -74,15 +70,17 @@ it('ends the settings page with the reset button', () => {
   expect(renderToStaticMarkup(<PrefsPage />)).toContain('>重設回預設值</button></div></div>')
 })
 
-it('opens a company on the chosen tab, or on 任務 where that tab does not exist', () => {
+it('opens a company on the chosen tab, or on 對話 where that tab does not exist, as 任務 no longer does', () => {
   expect(tabOr('crew')).toBe('crew')
-  expect(tabOr('nope' as Tab)).toBe('tasks')
+  expect(tabOr('nope' as Tab)).toBe('chats')
+  expect(tabOr('tasks' as Tab)).toBe('chats')
 })
 
 it('opens the airport on the chosen tab, or on 模型供應商 where that tab does not exist', () => {
   expect(airportTabOr('prefs')).toBe('prefs')
   expect(airportTabOr('about' as AirportTab)).toBe('providers')
   expect(airportTabOr('nope' as AirportTab)).toBe('providers')
+  expect(airportTabOr('flows' as AirportTab)).toBe('providers')
 })
 
 it('lists the settings groups in order, with the general ones first', () => {
@@ -94,7 +92,6 @@ it('lists the settings groups in order, with the general ones first', () => {
   expect(at('預設公司頁面')).toBeLessThan(at('>功能<'))
   expect(at('>功能<')).toBeLessThan(at('>遊戲物件<'))
 })
-
 
 it('offers sound inside preferences, not as an airport tab with separate labeled volumes and effect switches', () => {
   expect(airportTabOr('sound' as AirportTab)).toBe('prefs')
@@ -221,24 +218,6 @@ it('sets how full a chat may get by the size of its model, and offers the defaul
     Object.assign(usePrefs.getInitialState(), { compact1M: 40 })
   }
 })
-
-it('opens the first group of task blueprints and folds the rest, each closed one saying how many it holds', () => {
-  const set = (p: Partial<typeof DEFAULT_PREFS>) => { usePrefs.setState(p); Object.assign(usePrefs.getInitialState(), usePrefs.getState()) }
-  set({ defaultAirportTab: 'flows', autoTab: 'off' })
-  try {
-    const html = renderToStaticMarkup(<Settings leaving={false} onGone={() => {}} />)
-    const heads = [...html.matchAll(/<button type="button" class="fx-fold" aria-expanded="(true|false)"[^>]*>(.*?)<\/button>/g)]
-    expect(heads.length).toBeGreaterThan(1)
-    expect(heads.map((m) => m[1])).toEqual(['true', ...heads.slice(1).map(() => 'false')])
-    expect(heads[0][2]).not.toContain('fx-fold-count')
-    for (const m of heads.slice(1)) expect(m[2]).toMatch(/<span class="fx-fold-count">\d+<\/span>/)
-    // a folded group draws none of its flows
-    expect(html.match(/class="fx-fold-body" hidden=""><\/div>/g)).toHaveLength(heads.length - 1)
-  } finally {
-    set({ defaultAirportTab: 'providers', autoTab: 'chats' })
-  }
-})
-
 
 it('offers the idle camera target next to the idle delay, defaulting to map people only', () => {
   const html = renderToStaticMarkup(<PrefsPage />)

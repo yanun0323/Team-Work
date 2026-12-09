@@ -1,4 +1,4 @@
-// A box to write in, for a chat or a task. A word starting with "#", "$" where there are employees or at the airport, or "@" where
+// A box to write in, for a chat. A word starting with "#", "$" where there are employees or at the airport, or "@" where
 // there are people to mention, opens a list; at the airport "#" offers the user's home folder: arrows move, Tab, Enter or
 // a click picks, Esc closes. With nothing to pick, Enter sends if there is onSend, else it starts a new line, and Tab indents the lines.
 // Shift+Tab outdents them. Tab moves the focus only out of an empty box. Esc does not close the sheet under a draft.

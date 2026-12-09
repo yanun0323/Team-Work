@@ -78,7 +78,7 @@ func TestSemanticSearchToolFallsBackToKeywords(t *testing.T) {
 	dir := t.TempDir()
 	exec.Command("git", "init", "-q", dir).Run()
 	os.WriteFile(filepath.Join(dir, "a.go"), []byte("package a\n// toucan feeding schedule\n"), 0o644)
-	tool := SemanticSearch{Service: on, Task: "task-1", Replica: "r"}
+	tool := SemanticSearch{Service: on, Chat: "chat-1", Replica: "r"}
 	r := tool.Run(context.Background(), dir, json.RawMessage(`{"query":"toucan schedule","limit":5}`))
 	if r.IsError {
 		t.Fatal(r.Text)

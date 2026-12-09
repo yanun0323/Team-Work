@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { effortsOf } from '../../crew'
-import { blueprintList, flowList, hireList } from '../model'
+import { blueprintList, hireList } from '../model'
 import type { LocalSkills, World } from '../domain/types'
 import { seedWorld } from './seed'
 import { AIRPORT_BLUEPRINT, isLocked } from './presets'
 import { OFFICIAL_SOURCE, sourceOfId } from '../domain/sources'
-import { deleteSource, duplicateWorkflow, setLanguage } from '../domain/sim'
+import { deleteSource, setLanguage } from '../domain/sim'
 
 describe('presets', () => {
   const blueprints = (w: World) => Object.values(w.blueprints).filter((b) => sourceOfId(b.id) === OFFICIAL_SOURCE)
@@ -19,7 +19,6 @@ describe('presets', () => {
     setLanguage(w, 'en')
     expect(w.blueprints['team-work--product'].name).toBe('Feature Planner')
     expect(w.blueprints['team-work--product'].prompt).toContain("company's feature planner")
-    expect(w.workflows['team-work--feature'].name).toBe('Feature development')
   })
 
   it('have every text in both languages', () => {
@@ -30,9 +29,6 @@ describe('presets', () => {
       if (!isLocked(id)) continue
       expect(b.prompt).not.toMatch(/[\u4e00-\u9fff]/)
       expect(zh.blueprints[id].prompt).toMatch(/[\u4e00-\u9fff]/)
-    }
-    for (const n of Object.values(w.workflows).filter((f) => isLocked(f.id)).flatMap((f) => f.nodes)) {
-      expect(`${n.name} ${n.prompt}`).not.toMatch(/[\u4e00-\u9fff]/)
     }
   })
 
@@ -69,36 +65,6 @@ describe('presets', () => {
     expect(deleteSource(w, w.blueprints['team-work--poteto'].skills[0].sourceId!)).toBe(false)
   })
 
-  it('start where they do the work, join every step up, and run side by side where drawn', () => {
-    const feature = seedWorld().workflows['team-work--feature']
-    expect(feature.nodes.some((n) => n.name === '整理需求')).toBe(false)
-    const starts = feature.nodes.filter((n) => !feature.edges.some((e) => e.to === n.id))
-    expect(starts.map((n) => n.name)).toEqual(['撰寫規格'])
-    const at = (name: string) => feature.nodes.find((n) => n.name === name)!.pos
-    expect(at('後端開發').y).toBe(at('前端開發').y)
-    // the source still writes sendBack on its steps; the flow does not keep it
-    for (const n of feature.nodes) expect('sendBack' in n).toBe(false)
-  })
-
-  it('copy as shown, and a copy stays as it was while what the app wrote follows the language', () => {
-    const w = seedWorld()
-    const copy = duplicateWorkflow(w, 'team-work--feature')!
-    expect(isLocked(copy.id)).toBe(false)
-    expect(copy.name).toBe('功能開發-1')
-    setLanguage(w, 'en')
-    const shown = w.workflows[copy.id]
-    expect(shown.name).toBe('功能開發-1')
-    expect(shown.nodes.map((n) => n.name)).toContain('撰寫規格')
-  })
-
-  it('put a step still named and told as the start template, or an old flow\'s first step, into the language', () => {
-    const w = seedWorld()
-    const wf = w.workflows['wf-bugfix']
-    setLanguage(w, 'en')
-    expect(wf.nodes.find((n) => n.id === 'b-start')!.name).toBe('Clarify requirements')
-    expect(wf.nodes.find((n) => n.id === 'b-start')!.prompt).toContain('next step can act')
-    expect(wf.nodes.find((n) => n.id === 'b-fix')!.name).toBe('修正')
-  })
 })
 
 describe('own first', () => {
@@ -110,24 +76,23 @@ describe('own first', () => {
     expect(ids.findIndex((id) => sourceOfId(id) === OFFICIAL_SOURCE)).toBeGreaterThan(ids.findLastIndex((id) => !isLocked(id)))
     expect(ids.at(-1)).toBe(AIRPORT_BLUEPRINT)
     expect(hireList(w).map((b) => b.id)).toEqual(ids.slice(0, -1))
-    expect(flowList(w).slice(-4).map((f) => f.id).sort()).toEqual(['team-work--bugfix', 'team-work--feature', 'team-work--review', 'team-work--small'])
   })
 })
 
-describe('flowList', () => {
-  it('lists flows in the order they were made, not by id text', () => {
-    const wf = (id: string) => ({ id, name: id, nodes: [], edges: [] })
-    const w = { workflows: { 'wf-12': wf('wf-12'), 'wf-9': wf('wf-9') } } as unknown as World
-    expect(flowList(w).map((x) => x.id)).toEqual(['wf-9', 'wf-12'])
+describe('blueprintList', () => {
+  it('lists blueprints in the order they were made, not by id text', () => {
+    const bp = (id: string) => ({ id, name: id })
+    const w = { blueprints: { 'bp12': bp('bp12'), 'bp9': bp('bp9') } } as unknown as World
+    expect(blueprintList(w).map((x) => x.id)).toEqual(['bp9', 'bp12'])
   })
 
-  it('lists a source\'s flows by the order their files give, then those giving none by name', () => {
-    const wf = (id: string, name: string, order?: number) => ({ id, name, nodes: [], edges: [], ...(order !== undefined && { order }) })
-    const w = { workflows: {
-      'src-1--a': wf('src-1--a', 'Alpha'), 'src-1--b': wf('src-1--b', 'Beta', 2), 'src-1--c': wf('src-1--c', 'Gamma', -1),
-      'src-1--d': wf('src-1--d', 'Delta'), 'src-1--e': wf('src-1--e', 'Echo', 0.5), 'wf-1': wf('wf-1', 'Mine', -9),
+  it('lists a source\'s blueprints by the order their files give, then those giving none by name', () => {
+    const bp = (id: string, name: string, order?: number) => ({ id, name, ...(order !== undefined && { order }) })
+    const w = { blueprints: {
+      'src-1--a': bp('src-1--a', 'Alpha'), 'src-1--b': bp('src-1--b', 'Beta', 2), 'src-1--c': bp('src-1--c', 'Gamma', -1),
+      'src-1--d': bp('src-1--d', 'Delta'), 'src-1--e': bp('src-1--e', 'Echo', 0.5), 'bp1': bp('bp1', 'Mine', -9),
     } } as unknown as World
-    expect(flowList(w).map((x) => x.id)).toEqual(['wf-1', 'src-1--c', 'src-1--e', 'src-1--b', 'src-1--a', 'src-1--d'])
+    expect(blueprintList(w).map((x) => x.id)).toEqual(['bp1', 'src-1--c', 'src-1--e', 'src-1--b', 'src-1--a', 'src-1--d'])
   })
 })
 
@@ -146,7 +111,6 @@ describe('thinking levels', () => {
     expect(effortsOf(w, model)).toEqual(['default', 'low'])
   })
 })
-
 
 it('offers fallback thinking levels only for compatible models without metadata', () => {
   const w = seedWorld()

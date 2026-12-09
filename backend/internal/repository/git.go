@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io/fs"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,7 +16,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/yanun0323/Team-Work/internal/model"
 )
@@ -290,333 +288,26 @@ func (g *Git) Ignored(ctx context.Context, folder string, paths []string) map[st
 	return ignored
 }
 
-// Worktree makes dir a tree on a new branch from target, or leaves the tree already there. Once begun it is finished
-// even when ctx is cancelled: git killed partway leaves the branch made with no tree on it, and no one could make the
-// tree on that branch after. Whoever takes the step over waits on the lock and finds the tree whole, ignored files
-// carried over from the project folder too.
-func (g *Git) Worktree(ctx context.Context, folder, dir, branch, target string) error {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), worktreeTimeout)
-	defer cancel()
-	defer g.lock(folder)()
-	if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
-		return nil
-	}
-	if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
-		return err
-	}
-	if _, err := git(ctx, folder, "worktree", "add", "-b", branch, dir, target); err != nil {
-		return err
-	}
-	g.carryIgnored(ctx, folder, dir)
-	return nil
-}
-
-// ReadFile takes the file from git's history, not the work tree, so it still reads after a merge removed the tree.
-func (g *Git) ReadFile(ctx context.Context, folder, commit, path string) (string, error) {
-	object := commit + ":" + path
-	size, err := git(ctx, folder, "cat-file", "-s", object)
-	if err != nil {
-		return "", model.Errorf(model.CodeInvalid, "這次交接的版本裡沒有 %s", path)
-	}
-	if n, err := strconv.Atoi(size); err != nil || n > maxReadFile {
-		return "", model.Errorf(model.CodeInvalid, "%s 太大，請到專案資料夾打開", path)
-	}
-	text, err := git(ctx, folder, "cat-file", "blob", object)
-	if err != nil {
-		return "", model.Errorf(model.CodeInvalid, "這次交接的版本裡沒有 %s", path)
-	}
-	if strings.IndexByte(text, 0) >= 0 || !utf8.ValidString(text) {
-		return "", model.Errorf(model.CodeInvalid, "%s 不是文字檔，請到專案資料夾打開", path)
-	}
-	return text, nil
-}
-
-// Diff is a text file at commit line by line against the same file at base, every line kept. It is nil when base has
-// no such file, as then every line is new.
-func (g *Git) Diff(ctx context.Context, folder, base, commit, path string) ([]model.DiffLine, error) {
-	after, err := g.ReadFile(ctx, folder, commit, path)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := git(ctx, folder, "cat-file", "-e", base+":"+path); err != nil {
-		return nil, nil
-	}
-	before, err := g.ReadFile(ctx, folder, base, path)
-	if err != nil {
-		return nil, err
-	}
-	// context as long as both files keeps every unchanged line, in one hunk
-	whole := fmt.Sprintf("--unified=%d", strings.Count(before, "\n")+strings.Count(after, "\n")+2)
-	out, err := gitRaw(ctx, folder, "diff", "--no-color", "--no-ext-diff", "--no-textconv", whole, base+":"+path, commit+":"+path)
-	if err != nil {
-		return nil, err
-	}
-	if out == "" {
-		lines := []model.DiffLine{}
-		for _, text := range strings.Split(after, "\n") {
-			lines = append(lines, model.DiffLine{Op: model.DiffSame, Text: text})
-		}
-		return lines, nil
-	}
-	lines, body := []model.DiffLine{}, false
-	for _, l := range strings.Split(strings.TrimSuffix(out, "\n"), "\n") {
-		if strings.HasPrefix(l, "@@") {
-			body = true
-			continue
-		}
-		if !body || l == "" {
-			continue
-		}
-		switch l[0] {
-		case ' ':
-			lines = append(lines, model.DiffLine{Op: model.DiffSame, Text: l[1:]})
-		case '+':
-			lines = append(lines, model.DiffLine{Op: model.DiffAdd, Text: l[1:]})
-		case '-':
-			lines = append(lines, model.DiffLine{Op: model.DiffDel, Text: l[1:]})
-		}
-	}
-	return lines, nil
-}
-
-// ReadImage takes a picture from git's history the same way, with its media type; anything else is refused.
-func (g *Git) ReadImage(ctx context.Context, folder, commit, path string) ([]byte, string, error) {
-	object := commit + ":" + path
-	size, err := git(ctx, folder, "cat-file", "-s", object)
-	if err != nil {
-		return nil, "", model.Errorf(model.CodeInvalid, "這次交接的版本裡沒有 %s", path)
-	}
-	if n, err := strconv.Atoi(size); err != nil || n > maxReadImage {
-		return nil, "", model.Errorf(model.CodeInvalid, "%s 太大，請到專案資料夾打開", path)
-	}
-	// git() trims its output, which would cut a picture's bytes
-	bin, err := tool.path(ctx)
-	if err != nil {
-		return nil, "", err
-	}
-	cmd := exec.CommandContext(ctx, bin, "cat-file", "blob", object)
-	cmd.Dir = folder
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
-	data, err := cmd.Output()
-	if err != nil {
-		return nil, "", model.Errorf(model.CodeInvalid, "這次交接的版本裡沒有 %s", path)
-	}
-	switch kind := http.DetectContentType(data); kind {
-	case "image/png", "image/jpeg", "image/gif", "image/webp":
-		return data, kind, nil
-	}
-	return nil, "", model.Errorf(model.CodeInvalid, "%s 不是圖片，請到專案資料夾打開", path)
-}
-
-// Commit commits everything in the work tree as the user of this repo, and returns HEAD. Nothing to commit is no failure.
-func (g *Git) Commit(ctx context.Context, dir, message string) (string, error) {
-	defer g.lock(dir)()
-	if _, err := git(ctx, dir, "add", "-A"); err != nil {
-		return "", err
-	}
-	if _, err := git(ctx, dir, "diff", "--cached", "--quiet"); err != nil {
-		if _, err := git(ctx, dir, "commit", "-m", message); err != nil {
-			return "", orNoIdentity(err)
-		}
-	}
-	return git(ctx, dir, "rev-parse", "--short", "HEAD")
-}
-
-// MergeTarget brings target into the work tree. The message names only target, never a branch of the app's own, so
-// the history reads like the user merging their own branch.
-func (g *Git) MergeTarget(ctx context.Context, dir, target string) (bool, error) {
-	defer g.lock(dir)()
-	if _, err := git(ctx, dir, "rev-parse", "-q", "--verify", "MERGE_HEAD"); err == nil {
-		return true, nil // an earlier try left it open
-	}
-	// worded as git words a merge into the branch it is on, which names no branch but the one merged
-	if _, err := git(ctx, dir, "merge", "--no-edit", "-m", "Merge branch '"+target+"'", target); err == nil {
+// DropWorktree takes away a work tree the app made for a task before tasks were removed, when it holds no change
+// left uncommitted (files git ignores, such as installed packages, do not count). Its branch stays, with every commit
+// on it. removed is false when dir is no work tree or has such changes, which are left for the user.
+func (g *Git) DropWorktree(ctx context.Context, dir string) (removed bool, err error) {
+	if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
 		return false, nil
-	} else if unmerged, _ := git(ctx, dir, "diff", "--name-only", "--diff-filter=U"); unmerged == "" {
-		if !exists(ctx, dir, target) {
-			return false, &model.MergeBlocked{Kind: model.MergeNoTarget, Err: err}
-		}
-		if files := inTheWay(ctx, dir, "HEAD", target); len(files) > 0 {
-			return false, &model.MergeBlocked{Kind: model.MergeWorktreeDirty, Files: files, Err: err}
-		}
-		return false, orNoIdentity(err)
+	}
+	common, err := git(ctx, dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if err != nil {
+		return false, err
+	}
+	if status, err := git(ctx, dir, "status", "--porcelain", "--untracked-files=all"); err != nil || status != "" {
+		return false, err
+	}
+	defer g.lock(common)()
+	// without --force git itself refuses a tree that changed since
+	if _, err := git(ctx, common, "worktree", "remove", dir); err != nil {
+		return false, err
 	}
 	return true, nil
-}
-
-// exists is whether ref names a commit.
-func exists(ctx context.Context, dir, ref string) bool {
-	_, err := git(ctx, dir, "rev-parse", "-q", "--verify", ref+"^{commit}")
-	return err == nil
-}
-
-// inTheWay lists the files of dir with changes not committed, untracked ones too, that bringing in what changed from
-// base to the side of from would overwrite: what git refuses a merge for. It reads, never touches, the files.
-func inTheWay(ctx context.Context, dir, base, from string) []string {
-	status, err := gitRaw(ctx, dir, "status", "--porcelain", "-z", "--untracked-files=all")
-	if err != nil || status == "" {
-		return nil
-	}
-	dirty := map[string]bool{}
-	fields := strings.Split(status, "\x00")
-	for i := 0; i < len(fields); i++ {
-		f := fields[i]
-		if len(f) < 4 {
-			continue
-		}
-		dirty[f[3:]] = true
-		if f[0] == 'R' || f[0] == 'C' { // the name it had follows
-			i++
-			if i < len(fields) {
-				dirty[fields[i]] = true
-			}
-		}
-	}
-	changed, err := gitRaw(ctx, dir, "diff", "--name-only", "-z", base+"..."+from)
-	if err != nil {
-		return nil
-	}
-	var files []string
-	for _, name := range strings.Split(changed, "\x00") {
-		if name != "" && dirty[name] {
-			files = append(files, name)
-		}
-	}
-	return files
-}
-
-func (g *Git) FinishMerge(ctx context.Context, dir string) error {
-	defer g.lock(dir)()
-	// git cannot tell: a file stays "unmerged" until added, and adding it marks it resolved whatever is in it
-	if _, err := git(ctx, dir, "add", "-A"); err != nil {
-		return err
-	}
-	changed, err := git(ctx, dir, "diff", "--cached", "--name-only", "--diff-filter=d")
-	if err != nil {
-		return err
-	}
-	var marked []string
-	for _, name := range strings.Split(changed, "\n") {
-		raw, err := os.ReadFile(filepath.Join(dir, name))
-		if name != "" && err == nil && conflictMarks.Match(raw) {
-			marked = append(marked, name)
-		}
-	}
-	if len(marked) > 0 {
-		return &model.MergeBlocked{Kind: model.MergeUnresolved, Files: marked, Err: model.Errorf(model.CodeConflict, "還有檔案沒解完衝突：%s", strings.Join(marked, ", "))}
-	}
-	if _, err := git(ctx, dir, "rev-parse", "-q", "--verify", "MERGE_HEAD"); err != nil {
-		return nil // whoever resolved it committed it too
-	}
-	_, err = git(ctx, dir, "commit", "--no-edit")
-	return orNoIdentity(err)
-}
-
-func (g *Git) Land(ctx context.Context, folder, branch, target string) error {
-	defer g.lock(folder)()
-	current, err := git(ctx, folder, "branch", "--show-current")
-	if err != nil {
-		return err
-	}
-	if current == target {
-		_, err = git(ctx, folder, "merge", "--ff-only", branch)
-	} else {
-		_, err = git(ctx, folder, "fetch", ".", branch+":"+target)
-	}
-	if err == nil {
-		return nil
-	}
-	if !exists(ctx, folder, target) {
-		return &model.MergeBlocked{Kind: model.MergeNoTarget, Err: err}
-	}
-	if current == target { // only then are the folder's files in play
-		files := inTheWay(ctx, folder, target, branch)
-		if slices.Equal(files, []string{".gitignore"}) {
-			if landed, retryErr := g.landPastOwnIgnore(ctx, folder, branch); landed {
-				return retryErr
-			}
-		}
-		if len(files) > 0 {
-			return &model.MergeBlocked{Kind: model.MergeUncommitted, Files: files, Err: err}
-		}
-	}
-	if _, ahead := git(ctx, folder, "merge-base", "--is-ancestor", target, branch); ahead != nil {
-		return &model.MergeBlocked{Kind: model.MergeMoved, Err: err}
-	}
-	return err
-}
-
-// landPastOwnIgnore lands branch on the checked-out target when the one thing in the way is the ignore rule the app
-// itself added to .gitignore and left for the user to commit: it puts its own lines aside, lands, and adds back what
-// the landed .gitignore still lacks. landed is false, and the file as it was, when the change holds anything else or the
-// merge still fails. The caller holds the folder's lock.
-func (g *Git) landPastOwnIgnore(ctx context.Context, folder, branch string) (landed bool, err error) {
-	path := filepath.Join(folder, ".gitignore")
-	info, err := os.Stat(path)
-	if err != nil {
-		return false, nil
-	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return false, nil
-	}
-	committed, err := gitRaw(ctx, folder, "show", "HEAD:.gitignore")
-	tracked := err == nil
-	if !tracked {
-		committed = ""
-	}
-	if !onlyAppIgnores(string(raw), committed) {
-		return false, nil
-	}
-	put := func() { _ = os.WriteFile(path, raw, info.Mode().Perm()) }
-	if tracked {
-		err = os.WriteFile(path, []byte(committed), info.Mode().Perm())
-	} else {
-		err = os.Remove(path)
-	}
-	if err != nil {
-		put()
-		return false, nil
-	}
-	if _, err := git(ctx, folder, "merge", "--ff-only", branch); err != nil {
-		put()
-		return false, nil
-	}
-	return true, g.ignore(ctx, folder)
-}
-
-// onlyAppIgnores is whether text is committed with nothing but lines of AppIgnores added at its end, as ignore adds them.
-func onlyAppIgnores(text, committed string) bool {
-	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
-	end := len(lines)
-	for end > 0 && slices.Contains(AppIgnores, lines[end-1]) {
-		end--
-	}
-	if end == len(lines) {
-		return false
-	}
-	return strings.Join(lines[:end], "\n") == strings.TrimRight(committed, "\n")
-}
-
-// Remove takes away a task's work tree, and its branch only when that work tree was made on it: a branch of the same
-// name the task never made, as one the user already had, or another company's on the same repo, stays.
-func (g *Git) Remove(ctx context.Context, folder, dir, branch string) error {
-	defer g.lock(folder)()
-	if _, err := os.Stat(dir); err != nil {
-		return nil
-	}
-	current, _ := git(ctx, dir, "branch", "--show-current")
-	if _, err := git(ctx, folder, "worktree", "remove", "--force", dir); err != nil {
-		return err
-	}
-	if current != branch {
-		return nil
-	}
-	if _, err := git(ctx, folder, "rev-parse", "-q", "--verify", "refs/heads/"+branch); err != nil {
-		return nil
-	}
-	_, err := git(ctx, folder, "branch", "-D", branch)
-	return err
 }
 
 func checkRepo(repo string) error {

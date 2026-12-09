@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/url"
 	"reflect"
@@ -13,7 +12,6 @@ import (
 
 	"github.com/yanun0323/Team-Work/internal/i18n"
 	"github.com/yanun0323/Team-Work/internal/model"
-	"github.com/yanun0323/Team-Work/internal/model/enum"
 )
 
 func settingsBytes(w *model.World) []byte {
@@ -34,7 +32,7 @@ func settingsError(field string, err error) error {
 			field = "company/" + parts[1] + "/config.yaml"
 		case "replicas":
 			field = "company/<company_id>/employee/" + parts[1] + ".json"
-		case "blueprints", "workflows":
+		case "blueprints":
 			field = parts[0] + "/" + parts[1] + ".yaml"
 		case "providers":
 			field = "provider.json " + parts[1]
@@ -87,7 +85,6 @@ func (e *Engine) parseSettings(raw []byte) (model.Settings, error) {
 	for _, err := range []error{
 		sameIDs("teams", s.Teams, e.w.Teams), sameIDs("replicas", s.Replicas, e.w.Replicas),
 		sameIDs("providers", s.Providers, e.w.Providers), sameIDs("blueprints", s.Blueprints, model.WithoutLocked(e.w.Blueprints), true),
-		sameIDs("workflows", s.Workflows, model.WithoutLocked(e.w.Workflows), true),
 	} {
 		if err != nil {
 			return s, err
@@ -111,7 +108,7 @@ func (e *Engine) parseSettings(raw []byte) (model.Settings, error) {
 		if !slices.Contains(old.Branches, t.TargetBranch) {
 			return bad(field+".targetBranch", "目標分支不存在於公司的分支清單")
 		}
-		if t.Settings.TimeoutMin < 0 || t.Settings.CostLimitUSD < 0 || t.Settings.Retries < 0 {
+		if t.Settings.TimeoutMin < 0 {
 			return bad(field+".settings", "設定不能是負數")
 		}
 	}
@@ -234,55 +231,11 @@ func (e *Engine) parseSettings(raw []byte) (model.Settings, error) {
 			return bad(field+".effort", "模型沒有這個思考等級")
 		}
 	}
-	for id, wf := range s.Workflows {
-		field := "workflows." + id
-		if wf == nil || wf.ID != id {
-			return bad(field+".id", "不能為 null 或修改 id")
-		}
-		if model.IsPresetID(id) {
-			return bad(field+".id", "preset- 開頭的 id 保留給內建項目")
-		}
-		if model.SourceOfID(id) != "" {
-			return bad(field+".id", "id 不能包含 --，這保留給來源提供的項目")
-		}
-		if strings.TrimSpace(wf.Name) == "" {
-			return bad(field+".name", "不能是空的")
-		}
-		settleStarts(wf)
-		settleStaff(wf)
-		if err := checkWorkflow(wf); err != nil {
-			return s, settingsError(field, err)
-		}
-		for i, n := range wf.Nodes {
-			f := fmt.Sprintf("%s.nodes[%d]", field, i)
-			if !slices.Contains([]enum.NodeKind{enum.NodeTask, enum.NodeWork, enum.NodeTalk}, n.Kind) {
-				return bad(f+".kind", "不認識的節點種類")
-			}
-			if !slices.Contains([]enum.HandoffMode{enum.HandoffAll, enum.HandoffPickOne}, n.Handoff) {
-				return bad(f+".handoff", "不認識的交接模式")
-			}
-			if !slices.Contains([]enum.JoinMode{enum.JoinAll, enum.JoinAny}, n.Join) {
-				return bad(f+".join", "不認識的匯合模式")
-			}
-			for _, rid := range n.ReplicaIDs {
-				if _, ok := s.Replicas[rid]; !ok {
-					return bad(f+".replicaIds", "員工不存在")
-				}
-			}
-		}
-		seen := map[string]bool{}
-		for _, edge := range wf.Edges {
-			if edge.ID == "" || seen[edge.ID] {
-				return bad(field+".edges", "連線 id 不能空白或重複")
-			}
-			seen[edge.ID] = true
-		}
-	}
 	return s, nil
 }
 
-// ReloadSettings validates the whole file before changing anything. Task workflow
-// snapshots, running model requests and runtime records are deliberately untouched.
+// ReloadSettings validates the whole file before changing anything. Running model requests and runtime records are
+// deliberately untouched.
 func (e *Engine) ReloadSettings(ctx context.Context) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -312,7 +265,7 @@ func (e *Engine) ReloadSettings(ctx context.Context) error {
 	e.adoptSources()
 	e.installSourced()
 	e.settingsRaw, e.settingsEncoded = raw, settingsBytes(e.w)
-	// Broadcast the changed entities without advancing the task graph.
+	// Broadcast the changed entities.
 	if err := e.sync(); err != nil {
 		before.Install(e.w)
 		e.installPresets()

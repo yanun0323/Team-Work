@@ -8,7 +8,7 @@ import (
 )
 
 // Settings is the editable configuration. IDs bind it to runtime records in SQLite.
-// Credentials, employee memory, task snapshots and project instructions never belong here.
+// Credentials, employee memory and project instructions never belong here.
 type Settings struct {
 	Preferences Preferences               `json:"preferences"`
 	Version     int                       `json:"version"`
@@ -17,7 +17,6 @@ type Settings struct {
 	Providers   map[string]ProviderConfig `json:"providers"`
 	Blueprints  map[string]*Blueprint     `json:"blueprints"`
 	Sources     map[string]*Source        `json:"sources"`
-	Workflows   map[string]*Workflow      `json:"workflows"`
 }
 
 type TeamConfig struct {
@@ -67,7 +66,7 @@ func WithoutLocked[T any](all map[string]T) map[string]T {
 }
 
 func SettingsOf(w *World) Settings {
-	s := Settings{Version: 1, Preferences: w.Preferences, Teams: map[string]TeamConfig{}, Replicas: map[string]ReplicaConfig{}, Providers: map[string]ProviderConfig{}, Blueprints: WithoutLocked(w.Blueprints), Sources: map[string]*Source{}, Workflows: WithoutLocked(w.Workflows)}
+	s := Settings{Version: 1, Preferences: w.Preferences, Teams: map[string]TeamConfig{}, Replicas: map[string]ReplicaConfig{}, Providers: map[string]ProviderConfig{}, Blueprints: WithoutLocked(w.Blueprints), Sources: map[string]*Source{}}
 	for id, src := range w.Sources {
 		s.Sources[id] = src
 	}
@@ -99,7 +98,7 @@ func (s Settings) Install(w *World) {
 		p.Name, p.Kind, p.Auth.Kind, p.BaseURL = c.Name, c.Kind, c.AuthKind, c.BaseURL
 		p.Models, p.Thinking, p.Prices, p.ContextWindow, p.Hidden, p.Windows, p.ImageModels = c.Models, c.Thinking, c.Prices, c.ContextWindow, c.Hidden, c.Windows, c.ImageModels
 	}
-	w.Blueprints, w.Workflows = s.Blueprints, s.Workflows
+	w.Blueprints = s.Blueprints
 	w.Sources = s.Sources
 	if w.Sources == nil {
 		w.Sources = map[string]*Source{}
@@ -147,7 +146,7 @@ func RuntimeDoc(d Doc) (Doc, error) {
 			Kind enum.ProviderKind `json:"kind"`
 			Auth ProviderAuth      `json:"auth"`
 		}{p.ID, p.Kind, p.Auth}
-	case "blueprint", "workflow", "source":
+	case "blueprint", "source":
 		v = struct {
 			ID string `json:"id"`
 		}{d.ID}

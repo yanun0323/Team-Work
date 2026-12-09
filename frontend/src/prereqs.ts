@@ -13,7 +13,7 @@ export interface ProjectHealth {
   targetBranch: boolean
 }
 
-export type PrereqTab = 'chats' | 'airportChats' | 'tasks' | 'crew' | 'terminal'
+export type PrereqTab = 'chats' | 'airportChats' | 'crew' | 'terminal'
 
 export interface Prereq {
   id: string
@@ -44,15 +44,6 @@ function stranded(w: World, teamId: string): Prereq | null {
 const folder = (h: ProjectHealth | null): Prereq | null =>
   (h && !h.folder ? { id: 'folder', text: tr('找不到專案資料夾。請把資料夾放回原位'), blocks: true } : null)
 
-/** Tasks work in branches of the repo and merge into the target branch. */
-const repo = (w: World, teamId: string, h: ProjectHealth | null): Prereq | null => {
-  // without git the whole app is stopped, so there is no repo to complain about
-  if (!h?.folder || !h.git) return null
-  if (!h.repo) return { id: 'repo', text: tr('專案資料夾不是 git repo。請先在終端機執行 git init'), blocks: true }
-  if (!h.targetBranch) return { id: 'targetBranch', text: tr('找不到目標分支 {targetBranch}。請先到「設定」頁籤更換目標分支', { targetBranch: w.teams[teamId]?.targetBranch }), blocks: true }
-  return null
-}
-
 /** What is missing for a tab, in the order to deal with it. `health` is null until it is known. */
 export function prereqsOf(w: World, teamId: string, tab: PrereqTab, health: ProjectHealth | null): Prereq[] {
   const provider = providers(w)
@@ -63,11 +54,6 @@ export function prereqsOf(w: World, teamId: string, tab: PrereqTab, health: Proj
   const list = {
     chats: [provider, noCrew, models, folder(health)],
     airportChats: [provider],
-    tasks: [
-      provider, noCrew,
-      Object.keys(w.workflows).length ? null : { id: 'workflow', text: tr('沒有任務藍圖。請先到機場新增任務藍圖'), blocks: true },
-      models, folder(health), repo(w, teamId, health),
-    ],
     crew: [
       provider,
       Object.keys(w.blueprints).length ? null : { id: 'blueprint', text: tr('沒有員工藍圖。請先到機場新增員工藍圖'), blocks: true },

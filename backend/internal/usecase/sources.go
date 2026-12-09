@@ -26,17 +26,16 @@ type NewSource struct {
 }
 
 // SourcePreview is what a source would bring before it is kept: the version read, the skills there, the names of
-// the blueprints and flows there, and the files of those that could not be read.
+// the blueprints there, and the files of those that could not be read.
 type SourcePreview struct {
 	Commit     string       `json:"commit"`
 	Items      []SourceItem `json:"items"`
 	Blueprints []string     `json:"blueprints"`
-	Workflows  []string     `json:"workflows"`
 	Problems   []string     `json:"problems"`
 }
 
 // empty says whether a source brings nothing at all.
-func (p SourcePreview) empty() bool { return len(p.Items)+len(p.Blueprints)+len(p.Workflows) == 0 }
+func (p SourcePreview) empty() bool { return len(p.Items)+len(p.Blueprints) == 0 }
 
 // SourceItem is a skill a source has. Path is its folder in the source and Category the folder holding it, as a pack
 // names them; both use slashes, and the source's top is "".
@@ -56,12 +55,10 @@ type SourceChanges struct {
 	Removed    []SourceItem `json:"removed"`
 	Blueprints []string     `json:"blueprints"`
 	Replicas   []string     `json:"replicas"`
-	// The names of the blueprints and flows the source brings that come and go, and the employees working by one
+	// The names of the blueprints the source brings that come and go, and the employees working by one
 	// that goes, who keep it as their own settings.
 	AddedBlueprints   []string `json:"addedBlueprints"`
 	RemovedBlueprints []string `json:"removedBlueprints"`
-	AddedWorkflows    []string `json:"addedWorkflows"`
-	RemovedWorkflows  []string `json:"removedWorkflows"`
 	Kept              []string `json:"kept"`
 }
 
@@ -286,7 +283,7 @@ func (e *Engine) AddSource(ctx context.Context, in NewSource) (*model.Source, er
 		return nil, err
 	}
 	if err := e.refreshSourced(ctx, id); err != nil {
-		e.log.Warn().Err(err).Str("source", id).Msg("read blueprints and flows of a source")
+		e.log.Warn().Err(err).Str("source", id).Msg("read blueprints of a source")
 	}
 	if err := e.PinSources(ctx); err != nil { // repos its blueprints name
 		return nil, err
@@ -317,14 +314,11 @@ func (e *Engine) PreviewSource(ctx context.Context, in NewSource) (SourcePreview
 	if err != nil {
 		return SourcePreview{}, model.Errorf(model.CodeInvalid, "%s", sourceProblem(err))
 	}
-	out := SourcePreview{Commit: commit, Items: itemsAt(src, root), Blueprints: []string{}, Workflows: []string{}, Problems: []string{}}
+	out := SourcePreview{Commit: commit, Items: itemsAt(src, root), Blueprints: []string{}, Problems: []string{}}
 	if set, err := e.readSourced(ctx, src, commit); err == nil {
 		language := e.language()
 		for _, b := range set.Blueprints {
 			out.Blueprints = append(out.Blueprints, b.name.in(language))
-		}
-		for _, f := range set.Workflows {
-			out.Workflows = append(out.Workflows, f.name.in(language))
 		}
 		out.Problems = append(out.Problems, set.Problems...)
 	}
@@ -470,7 +464,7 @@ func (e *Engine) checkSource(ctx context.Context, id string) error {
 		if read, rerr = e.readSourced(ctx, src, at); rerr == nil {
 			set = &read
 		} else {
-			e.log.Warn().Err(rerr).Str("source", id).Msg("read blueprints and flows of a source")
+			e.log.Warn().Err(rerr).Str("source", id).Msg("read blueprints of a source")
 		}
 	}
 	return e.doSettings(func() error {
@@ -501,7 +495,7 @@ func (e *Engine) checkSource(ctx context.Context, id string) error {
 	})
 }
 
-// ApplySource moves a source to the newest version found, with the blueprints and flows it brings there. Work under
+// ApplySource moves a source to the newest version found, with the blueprints it brings there. Work under
 // way keeps reading the version it started with; employees whose blueprint goes keep it as their own settings.
 func (e *Engine) ApplySource(ctx context.Context, id string) error {
 	e.mu.Lock()
@@ -680,7 +674,7 @@ func (e *Engine) SourceUpdateChanges(ctx context.Context, id string) (SourceChan
 	}
 	out := SourceChanges{
 		From: src.Commit, To: src.Latest, Added: []SourceItem{}, Removed: []SourceItem{}, Blueprints: []string{}, Replicas: []string{},
-		AddedBlueprints: []string{}, RemovedBlueprints: []string{}, AddedWorkflows: []string{}, RemovedWorkflows: []string{}, Kept: []string{},
+		AddedBlueprints: []string{}, RemovedBlueprints: []string{}, Kept: []string{},
 	}
 	if src.Kind != "git" || src.Latest == "" || src.Latest == src.Commit {
 		return out, nil

@@ -20,8 +20,8 @@ function seeded(seed = 1) {
 
 function island() {
   const town = layoutTown([
-    { id: 'a', name: 'A', members: 4, done: 6 },
-    { id: 'b', name: 'B', members: 6, done: 2 },
+    { id: 'a', name: 'A', members: 4, replies: 60 },
+    { id: 'b', name: 'B', members: 6, replies: 20 },
     { id: 'c', name: 'C', members: 2 },
   ])
   const grid = townGrid(town)

@@ -14,15 +14,13 @@ describe('company memory in the simulator', () => {
     expect(t.memory).toEqual([])
   })
 
-  it("remembers into the company of the task by default, by whoever wrote it, and once", () => {
+  it("remembers into the company of the chat by default, by whoever wrote it, and once", () => {
     const w = world()
     const [a, b] = teams(w)
     const hal = shared(w)
-    const flow = Object.values(w.workflows)[0]
-    const task = sim.createTask(w, { teamId: a.id, title: 't', description: '', workflowId: flow.id, images: [], ownerId: hal.id })
-    expect(sim.remember(w, hal.id, '用 pnpm', 'work', task.id)).toBe(true)
-    expect(sim.remember(w, hal.id, '用 pnpm', 'work', task.id)).toBe(false)
-    expect(a.memory.filter((m) => m.text === '用 pnpm')).toEqual([expect.objectContaining({ by: hal.id, taskId: task.id, source: 'work' })])
+    expect(sim.remember(w, hal.id, '用 pnpm', 'chat', false, a.id)).toBe(true)
+    expect(sim.remember(w, hal.id, '用 pnpm', 'chat', false, a.id)).toBe(false)
+    expect(a.memory.filter((m) => m.text === '用 pnpm')).toEqual([expect.objectContaining({ by: hal.id, source: 'chat' })])
     expect(b.memory.some((m) => m.text === '用 pnpm')).toBe(false)
     expect(w.replicas[hal.id].memory).toEqual([])
   })
@@ -30,8 +28,8 @@ describe('company memory in the simulator', () => {
   it('keeps a note of their own with mine, also once', () => {
     const w = world()
     const hal = shared(w)
-    expect(sim.remember(w, hal.id, '先寫結論', 'work', undefined, true)).toBe(true)
-    expect(sim.remember(w, hal.id, '先寫結論', 'work', undefined, true)).toBe(false)
+    expect(sim.remember(w, hal.id, '先寫結論', 'chat', true)).toBe(true)
+    expect(sim.remember(w, hal.id, '先寫結論', 'chat', true)).toBe(false)
     expect(w.replicas[hal.id].memory.map((m) => m.text)).toEqual(['先寫結論'])
     expect(w.replicas[hal.id].memory[0].by).toBeUndefined()
   })
@@ -40,7 +38,7 @@ describe('company memory in the simulator', () => {
     const w = world()
     const [a] = teams(w)
     const kai = Object.values(w.replicas).find((r) => r.teamId === a.id)!
-    sim.remember(w, kai.id, '原本的', 'work')
+    sim.remember(w, kai.id, '原本的', 'chat')
     const theirs = a.memory.find((m) => m.text === '原本的')!
     expect(theirs.by).toBe(kai.id)
     w.now = 99
@@ -69,9 +67,9 @@ describe('company memory in the simulator', () => {
   it("keeps an employee's company notes when they are let go", () => {
     const w = world()
     const [a] = teams(w)
-    const [kai, heir] = Object.values(w.replicas).filter((r) => r.teamId === a.id)
-    sim.remember(w, kai.id, '留下來', 'work')
-    sim.fire(w, kai.id, heir.id)
+    const [kai] = Object.values(w.replicas).filter((r) => r.teamId === a.id)
+    sim.remember(w, kai.id, '留下來', 'chat')
+    sim.fire(w, kai.id)
     expect(a.memory.find((m) => m.text === '留下來')?.by).toBe(kai.id)
   })
 })

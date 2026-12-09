@@ -15,9 +15,9 @@ describe('waited-on requests in the simulator', () => {
   it('settles one that hands nothing back, and copies one that hands back part of a draft', async () => {
     const s = store()
     const team = Object.values(s.world().teams)[0]
-    const [bo, kai, ivy] = teamReplicas(s.world(), team.id)
-    await expect(fireNow(s.act, ivy.id, kai.id)).resolves.toBeUndefined()
-    const moved = await moveReplica(s.act, bo.id, STAFFING_ID, kai.id)
+    const [bo, , ivy] = teamReplicas(s.world(), team.id)
+    await expect(fireNow(s.act, ivy.id)).resolves.toBeUndefined()
+    const moved = await moveReplica(s.act, bo.id, STAFFING_ID)
     expect(s.world().replicas[moved.id]).toEqual(moved)
   })
 
@@ -25,7 +25,7 @@ describe('waited-on requests in the simulator', () => {
     const s = store()
     const team = Object.values(s.world().teams)[0]
     const [bo, kai] = teamReplicas(s.world(), team.id)
-    const moved = await moveReplica(s.act, kai.id, STAFFING_ID, bo.id)
+    const moved = await moveReplica(s.act, kai.id, STAFFING_ID)
     s.act((w) => { for (const id of [bo.id, moved.id]) Object.assign(w.replicas[id], { model: 'gone-model', effort: 'default' }) })
     await expect(replaceModel(s.act, 'gone-model', 'claude-sonnet-5')).resolves.toBe(2)
     expect([s.world().replicas[bo.id].model, s.world().replicas[moved.id].model]).toEqual(['claude-sonnet-5', 'claude-sonnet-5'])

@@ -120,16 +120,16 @@ export const daysSince = (since: number, now = Date.now() / 1000) => (since > 0 
 export function MilestoneList({ stats, now, sight }: { stats: ProfileStats; now?: number; sight?: Sight }) {
   const roads = <LandmarkRoads roads={stats.landmarks} shown={sight?.shown} onShow={sight?.onShow} />
   // a new island has no numbers yet, but its roads show what is to come
-  if (!stats.since && !stats.chats && !stats.tasksDone && !stats.usage.calls) {
+  if (!stats.since && !stats.chats && !stats.replies && !stats.usage.calls) {
     return <div className="fx-stats"><p className="fx-empty">{tr('還沒有使用紀錄')}</p>{roads}</div>
   }
   return (
     <div className="fx-stats">
       <dl className="fx-stats-sum fx-profile-sum">
         <div><dt>{tr('使用天數')}</dt><dd>{fmtCount(daysSince(stats.since, now))}</dd></div>
-        <div><dt>{tr('完成任務')}</dt><dd>{fmtCount(stats.tasksDone)}</dd></div>
         <div><dt>{tr('對話')}</dt><dd>{fmtCount(stats.chats)}</dd></div>
         <div><dt>{tr('你說的話')}</dt><dd>{fmtCount(stats.messages)}</dd></div>
+        <div><dt>{tr('員工回話')}</dt><dd>{fmtCount(stats.replies)}</dd></div>
         <div><dt>{tr('Token')}</dt><dd>{fmtCount(stats.usage.tokens)}</dd></div>
         <div><dt>{tr('費用')}</dt><dd>{fmtUsd(stats.usage)}</dd></div>
       </dl>

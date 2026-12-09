@@ -10,7 +10,7 @@ import (
 	"github.com/yanun0323/Team-Work/internal/usecase"
 )
 
-// disbandRig is a company with Ada (its owner, in the shared flow), Bo (with settings of his own) and Cy, each with a
+// disbandRig is a company with Ada, Bo (with settings of his own) and Cy, each with a
 // note of their own; Hal from the staffing agency who helps there; a note of the company's and a chat with Bo.
 type disbandRig struct {
 	*rig
@@ -114,14 +114,6 @@ func TestDeletingACompanyMovesThosePickedToTheAgency(t *testing.T) {
 				}
 				if w.Blueprints[d.boBlueprint] != nil {
 					t.Fatal("Bo's old settings were left behind")
-				}
-				// flows keep no one who is gone, and do not pick up anyone new either
-				for _, n := range w.Workflows[d.flow.ID].Nodes {
-					for _, id := range n.ReplicaIDs {
-						if w.Replicas[id] == nil || w.Replicas[id].TeamID == model.StaffingID {
-							t.Fatalf("flow step %s names %s", n.ID, id)
-						}
-					}
 				}
 			}
 			check(d.world())

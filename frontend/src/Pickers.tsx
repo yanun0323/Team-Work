@@ -124,8 +124,8 @@ export function CrewPicks({ label, value, crew, max, placeholder, onChange }: {
 }
 
 /**
- * Headings for a list of blueprints or flows by where they come from: 我的, then each source by its name, then
- * 內建; a heading with nothing under it is left out. `ids` are in the order `blueprintList` and `flowList` give.
+ * Headings for a list of blueprints by where they come from: 我的, then each source by its name, then 內建; a heading
+ * with nothing under it is left out. `ids` are in the order `blueprintList` gives.
  */
 export function byOrigin(ids: string[], sources: Record<string, Source>) {
   const keyOf = (id: string) => (isPreset(id) ? 'preset' : sourceOfId(id) || 'mine')

@@ -7,7 +7,7 @@ import { tr } from './core/i18n'
 import { useNow, useStore } from './core/store'
 import { addSource, applySource, attempt, checkSource, previewSource, seeSource, deleteSource, setSourceAutoApply, sourceChanges, sourceProblems } from './core/ops'
 import { OFFICIAL_SOURCE, sourceOfId, sourceUsers } from './core/domain/sources'
-import { blueprintList, flowList } from './core/model'
+import { blueprintList } from './core/model'
 import { githubAddress, parseGithub } from './github'
 import { keptState, sourceName } from './source'
 import { BlueprintIcon } from './BlueprintIcon'
@@ -59,15 +59,14 @@ export function SourceRow({ s, now, brings = [] }: { s: Source; now: number; bri
 }
 
 /**
- * What a source brings: its skills, then the employee and task blueprints it has, then how many blueprints and
- * employees use it (what keeps it from being deleted); nothing until its skills are read.
+ * What a source brings: its skills, then the blueprints it has, then how many blueprints and employees use it (what
+ * keeps it from being deleted); nothing until its skills are read.
  */
-export function bringsText(skills: number | undefined, blueprints: number, flows: number, users = 0): string[] {
+export function bringsText(skills: number | undefined, blueprints: number, users = 0): string[] {
   if (skills === undefined) return []
   const parts = [
     skills > 0 && tr('{length} 個技能', { length: skills }),
     blueprints > 0 && tr('{length} 個員工藍圖', { length: blueprints }),
-    flows > 0 && tr('{length} 個任務藍圖', { length: flows }),
   ].filter((x): x is string => !!x)
   return [...(parts.length ? parts : [tr('沒有技能')]), ...(users > 0 ? [tr('用在 {length} 處', { length: users })] : [])]
 }
@@ -77,9 +76,8 @@ export function SourcesTab({ open, onOpen }: { open: string | null; onOpen: (x: 
   const w = useStore((s) => s.world)
   const items = useSourceItems(Object.keys(w.sources))
   const blueprints = blueprintList(w).map((b) => sourceOfId(b.id))
-  const flows = flowList(w).map((f) => sourceOfId(f.id))
   const brings = (id: string) =>
-    bringsText(items[id]?.length, blueprints.filter((x) => x === id).length, flows.filter((x) => x === id).length, sourceUsers(w, id).length)
+    bringsText(items[id]?.length, blueprints.filter((x) => x === id).length, sourceUsers(w, id).length)
   const opener = (x: Item) => ({ type: 'button' as const, 'aria-expanded': open === itemKey(x), 'aria-controls': 'fx-detail', onClick: () => onOpen(x) })
   return (
     <div className="fx-d-groups">
@@ -128,10 +126,10 @@ function Problems({ list }: { list: string[] }) {
   )
 }
 
-/** The blueprints or flows a source brings, by face and name, each opening its own sheet, the one open pressed. */
+/** The blueprints a source brings, by face and name, each opening its own sheet, the one open pressed. */
 function Brought({ name, kind, items, open, onOpen }: {
   name: string
-  kind: 'blueprint' | 'flow'
+  kind: 'blueprint'
   items: { id: string; name: string; look?: Look }[]
   open: string | null
   onOpen: (x: Item) => void
@@ -225,11 +223,10 @@ export function SourceDetail({ id, open, onSkill, openItem = null, onItem = () =
     sourceChanges(useStore.getState().world, id, ask.signal).then(setChanges, () => {})
     return () => ask.abort()
   }, [id, s?.kind, s?.commit, s?.latest]) // eslint-disable-line react-hooks/exhaustive-deps
-  // the employee and task blueprints it brings, and the files of those that could not be read
+  // the blueprints it brings, and the files of those that could not be read
   const blueprints = blueprintList(w).filter((b) => sourceOfId(b.id) === id)
-  const flows = flowList(w).filter((f) => sourceOfId(f.id) === id)
   const [problems, setProblems] = useState<string[]>([])
-  const read = `${s?.commit}:${blueprints.map((b) => b.id).join()}:${flows.map((f) => f.id).join()}`
+  const read = `${s?.commit}:${blueprints.map((b) => b.id).join()}`
   useEffect(() => {
     const ask = new AbortController()
     sourceProblems(id, ask.signal).then(setProblems, () => {})
@@ -273,9 +270,6 @@ export function SourceDetail({ id, open, onSkill, openItem = null, onItem = () =
               {changes.added.length + changes.removed.length === 0 && <p className="fx-d-muted">{tr('技能沒有增減')}</p>}
               {changes.addedBlueprints.length + changes.removedBlueprints.length > 0 && (
                 <><h4>{tr('員工藍圖')}</h4><NameChips added={changes.addedBlueprints} removed={changes.removedBlueprints} /></>
-              )}
-              {changes.addedWorkflows.length + changes.removedWorkflows.length > 0 && (
-                <><h4>{tr('任務藍圖')}</h4><NameChips added={changes.addedWorkflows} removed={changes.removedWorkflows} /></>
               )}
               {touched.length > 0 && (
                 <>
@@ -324,7 +318,6 @@ export function SourceDetail({ id, open, onSkill, openItem = null, onItem = () =
         )}
       </Section>
       <Brought name={tr('員工藍圖')} kind="blueprint" items={blueprints} open={openItem} onOpen={onItem} />
-      <Brought name={tr('任務藍圖')} kind="flow" items={flows} open={openItem} onOpen={onItem} />
       <Problems list={problems} />
     </>
   )
@@ -360,7 +353,7 @@ export function NewSource({ onDone, ...h }: Head & { onDone: () => void }) {
   const shown = kind === 'git' && place && read?.key === key ? read : null
   const preview = shown?.preview
   const items = preview?.items
-  const empty = !!preview && preview.items.length + preview.blueprints.length + preview.workflows.length === 0
+  const empty = !!preview && preview.items.length + preview.blueprints.length === 0
   const ready = kind === 'local' ? place !== '' : !!preview && !empty
   const save = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -401,7 +394,7 @@ export function NewSource({ onDone, ...h }: Head & { onDone: () => void }) {
         <div aria-live="polite">
           {shown?.error ? <p role="alert" className="fx-field-error">{shown.error}</p>
             : !items ? <p className="fx-d-muted">{tr('讀取中…')}</p>
-              : empty ? <p className="fx-field-error">{tr('這個來源沒有技能、員工藍圖或任務藍圖')}</p>
+              : empty ? <p className="fx-field-error">{tr('這個來源沒有技能或員工藍圖')}</p>
                 : (
                   <>
                     {items.length > 0 && (
@@ -415,7 +408,6 @@ export function NewSource({ onDone, ...h }: Head & { onDone: () => void }) {
                       </Section>
                     )}
                     {preview!.blueprints.length > 0 && <Section name={tr('員工藍圖')}><NameChips added={preview!.blueprints} /></Section>}
-                    {preview!.workflows.length > 0 && <Section name={tr('任務藍圖')}><NameChips added={preview!.workflows} /></Section>}
                     <Problems list={preview!.problems} />
                   </>
                 )}

@@ -120,7 +120,7 @@ func TestCompanyMemoryStaysInItsCompanyAndOwnMemoryTravels(t *testing.T) {
 	}
 	r.e.RememberFor(r.team.ID, bo.ID, "A 的主分支是 main")
 	r.e.Remember(bo.ID, "Bo 自己的習慣")
-	if err := r.e.Fire(bo.ID, r.owner.ID); err != nil {
+	if err := r.e.Fire(bo.ID); err != nil {
 		t.Fatal(err)
 	}
 	if got := r.world().Teams[r.team.ID].Memory; len(got) != 2 || got[0].By != bo.ID {

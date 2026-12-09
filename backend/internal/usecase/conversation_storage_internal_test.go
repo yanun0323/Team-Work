@@ -203,7 +203,8 @@ func TestStartupLoadsOnlyConversationIndex(t *testing.T) {
 	e.store = store
 	settings, _ := jsonx.Marshal(model.SettingsOf(e.w))
 	raw, _ := jsonx.Marshal([]model.Message{userText("kept on disk")})
-	if err = store.Apply(context.Background(), []model.Doc{{Kind: kindConv, ID: "c", Data: raw}}, nil, nil, model.SettingsChange{After: settings}); err != nil {
+	chat, _ := jsonx.Marshal(&model.Chat{ID: "c"})
+	if err = store.Apply(context.Background(), []model.Doc{{Kind: "chat", ID: "c", Data: chat}, {Kind: kindConv, ID: "c", Data: raw}}, nil, nil, model.SettingsChange{After: settings}); err != nil {
 		t.Fatal(err)
 	}
 	if err = e.load(context.Background()); err != nil {

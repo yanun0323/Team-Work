@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('./mode', () => ({ MOCK: false }))
 
-import { connect, connectAhead, handedImageUrl, localRequest, request, setIslandRefusedHandler, type ServerEvent } from './backend'
+import { connect, connectAhead, localRequest, request, setIslandRefusedHandler, type ServerEvent } from './backend'
 import { apiBase, islandScope, shownUrl, socketUrl, useIsland } from './island'
 import { projectImageUrl, openFolder, setFailureHandler, setLanguage } from './ops'
 import { emptyWorld } from './backend'
@@ -85,7 +85,6 @@ describe('the island shown', () => {
     expect(opened).toEqual(['ws://localhost:5173/api/v1/remote/mac%202/events?chats=paged'])
     expect(terminalPath('t1')).toBe('/api/v1/remote/mac%202/teams/t1/terminal')
     expect(terminalPath('')).toBe('/api/v1/remote/mac%202/airport/terminal')
-    expect(handedImageUrl('s1', 'a.png')).toBe('/api/v1/remote/mac%202/subtasks/s1/image?path=a.png')
     expect(projectImageUrl('t1', 'a.png')).toBe('/api/v1/remote/mac%202/teams/t1/image?path=a.png')
     const f = vi.fn(async () => new Response('{"installed":true,"signedIn":true,"models":[]}', { status: 200 }))
     vi.stubGlobal('fetch', f)

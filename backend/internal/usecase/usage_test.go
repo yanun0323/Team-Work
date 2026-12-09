@@ -78,7 +78,7 @@ func TestProfileStatsSumTheUsersMilestones(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if stats.Chats != 1 || stats.Messages != 1 || stats.Usage.Calls != 1 || stats.Usage.Tokens != 120 || stats.Since <= 0 {
+	if stats.Chats != 1 || stats.Messages != 1 || stats.Replies != 1 || stats.Usage.Calls != 1 || stats.Usage.Tokens != 120 || stats.Since <= 0 {
 		t.Fatalf("%+v", stats)
 	}
 	if p := stats.Partners; len(p) != 1 || p[0].ID != r.owner.ID || p[0].Name != r.owner.Name || p[0].Count != 1 {
