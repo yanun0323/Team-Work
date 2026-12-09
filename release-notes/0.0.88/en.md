@@ -8,3 +8,9 @@ A park grows when employees have replied 100, 1,000 and 10,000 times, as soon as
 
 **Companies open on their chats**
 A company's file opens on the Chats tab by default, and company settings now just have the reply timeout.
+
+**Moving the mouse stops following someone**
+When the main screen sits idle and the camera follows someone around, moving the mouse now stops it and takes the view back to where it was. A slight nudge, or passing over the window from another app, leaves it be.
+
+**New GitHub sources apply updates automatically**
+When you add a GitHub source, Apply updates automatically starts on, so a new version upstream is picked up right away. Sources you already have keep their setting.
