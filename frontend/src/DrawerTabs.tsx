@@ -109,8 +109,8 @@ export function Chats(p: Opens) {
                     <span className="fx-chat-meta"><span className="fx-chat-model">{chatMindOf(w, c)}</span>{c.tokens > 0 && <span className="fx-chat-tokens">{fmtTokens(c.tokens)} Token</span>}</span>
                   </span>
                 ) : <span className="fx-row-main">
-                  <b>{meeting ? <span className="fx-chat-names">{listOf(people.map((x) => x.name))}</span> : <>{name}<span className="fx-chat-model">{chatMindOf(w, c)}</span></>}{c.tokens > 0 && <span className="fx-chat-tokens">{fmtTokens(c.tokens)} Token</span>}</b>
-                  <span className="fx-chat-first">{c.title || chatPreview(c)}</span>
+                  <b><span className="fx-chat-title">{c.title || chatPreview(c)}</span>{c.tokens > 0 && <span className="fx-chat-tokens">{fmtTokens(c.tokens)} Token</span>}</b>
+                  <span className="fx-chat-who">{meeting ? listOf(people.map((x) => x.name)) : <>{name}<span className="fx-chat-model">{chatMindOf(w, c)}</span></>}</span>
                 </span>}
               </button><PinTool chat={c} className="fx-chat-pin" /></li>
             )

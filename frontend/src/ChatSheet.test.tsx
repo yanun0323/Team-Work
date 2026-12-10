@@ -1,9 +1,19 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
-import { AskBox, ChatFoot, ChatId, ChatSheet, CompactLine, ContextUse, HandoffLine, NoteName, passedTo, ToolLine, WritingBubble } from './ChatSheet'
+import { AskBox, ChatFoot, ChatId, ChatSheet, CompactLine, ContextUse, HandoffLine, NoteName, passedTo, SentTo, ToolLine, WritingBubble } from './ChatSheet'
+import { SaidContext } from './Said'
 import { Markdown } from './Markdown'
 import { useStore } from './core/store'
 import type { Chat, ChatMessage } from './core/domain/types'
+
+it('opens the sheet of each one a message is sent to, while they are still in the company', () => {
+  const look = Object.values(useStore.getState().world.replicas)[0].look
+  const people = [{ id: 'a', name: 'Ann', look }, { id: 'b', name: 'Bo', look }]
+  const html = renderToStaticMarkup(
+    <SaidContext.Provider value={{ person: () => {}, canPerson: (id) => id === 'a' }}><SentTo people={people} /></SaidContext.Provider>)
+  expect(html).toMatch(/<button type="button" class="fx-room-to-one fx-hit">.*Ann<\/button>/)
+  expect(html).toMatch(/<span class="fx-room-to-one">.*Bo<\/span>/)
+})
 
 it('shows the chat id as a button that copies it', () => {
   const html = renderToStaticMarkup(<ChatId id="chat-7" />)
@@ -85,20 +95,42 @@ it('shows whose a note is only when its colour is shared, and reads it out eithe
   expect(renderToStaticMarkup(<NoteName name="Ada" shown />)).toBe('<span class="fx-chat-name">Ada<span class="fx-sr">：</span></span>')
 })
 
-it("writes in one card: an airport chat picks what it runs on in its bar, a company's leaves that to its employee, shown on top", () => {
+it("writes in one card: an airport chat picks what it runs on in its bar, a company's who it is with", () => {
   const w = useStore.getState().world
   const none = () => {}
-  const sheet = (id: string, teamId: string) => renderToStaticMarkup(
+  const sheet = (id: string | undefined, teamId: string) => renderToStaticMarkup(
     <ChatSheet id={id} teamId={teamId} title={{ current: null }} tid="t" crewOpen={false} onCrew={none} onFile={none} onSkill={none}
       image={null} onImage={none} onHandOff={none} chat={null} onOpenChat={none} made={null} onOpenMade={none} onProvider={none} onGoneChat={none} />)
+  const bar = (html: string) => html.slice(html.indexOf('class="fx-room-bar"'), html.indexOf('class="fx-room-send"'))
   const company = Object.values(w.chats).find((c) => c.teamId && w.replicas[c.replicaId] && !c.history)
   const airport = Object.values(w.chats).find((c) => !c.teamId && !c.history)
   expect(company && airport).toBeTruthy()
   const mine = sheet(company!.id, company!.teamId)
   expect(mine).toContain('class="fx-room-card')
   expect(mine).toContain('class="fx-room-bar"')
-  expect(mine).not.toContain('fx-room-mind')
-  expect(mine).toContain('class="fx-room-head"')
+  // what it runs on is the employee's own, not picked in the box
+  expect(mine).not.toContain('aria-label="模型：')
+  // a chat under way, with one employee or several, is headed by its name and tokens alone: no face, no model
+  const alone = Object.values(w.chats).find((c) => c.teamId && w.replicas[c.replicaId] && !c.history && !c.guests?.length)!
+  const meeting = Object.values(w.chats).find((c) => c.teamId && !c.history && c.guests?.length)!
+  for (const c of [alone, meeting]) {
+    const html = sheet(c.id, c.teamId)
+    const top = html.slice(html.indexOf('class="fx-room-top"'), html.indexOf('fx-room-scroll'))
+    expect(top).toMatch(/^class="fx-room-top"><span class="fx-sr"><h2[^>]*>[^<]*<\/h2><\/span><input class="fx-control fx-room-title"[^>]*>(<span class="fx-room-tokens">[\d,]+ Token<\/span>)?<\/div>/)
+    expect(html).not.toContain('fx-room-head')
+    expect(html.match(/fx-room-title/g)).toHaveLength(1)
+  }
+  // in the bar: the one employee by name, opening their sheet, then what they run on; a meeting's chair stamped, to pick another
+  const r = w.replicas[alone.replicaId]
+  expect(bar(sheet(alone.id, alone.teamId))).toMatch(new RegExp(`<button type="button" class="fx-room-mind fx-hit" aria-expanded="false"><svg class="pixel-face".*<span class="fx-room-mind-text">${r.name}</span></button><span class="fx-room-mind-note">${r.model} · [^<]+</span>`))
+  const chairing = bar(sheet(meeting.id, meeting.teamId))
+  expect(chairing).toContain(`aria-label="更換主持人：${w.replicas[meeting.replicaId].name}"`)
+  expect(chairing).toContain('<span class="fx-pill fx-chair">主持人</span>')
+  // a new one picks who it is with in the bar, with 多人對話 beside, and nothing above the chat but its heading
+  const fresh = sheet(undefined, company!.teamId)
+  expect(bar(fresh)).toContain('class="fx-room-who"')
+  expect(bar(fresh)).toContain('多人對話')
+  expect(fresh).not.toContain('fx-room-head')
   const theirs = sheet(airport!.id, '')
   expect(theirs).toContain(`aria-label="模型：${airport!.model}"`)
   expect(theirs).toContain('aria-label="思考等級：')

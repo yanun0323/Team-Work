@@ -7,17 +7,17 @@ import { shownUrl } from './core/island'
 import { colon, listOf, tr } from './core/i18n'
 import { Markdown } from './Markdown'
 import { useChatHistory } from './chatHistory'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useContext, useEffect, useRef, useState } from 'react'
 import { blocked } from './prereqs'
 import { Prereqs, usePrereqs } from './PrereqStamps'
 import { CrewPicks, CrewRow, CrewSelect } from './Pickers'
-import { chatMindOf, chatOrder, chatPeople, chatPreview, chatWindow, DEFAULT_EFFORT, effortsOf, lastAirportMind, lastChatReplica, chatModels, mindOf, modelGroups, modelsOf, namedNotes, noteColors, personMindOf } from './crew'
+import { blueprintLabel, chatMindOf, chatOrder, chatPeople, chatPreview, chatWindow, DEFAULT_EFFORT, effortsOf, lastAirportMind, lastChatReplica, chatModels, modelGroups, modelsOf, namedNotes, noteColors, personMindOf } from './crew'
 import { ChatFaces } from './ChatFaces'
 import { ALL, answerMentions, mentionedPeople, sendTo, withAll, type Person } from './mentions'
 import { Gone, Heading, DeleteTool, PinTool, type Head } from './DrawerDetail'
 import { composing } from './ime'
 import { crewOf, fmtClock, fmtTokens, useAtBottom, useNearEdge, useStickToBottom } from './core/model'
-import type { Attachment, Chat, ChatHandoff, ChatMessage, Look, Made, QueuedMessage } from './core/domain/types'
+import type { Attachment, Chat, ChatHandoff, ChatMessage, Look, Made, QueuedMessage, Replica } from './core/domain/types'
 import { attempt, deleteChat, handOffChat, hasUncommitted, openFolder, readChat, refreshStaleModels, renameChat, resolveChatChange, retryChat, rewindChat, sayInChat, setChatChair, setChatMind, skipChatQuestion, startAirportChat, startChat, steerChat, stopChat, unqueueChat } from './core/ops'
 import { AIRPORT_STAFF_LOOK, canHandOff, MAX_CHAT_PEOPLE } from './core/domain/sim'
 import { FloatMenu, HandOffIcon, HandOffMenu, type MenuItem } from './HandOffMenu'
@@ -36,12 +36,23 @@ import { CopyButton } from './CopyButton'
 /** The chat's name, written in place: saved on leaving the field or Enter, put back on Escape; empty shows the first message again. */
 /** 送給, then the face and name of each one a message is for. */
 export function SentTo({ people, className, live }: { people: { id: string; name: string; look: Look }[]; className?: string; live?: boolean }) {
+  // each one still in the company opens their sheet, as a mention of them does
+  const said = useContext(SaidContext)
   return (
     <p className={['fx-room-to', className].filter(Boolean).join(' ')} aria-live={live ? 'polite' : undefined}>
       {tr('送給')}
-      {people.map((r, i) => (
-        <span key={r.id} className="fx-room-to-one">{i > 0 && listOf(['', ''])}<span aria-hidden="true"><PixelFace look={r.look} name={r.name} size={18} /></span>{r.name}</span>
-      ))}
+      {people.map((r, i) => {
+        const who = <><span aria-hidden="true"><PixelFace look={r.look} name={r.name} size={18} /></span>{r.name}</>
+        const open = said.person && (said.canPerson?.(r.id) ?? true) ? said.person : undefined
+        return (
+          <span key={r.id} className="fx-room-to-each">
+            {i > 0 && listOf(['', ''])}
+            {open
+              ? <button type="button" className="fx-room-to-one fx-hit" onClick={() => open(r.id)}>{who}</button>
+              : <span className="fx-room-to-one">{who}</span>}
+          </span>
+        )
+      })}
     </p>
   )
 }
@@ -215,6 +226,19 @@ export function MindPicks({ model, effort, levels, disabled, onChange }: {
   )
 }
 
+/** Who chairs a meeting, in the bar of its box, stamped as such: it floats everyone in the meeting, to pick another to chair. */
+function ChairPick({ chat, people, disabled }: { chat: Chat; people: Replica[]; disabled: boolean }) {
+  const w = useStore((s) => s.world)
+  const act = useStore((s) => s.act)
+  const chair = people[0]
+  const items: MenuItem[] = people.map((r) => ({ id: r.id, text: `${r.name} ${blueprintLabel(w, r)}`, row: <CrewRow r={r} chair={r.id === chair.id} />, current: r.id === chair.id }))
+  return (
+    <FloatMenu items={items} label={`${tr('更換主持人')}${colon()}${chair.name}`} buttonClass="fx-room-mind fx-hit" disabled={disabled || people.length < 2}
+      onPick={(to) => to !== chair.id && act((y) => setChatChair(y, chat.id, to))}
+      content={<><PixelFace look={chair.look} name={chair.name} size={16} /><span className="fx-room-mind-text">{chair.name}</span><span className="fx-pill fx-chair">{tr('主持人')}</span>{MENU_MARK}</>} />
+  )
+}
+
 /** A place's chats by name, latest first as in its list, floated from a clock; the one on screen is marked. */
 export function ChatHistoryMenu({ teamId, current, onPick }: { teamId: string; current?: string; onPick: (id: string) => void }) {
   const chats = useStore((s) => s.world.chats)
@@ -249,7 +273,7 @@ export function ChatSheet({ id: given, teamId, crewOpen, onCrew, onFile, onSkill
   /** The chat to open; none starts a new one. */
   id?: string
   teamId: string
-  /** Whether the sheet above is the employee's, opened from the face or name on top. */
+  /** Whether the sheet above is the employee's, opened from their name in the box's bar. */
   crewOpen: boolean
   onCrew: (id: string) => void
   /** Open a file in the company's folder, or a skill of someone in the chat, that a message mentions. */
@@ -258,7 +282,7 @@ export function ChatSheet({ id: given, teamId, crewOpen, onCrew, onFile, onSkill
   /** The picture open on the sheet above, by its key, and how to open one. */
   image: string | null
   onImage: (key: string, image: Attachment, chat?: string) => void
-  /** Opens the copy just made of this chat in its place, so the list marks the chat on screen. */
+  /** Opens the copy just made of this chat: in a company, on a sheet over this one, which stays; at the airport desk, in its place. */
   onHandOff: (id: string) => void
   /** The chat this one was handed off from that is open on the sheet above, and how to open one. */
   chat: string | null
@@ -293,11 +317,14 @@ export function ChatSheet({ id: given, teamId, crewOpen, onCrew, onFile, onSkill
   // who a new chat is with: one, or with 多人對話 on, several, the first chairing
   const [picks, setPicks] = useState(() => [lastChatReplica(w, teamId) ?? crew[0]?.id].filter((x): x is string => !!x))
   const [several, setSeveral] = useState(false)
-  const replicaId = picks[0] ?? ''
+  const { text, setText, images, setImages } = useChatDraft(draftKey(chat?.id, teamId))
+  // a new company chat with "@" in it is with those it mentions, the first chairing, in place of the picks in the bar
+  const tagged = chat || airport ? [] : mentionedPeople(text, crew.map((r) => ({ id: r.id, name: r.name }))).slice(0, MAX_CHAT_PEOPLE)
+  const chosen = tagged.length ? tagged : picks
+  const replicaId = chosen[0] ?? ''
   // what a new chat needs may go while this is open; one under way says so when it fails
   const needs = usePrereqs(teamId, airport ? 'airportChats' : 'chats').filter((x) => !chat && x.blocks)
   const replica = w.replicas[chat?.replicaId ?? replicaId]
-  const { text, setText, images, setImages } = useChatDraft(draftKey(chat?.id, teamId))
   const [reading, setReading] = useState(false)
   const [readFailed, setReadFailed] = useState(false)
   const [refused, setRefused] = useState(false)
@@ -379,7 +406,7 @@ export function ChatSheet({ id: given, teamId, crewOpen, onCrew, onFile, onSkill
   const left = !!chat && !airport && !replica
   const name = airport ? tr('機場服務人員') : replica?.name ?? chat?.name ?? ''
   const look = airport ? AIRPORT_STAFF_LOOK : replica?.look ?? chat?.look
-  const people = airport ? [] : chat ? chatPeople(w, chat) : picks.flatMap((x) => (w.replicas[x] ? [{ id: x, name: w.replicas[x].name, look: w.replicas[x].look }] : []))
+  const people = airport ? [] : chat ? chatPeople(w, chat) : chosen.flatMap((x) => (w.replicas[x] ? [{ id: x, name: w.replicas[x].name, look: w.replicas[x].look }] : []))
   const meeting = people.length > 1
   // in a meeting, an answer to a question goes to the one who asked unless the user mentions someone
   const asker = meeting && chat?.question ? chat.speaker : undefined
@@ -458,7 +485,7 @@ export function ChatSheet({ id: given, teamId, crewOpen, onCrew, onFile, onSkill
     setSending(true)
     const made = airport
       ? await startAirportChat(act, { model: pickedModel, effort: mindEffort, text: words, ...attachments })
-      : await startChat(act, { teamId, replicaId, ...(picks.length > 1 ? { guests: picks.slice(1) } : {}), ...(mentions.length ? { mentions } : {}), text: words, ...attachments })
+      : await startChat(act, { teamId, replicaId, ...(chosen.length > 1 ? { guests: chosen.slice(1) } : {}), ...(mentions.length ? { mentions } : {}), text: words, ...attachments })
     setSending(false)
     if (made) {
       setStarted(made)
@@ -611,17 +638,11 @@ export function ChatSheet({ id: given, teamId, crewOpen, onCrew, onFile, onSkill
             </button>
           )}
           {onPickChat && <ChatHistoryMenu teamId={teamId} current={chat?.id} onPick={onPickChat} />}
-          {chat && meeting && guests.length > 0 && (
-            <HandOffMenu crew={guests} label={tr('更換主持人')} text end disabled={writing || !!chat.change}
-              onPick={(to) => act((y) => setChatChair(y, chat.id, to))} />
-          )}
           {chat && <PinTool chat={chat} />}
           {chat && <DeleteTool what={tr('對話')} onConfirm={() => { act((x) => deleteChat(x, chat.id)); onGoneChat() }} />}
         </div>
       )}
-      {/* the airport's are all with its staff, whose face is on the desk that opened them: the chat's name heads it; what it runs on is picked in the box */}
-      {airport ? (
-        <>
+      {/* the chat's name heads it, level with the tools; who it is with is picked, or shown, in the box's bar */}
         <div className="fx-room-top">
           {onBack && (
             <button type="button" className="fx-tool fx-hit fx-room-back" aria-label={tr('返回對話列表')} title={tr('返回對話列表')} onClick={onBack}>
@@ -630,59 +651,10 @@ export function ChatSheet({ id: given, teamId, crewOpen, onCrew, onFile, onSkill
               </svg>
             </button>
           )}
-          <span className="fx-sr"><Heading {...h}>{chat ? tr('和 {name} 的對話', { name }) : tr('新對話')}</Heading></span>
+          <span className="fx-sr"><Heading {...h}>{chat ? tr('和 {name} 的對話', { name: meeting ? listOf(people.map((x) => x.name)) : name }) : tr('新對話')}</Heading></span>
           {chat ? <ChatTitle chat={chat} /> : <span className="fx-room-new" aria-hidden="true">{tr('新對話')}</span>}
           {!!chat?.tokens && <span className="fx-room-tokens">{fmtTokens(chat.tokens)} Token</span>}
         </div>
-        </>
-      ) : (
-      <header className="fx-room-head">
-        {/* once under way, the face and name open the employee's sheet; the face is a second way in, for the pointer only */}
-        {chat && meeting ? <span className="fx-room-faces"><ChatFaces people={people} size={44} card /></span> : chat && replica && look ? (
-          <button type="button" className="fx-room-face fx-hit" tabIndex={-1} aria-hidden="true" onClick={() => onCrew(replica.id)}>
-            <PixelFace look={look} name={name} size={44} />
-          </button>
-        ) : look ? <PixelFace look={look} name={name} size={44} /> : <span className="fx-d-noface" />}
-        {chat && meeting ? (
-          <div className="fx-row-main">
-            <Heading {...h}>
-              <span className="fx-room-names">
-                {people.map((x, k) => (
-                  <span key={x.id} className="fx-room-person">
-                    {w.replicas[x.id] ? <button type="button" className="fx-room-name fx-hit" onClick={() => onCrew(x.id)}>{x.name}</button> : x.name}
-                    {/* 、 or ", ", as the language lists names */}
-                    {k < people.length - 1 && listOf(['', ''])}
-                  </span>
-                ))}
-              </span>
-            </Heading>
-            {chat.tokens > 0 && <span>{fmtTokens(chat.tokens)} Token</span>}
-          </div>
-        ) : chat ? (
-          <div className="fx-row-main">
-            <Heading {...h}>
-              {replica ? <button type="button" className="fx-room-name fx-hit" aria-expanded={crewOpen} onClick={() => onCrew(replica.id)}>{name}</button> : name}
-            </Heading>
-            <span>{chatMindOf(w, chat)}{chat.tokens > 0 && ` · ${fmtTokens(chat.tokens)} Token`}</span>
-          </div>
-        ) : (
-          <div className="fx-room-picks">
-            <span className="fx-sr"><Heading {...h}>{tr('新對話')}</Heading></span>
-            <div className="fx-room-pick-row">
-              {several
-                ? <CrewPicks label={tr('員工')} value={picks} crew={crew} max={MAX_CHAT_PEOPLE} onChange={setPicks} />
-                : <CrewSelect label={tr('員工')} value={replicaId} crew={crew} onChange={(id) => setPicks([id])} />}
-              <label className="fx-room-several">
-                <input type="checkbox" className="fx-tick" checked={several} onChange={(e) => { setSeveral(e.target.checked); if (!e.target.checked) setPicks(picks.slice(0, 1)) }} />
-                {tr('多人對話')}
-              </label>
-            </div>
-            <p className="fx-field"><span>{tr('模型')}</span><span className="fx-room-model">{replica && mindOf(replica)}</span></p>
-          </div>
-        )}
-      </header>
-      )}
-      {chat && !airport && <ChatTitle chat={chat} />}
       <Prereqs list={needs} />
       <div className="fx-room-scroll">
       <ol ref={log} className="fx-room-log" aria-live="polite" aria-label={tr('和 {name} 的對話', { name: meeting ? listOf(people.map((x) => x.name)) : name })}>
@@ -847,6 +819,33 @@ export function ChatSheet({ id: given, teamId, crewOpen, onCrew, onFile, onSkill
                 onChange={(e) => { void attach([...(e.target.files ?? [])]); e.target.value = '' }} />
             </label>
             {airport && <MindPicks model={mindModel} effort={mindEffort} levels={levels} disabled={writing} onChange={changeMind} />}
+            {/* a company's: who a new chat is with; then the one it is with, whose sheet it opens, or who chairs the meeting */}
+            {!airport && !chat && (
+              <>
+                {/* with "@" in the message, greyed and showing who it mentions; the picks come back once the "@" goes */}
+                <span className="fx-room-who">
+                  {(tagged.length ? tagged.length > 1 : several)
+                    ? <CrewPicks label={tr('員工')} value={chosen} crew={crew} max={MAX_CHAT_PEOPLE} disabled={tagged.length > 0} onChange={setPicks} />
+                    : <CrewSelect label={tr('員工')} value={replicaId} crew={crew} disabled={tagged.length > 0} onChange={(id) => setPicks([id])} />}
+                </span>
+                <label className="fx-room-several">
+                  <input type="checkbox" className="fx-tick" checked={tagged.length ? tagged.length > 1 : several} disabled={tagged.length > 0} onChange={(e) => { setSeveral(e.target.checked); if (!e.target.checked) setPicks(picks.slice(0, 1)) }} />
+                  {tr('多人對話')}
+                </label>
+              </>
+            )}
+            {chat && !airport && replica && (meeting
+              ? <ChairPick chat={chat} people={[replica, ...guests]} disabled={writing || !!chat.change} />
+              : (
+                <>
+                  <button type="button" className="fx-room-mind fx-hit" aria-expanded={crewOpen} onClick={() => onCrew(replica.id)}>
+                    <PixelFace look={replica.look} name={replica.name} size={16} />
+                    <span className="fx-room-mind-text">{replica.name}</span>
+                  </button>
+                  {/* what they run on, set on their sheet, not here */}
+                  <span className="fx-room-mind-note">{chatMindOf(w, chat)}</span>
+                </>
+              ))}
             {writing && !drafted
               ? (
                 <button type="button" className="fx-room-send" aria-label={tr('暫停')} title={tr('暫停')} onClick={() => act((x) => stopChat(x, chat!.id))}>

@@ -61,11 +61,12 @@ export function CrewRow({ r, on = false, chair, mind }: { r: Replica; on?: boole
 }
 
 /** Picks one of `crew`. With nobody picked yet, `value` is empty and the list shows `placeholder`. */
-export function CrewSelect({ label, value, crew, placeholder, onChange }: {
+export function CrewSelect({ label, value, crew, placeholder, disabled, onChange }: {
   label: string
   value: string
   crew: Replica[]
   placeholder?: string
+  disabled?: boolean
   onChange: (id: string) => void
 }) {
   const w = useStore((s) => s.world)
@@ -73,7 +74,7 @@ export function CrewSelect({ label, value, crew, placeholder, onChange }: {
   const name = (id: string) => of(id)?.name ?? placeholder ?? ''
   return (
     <Select
-      label={label} value={value} options={crewOrder(w, crew)} labelOf={name} onChange={onChange}
+      label={label} value={value} options={crewOrder(w, crew)} labelOf={name} onChange={onChange} disabled={disabled}
       searchOf={(id) => { const r = of(id); return r ? blueprintLabel(w, r) : '' }}
       shownAs={(id) => {
         const r = of(id)
@@ -90,13 +91,14 @@ export function CrewSelect({ label, value, crew, placeholder, onChange }: {
  * Picks up to `max` of `crew`, in the order they are picked: the first chairs. Picking one already picked lets them go,
  * though never the last one.
  */
-export function CrewPicks({ label, value, crew, max, placeholder, onChange }: {
+export function CrewPicks({ label, value, crew, max, placeholder, disabled, onChange }: {
   label: string
   value: string[]
   crew: Replica[]
   max: number
   /** What the closed list shows with nobody picked yet. */
   placeholder?: string
+  disabled?: boolean
   onChange: (ids: string[]) => void
 }) {
   const w = useStore((s) => s.world)
@@ -109,7 +111,7 @@ export function CrewPicks({ label, value, crew, max, placeholder, onChange }: {
   }
   return (
     <Select
-      label={label} value={value[0] ?? ''} options={options} labelOf={(id) => of(id)?.name ?? ''}
+      label={label} value={value[0] ?? ''} options={options} labelOf={(id) => of(id)?.name ?? ''} disabled={disabled}
       searchOf={(id) => { const r = of(id); return r ? blueprintLabel(w, r) : '' }}
       picked={(id) => value.includes(id)} onChange={toggle}
       shownAs={() => (!picked.length ? <span className="fx-d-muted">{placeholder}</span> : (
