@@ -1,9 +1,9 @@
-// The airport: a fixed field behind the town (layout.ts `AIRPORT`). A terminal and a control tower along the
-// far side, an apron (停機坪) in front of them with a parked plane being serviced by ground vehicles, a row of
-// parked equipment, and a helipad beside it, two taxiways down
+// The airport: a fixed field behind the town (layout.ts `AIRPORT`). A terminal along the
+// far side, an apron (停機坪) in front of it with a parked plane being serviced by ground vehicles, a row of
+// parked equipment beside it, two taxiways down
 // to a runway along x on the town side. A plane keeps landing, taxiing to its stand, waiting, and taking off
-// again. Clicking anywhere on it opens the settings; while they are open the terminal and the tower's cab are
-// shown from inside (AirportInterior.tsx).
+// again. Clicking anywhere on it opens the settings; while they are open the terminal is shown from inside
+// (AirportInterior.tsx). The control tower west of the terminal is its own building (PowerTower.tsx).
 
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -13,7 +13,7 @@ import { Fade } from './Fade'
 import { HoverShade } from './HoverShade'
 import { Merged } from './Merged'
 import { ROOF_TOP } from './Building'
-import { AIRPORT, CELL, FLOOR_CELLS, rectCenter, RUNWAY_CELLS, RUNWAY_LINE, BRIDGE_DX, HALL_LIFT, STAND_Z, STANDS, TERMINAL, TOWER, type Town } from './layout'
+import { AIRPORT, CELL, FLOOR_CELLS, rectCenter, RUNWAY_CELLS, RUNWAY_LINE, BRIDGE_DX, HALL_LIFT, STAND_Z, STANDS, TERMINAL, type Town } from './layout'
 import { MAX_FRAME } from './PixelPass'
 import { usePrefs } from './prefs'
 import { playSound, stopSound } from './sound'
@@ -39,7 +39,7 @@ const TAXI = '#585d6a'
 const CONCRETE = '#c4c0cc'
 const MARK = '#f2f0e8'
 const YELLOW = '#e5b33a'
-/** The terminal's glass front and the tower's cab, lit from inside after dark. */
+/** The terminal's glass front, lit from inside after dark. */
 const LIT_GLASS = '#f2cf86'
 
 /** Runway: along x on the town side, three cells wide. */
@@ -53,11 +53,6 @@ const TAXI_W = 1.5 * CELL
 const APRON = { x0: -10, x1: TERMINAL.x1, z0: TERMINAL.z1, z1: 1.5 }
 /** Where planes cross the apron, clear of the parked one's nose. */
 const LANE_Z = 0
-/**
- * A few cells in from the power tower's pad in the corner behind it (layout.ts `POWER_TOWER`), still clear of the
- * control tower and of a taxiing plane's wingtip as it turns onto the west taxiway.
- */
-export const HELIPAD = { x: -21, z: -7, r: 3.4 }
 
 /**
  * Swept wing in three steps, root to tip, each `[x of its middle, chord, z from, z to]`; the span stays 8.4
@@ -531,7 +526,7 @@ function Cone() {
   )
 }
 
-/** Equipment parking: a row of stalls between the tower and the first stand, clear of the planes' wings as they taxi. */
+/** Equipment parking: a row of stalls west of the first stand, clear of the planes' wings as they taxi. */
 const STALL = { x0: -9.4, w: 2.6, n: 5, z0: -10.4, d: 4 }
 const stallX = (i: number) => STALL.x0 + (i + 0.5) * STALL.w
 const STALL_Z = STALL.z0 + STALL.d / 2
@@ -644,16 +639,6 @@ export function Airport({ town, open, hover, still, calm, away = false, onHover,
       <B p={[(APRON.x0 + APRON.x1) / 2, PAVE / 2, (APRON.z0 + APRON.z1) / 2]} s={[APRON.x1 - APRON.x0, PAVE, APRON.z1 - APRON.z0]} c={CONCRETE} />
       {marks.map((m, i) => <B key={i} {...m} shadow={false} />)}
 
-      {/* helipad: a dark square with a white ring and an H */}
-      <group position={[HELIPAD.x, 0, HELIPAD.z]}>
-        <B p={[0, PAVE / 2, 0]} s={[HELIPAD.r * 2 + 1, PAVE, HELIPAD.r * 2 + 1]} c={ASPHALT} />
-        <mesh position={[0, PAVE + 0.004, 0]} rotation={[-PI / 2, 0, 0]} material={toon(MARK)} receiveShadow>
-          <ringGeometry args={[HELIPAD.r - 0.35, HELIPAD.r, 32]} />
-        </mesh>
-        <B p={[-0.8, PAVE + 0.006, 0]} s={[0.36, 0.01, 2.4]} c={MARK} shadow={false} />
-        <B p={[0.8, PAVE + 0.006, 0]} s={[0.36, 0.01, 2.4]} c={MARK} shadow={false} />
-        <B p={[0, PAVE + 0.006, 0]} s={[1.6, 0.01, 0.36]} c={MARK} shadow={false} />
-      </group>
       {/* a jet bridge out to each stand */}
       {STANDS.map((sx) => <JetBridge key={sx} x={sx} />)}
       </Merged>
@@ -672,19 +657,6 @@ export function Airport({ town, open, hover, still, calm, away = false, onHover,
       <B p={[tx, TERMINAL.h - 0.25, TERMINAL.z1 + 0.32]} s={[tw + 0.6, 0.3, 0.06]} c="#3b6fb0" shadow={false} />
       </Merged>
       </Fade>
-
-      {/* control tower: a shaft with a glass cab and an antenna */}
-      <group position={[TOWER.x, 0, TOWER.z]}>
-        <B p={[0, 0.6, 0]} s={[3.2, 1.2, 3.2]} c="#dfe3ea" />
-        <B p={[0, TOWER.h / 2, 0]} s={[1.6, TOWER.h, 1.6]} c="#e8ebf0" />
-        <B p={[0, TOWER.h + 0.1, 0]} s={[3.2, 0.2, 3.2]} c="#c9ced8" />
-        <Fade show={!open}>
-          <B p={[0, TOWER.h + 1.0, 0]} s={[2.9, 1.6, 2.9]} c="#5b8ab4" glow={LIT_GLASS} />
-          <B p={[0, TOWER.h + 1.95, 0]} s={[3.4, 0.3, 3.4]} c="#3a3f4a" />
-          <B p={[0, TOWER.h + 2.8, 0]} s={[0.1, 1.4, 0.1]} c="#3a3f4a" />
-          <B p={[0, TOWER.h + 3.55, 0]} s={[0.25, 0.25, 0.25]} c="#e5533a" />
-        </Fade>
-      </group>
 
       {/* windsock at the runway's end */}
       {detail && <group position={[RUNWAY_HALF - 4, 0, RUNWAY_Z - RUNWAY_W / 2 - 2.2]}>

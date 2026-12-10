@@ -201,7 +201,7 @@ export const AIRPORT: Rect = { x: -20, z: -30, w: 40, d: 20 }
 /** The runway's centre line, in cells from the airport's far edge, and its width: it runs the airport's length along x. */
 export const RUNWAY_LINE = 16
 export const RUNWAY_CELLS = 3
-/** Terminal and control tower along the airport's far side, in world units about its middle. */
+/** The terminal along the airport's far side, in world units about its middle. */
 export const TERMINAL = { x0: -8, x1: 36, z0: -19.5, z1: -11, h: 6.5 }
 /** The terminal's hall stands this far above the ground, on a solid base: its floor has an opening with depth. */
 export const HALL_LIFT = 2.5
@@ -209,13 +209,13 @@ export const HALL_LIFT = 2.5
 export const STANDS = [11, 30]
 export const STAND_Z = -5
 export const BRIDGE_DX = 1.9
-export const TOWER = { x: -14, z: -15, h: 14 }
 /**
- * The power tower (基地台), in world units about the airport's middle like `TOWER`: in the airfield's far corner,
- * clear of the control tower, the helipad and the runway's line. It stands on the airport's own ground, so it
- * takes no land of its own, and no company can be placed on it.
+ * The control tower (機場塔台, where islands are paired), in world units about the airport's middle like `TERMINAL`:
+ * on the far side a few cells west of the terminal and the equipment stalls, clear of a plane turning onto the west
+ * taxiway and of the runway's line. It stands on the airport's own ground, so it takes no land of its own, and no
+ * company can be placed on it. `h` is the top of its beacon's mast.
  */
-export const POWER_TOWER = { x: -35, z: -15.2, w: 9, d: 9, h: 40 }
+export const POWER_TOWER = { x: -24, z: -14, w: 9, d: 9, h: 30 }
 /**
  * The staffing agency's ground (移民署), in town cells like `AIRPORT`, where it stands until the user moves it: just
  * past the airport's east end, on the terminal's side, clear of the runway's line so planes coming in or climbing out

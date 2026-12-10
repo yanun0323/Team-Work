@@ -17,7 +17,7 @@ import { light } from './daylight'
 /** Neutral white, as office panels and terminals have, and how strong it is at full night. */
 const COLOR = new THREE.Color('#fff8ee')
 const STRENGTH = 2.4
-/** How many rooms can be lit at once: the terminal hall and the tower's cab. */
+/** How many rooms can be lit at once: an office and the terminal hall, while one fades out as the other opens. */
 const SLOTS = 2
 
 type V3 = { x: number; y: number; z: number }

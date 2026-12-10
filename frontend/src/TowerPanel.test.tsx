@@ -4,9 +4,8 @@ import { AddFriendBody, clockOf, PeerSheet, stayOf, TowerBody, TowerTitle, updat
 import { IslandSlip } from './IslandBar'
 import { useIsland } from './core/island'
 import { MOCK_TOWERS, readTowers, type Peer, type Towers } from './core/towers'
-import { AIRPORT, CELL, POWER_TOWER, canPlace, layoutTown, rectCenter } from './layout'
+import { AIRPORT, CELL, POWER_TOWER, STAND_Z, TERMINAL, canPlace, layoutTown, rectCenter } from './layout'
 import { listFolders } from './FolderBrowser'
-import { HELIPAD } from './Airport'
 
 const refresh = async () => {}
 const body = (towers: Towers | null, error = '') => renderToStaticMarkup(<TowerBody towers={towers} error={error} refresh={refresh} />)
@@ -219,7 +218,7 @@ describe('the people on this island, from the tower', () => {
 
   it('puts the link version in the head, after the title, once the tower is read', () => {
     const html = renderToStaticMarkup(<TowerTitle me={me} />)
-    expect(html).toMatch(/<h1[^>]*>基地台<\/h1>.*<p class="fx-tower-version">連線版本 1<\/p>/)
+    expect(html).toMatch(/<h1[^>]*>機場塔台<\/h1>.*<p class="fx-tower-version">連線版本 1<\/p>/)
     expect(renderToStaticMarkup(<TowerTitle me={null} />)).not.toContain('連線版本')
   })
 
@@ -296,17 +295,16 @@ describe('the people on this island, from the tower', () => {
 })
 
 describe('where the power tower stands', () => {
-  it("is in the airfield's corner, so no company can be placed on it", () => {
+  it("is on the airfield, so no company can be placed on it", () => {
     const half = { x: AIRPORT.w * CELL / 2, z: AIRPORT.d * CELL / 2 }
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
       const x = POWER_TOWER.x + sx * POWER_TOWER.w / 2, z = POWER_TOWER.z + sz * POWER_TOWER.d / 2
       expect(Math.abs(x)).toBeLessThan(half.x)
       expect(Math.abs(z)).toBeLessThan(half.z)
     }
-    // its pad stays at least two cells off the helipad's paving (Airport.tsx: a square of side 2r + 1)
-    const pad = HELIPAD.r + 0.5 + 2 * CELL
-    const apart = Math.abs(POWER_TOWER.x - HELIPAD.x) >= POWER_TOWER.w / 2 + pad || Math.abs(POWER_TOWER.z - HELIPAD.z) >= POWER_TOWER.d / 2 + pad
-    expect(apart).toBe(true)
+    // its pad stays at least two cells west of the terminal, and on the far side of the lane planes taxi along (z 0)
+    expect(POWER_TOWER.x + POWER_TOWER.w / 2 + 2 * CELL).toBeLessThanOrEqual(TERMINAL.x0)
+    expect(POWER_TOWER.z + POWER_TOWER.d / 2).toBeLessThan(STAND_Z)
     const town = layoutTown([])
     const [ax, az] = rectCenter(town, town.airport)
     // the tower's cell, in town cells as a spot is

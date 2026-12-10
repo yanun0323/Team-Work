@@ -175,10 +175,7 @@ export function islandView(town: Town, view: Pick<View, 'width' | 'height'>): Sh
   for (const tree of town.trees) box(tree.x - town.cols / 2, tree.z - town.rows / 2, TREE_CELLS, TREE_CELLS, tree.height * CELL)
   const airport = { ...town.airport, x: town.airport.x - town.cols / 2, z: town.airport.z - town.rows / 2 }
   box(airport.x, airport.z, airport.w, airport.d, 5)
-  // Control tower, in world units relative to the airport centre (Airport.tsx).
-  const ax = (airport.x + airport.w / 2) * CELL - 14, az = (airport.z + airport.d / 2) * CELL - 15
-  for (const x of [ax - 2, ax + 2]) for (const z of [az - 2, az + 2]) include(x, 17, z)
-  // the power tower in the airfield's corner (PowerTower.tsx)
+  // the control tower in the airfield's corner (PowerTower.tsx)
   const px = (airport.x + airport.w / 2) * CELL + POWER_TOWER.x, pz = (airport.z + airport.d / 2) * CELL + POWER_TOWER.z
   for (const x of [px - 2, px + 2]) for (const z of [pz - 2, pz + 2]) include(x, POWER_TOWER.h + 2, z)
   // Leave space for name tags and the toolbar; allow large islands below the normal manual zoom floor.

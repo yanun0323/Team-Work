@@ -1,5 +1,4 @@
-// The airport seen from inside, shown while it is open: the terminal without its roof and a glass-walled
-// tower cab. The hall stands on a solid base, so its floor has a real opening in it. Two escalators sink
+// The airport seen from inside, shown while it is open: the terminal without its roof. The hall stands on a solid base, so its floor has a real opening in it. Two escalators sink
 // through that opening towards the camera and run in under its near edge, where the floor hides whoever
 // rides them; nothing further down is drawn. A passenger comes up one, checks in, passes security and
 // boards at a gate; later they get off a plane, pass customs and leave down the other.
@@ -9,7 +8,7 @@ import { useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { Clear, CUT, FLOOR_TOP } from './Building'
 import type { Look } from './core/domain/types'
-import { BRIDGE_DX, HALL_LIFT, hash, STANDS, TERMINAL, TOWER } from './layout'
+import { BRIDGE_DX, HALL_LIFT, hash, STANDS, TERMINAL } from './layout'
 import { OFFICE_SCALE } from './office'
 import { Figure, lookOf, newRig, pose, type Rig } from './People'
 import { usePrefs } from './prefs'
@@ -529,30 +528,6 @@ function Terminal({ crowd, detail }: { crowd: boolean; detail: boolean }) {
   )
 }
 
-/** The glass cab at the top of the tower, in the tower's own coordinates: two controllers at a console. */
-function TowerCab() {
-  const floor = TOWER.h + 0.2
-  const lift = floor - FLOOR_TOP
-  return (
-    <group position={[TOWER.x, 0, TOWER.z]}>
-      <B p={[0, floor - 0.05, 0]} s={[2.9, 0.1, 2.9]} c="#6b7486" />
-      <group position={[0, lift, 0]}>
-        <B p={[0, FLOOR_TOP + 0.4, 0.95]} s={[2.5, 0.8, 0.5]} c="#3a3f4a" />
-        {[-0.6, 0.6].map((x) => <B key={x} p={[x, FLOOR_TOP + 0.9, 0.95]} s={[0.5, 0.3, 0.1]} c="#7fe08a" shadow={false} />)}
-        {[-0.6, 0.6].map((x) => <Chair key={x} x={x} z={0} heading={TO_GLASS} c="#2f3a4a" />)}
-      </group>
-      {[-0.6, 0.6].map((x, i) => <Seated key={x} look={uniform(10 + i)} seed={250 + i} at={[x, 0]} heading={TO_GLASS} floor={floor} />)}
-      {/* glass all round, low enough to see in */}
-      <Clear p={[0, floor + 0.7, -1.4]} s={[2.9, 1.4, 0.1]} c="#5b8ab4" />
-      <Clear p={[-1.4, floor + 0.7, 0]} s={[0.1, 1.4, 2.7]} c="#5b8ab4" />
-      <Clear p={[0, floor + 0.7, 1.4]} s={[2.9, 1.4, 0.1]} c="#5b8ab4" />
-      <Clear p={[1.4, floor + 0.7, 0]} s={[0.1, 1.4, 2.7]} c="#5b8ab4" />
-      {/* the whole slab under the cab, so no face sits on the box's edge, but not the shaft below it */}
-      <IndoorRoom min={[-1.65, floor - 0.21, -1.65]} max={[1.65, floor + 1.6, 1.65]} />
-    </group>
-  )
-}
-
 export function AirportInterior() {
   const crowd = usePrefs((s) => s.crowd)
   const detail = usePrefs((s) => s.detail)
@@ -560,7 +535,6 @@ export function AirportInterior() {
   return (
     <Merged deps={[crowd, detail]}>
       <group position={[0, HALL_LIFT, 0]}><Terminal crowd={crowd} detail={detail} /></group>
-      <TowerCab />
     </Merged>
   )
 }

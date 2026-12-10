@@ -1,7 +1,7 @@
-// The power tower (基地台), drawn as a cell tower: a tapering steel lattice on a fenced pad in the airfield's far corner
-// (layout.ts `POWER_TOWER`), with two platforms of panel antennas, microwave dishes on its legs, an equipment cabinet
-// at its foot, and a pole on top whose beacon blinks after dark. Clicking it opens the tower's
-// panel, where this computer is paired with others and goes to their islands.
+// The airport control tower (機場塔台), where this computer is paired with others: on its pad in the airfield's far
+// corner (layout.ts `POWER_TOWER`), a low base building with a lit window band, a square shaft with a stairwell slit
+// stepping out under a glass cab ringed by a catwalk, a roof with a turning radar, and a mast whose beacon blinks after
+// dark. Clicking it opens the tower's panel, where this computer is paired with others and goes to their islands.
 
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
@@ -15,41 +15,45 @@ import { toon, toonGlow } from './toon'
 type V3 = [number, number, number]
 const PI = Math.PI
 
-function B({ p, s, c, r, shadow = true, glow }: { p: V3; s: V3; c: string; r?: V3; shadow?: boolean; glow?: string }) {
+function B({ p, s, c, shadow = true, glow }: { p: V3; s: V3; c: string; shadow?: boolean; glow?: string }) {
   return (
-    <mesh position={p} rotation={r} scale={s} material={glow ? toonGlow(c, glow) : toon(c)} castShadow={shadow} receiveShadow>
+    <mesh position={p} scale={s} material={glow ? toonGlow(c, glow) : toon(c)} castShadow={shadow} receiveShadow>
       <boxGeometry />
     </mesh>
   )
 }
 
-const STEEL = '#9aa2ae'
-const STEEL_DARK = '#6b7280'
+// the airport's own colours (Airport.tsx), so the tower reads as part of it
 const PAD = '#c4c0cc'
-const FENCE = '#7d8590'
-/** Panel antennas and microwave dish faces. */
-const PANEL = '#eef0f3'
-const DISH = '#d9dde3'
-const CABINET = '#b9bec8'
-const CABLE = '#3a3f4a'
+const WALL = '#dfe3ea'
+const SHAFT = '#e8ebf0'
+const TRIM = '#c9ced8'
+const ROOF = '#f4f4f0'
+const BAND = '#3b6fb0'
+const DARK = '#3a3f4a'
+const GLASS = '#5b8ab4'
+/** Lit from inside after dark, as the terminal's glass. */
+const LIT_GLASS = '#f2cf86'
+const RADAR = '#eef0f3'
 /** Takes clicks without being drawn. */
 const HIT = new THREE.MeshBasicMaterial({ visible: false })
 /** Top of the paving, as on the airfield. */
 const PAVE = 0.08
 
-/** Half the leg spread at the foot and at the lattice's top, and how high the lattice goes; a pole carries on to the beacon. */
-const FOOT = 1.9
-const TOP = 0.75
-const LATTICE_Y = 34
-/** Steps each leg climbs in, inward as it goes up: a voxel taper. */
-const STEPS = 16
-/** Antenna platforms: height, half side of the frame, and panels on each side of it. */
-const PLATFORMS: Array<[number, number, number]> = [[32.2, 1.75, 2], [26.8, 1.55, 1]]
-/** Microwave dishes on the legs: height, and the face they look out of (+z towards the town, -x to the side). */
-const DISHES: Array<[number, 'z' | 'x']> = [[21.4, 'z'], [16.8, 'x']]
-
-/** Where a leg is at height y: from the foot's spread in to the top's. */
-const spread = (y: number) => FOOT + (TOP - FOOT) * Math.min(1, y / LATTICE_Y)
+/** The base building: half its width, its depth and where its middle is along z, and its height. */
+const BASE = { half: 3.4, d: 5.4, z: -0.5, h: 3.6 }
+/** The shaft's side, and where it meets the cab. */
+const SHAFT_W = 2.8
+const SHAFT_TOP = 21.6
+/** The cab: its floor, the glass's height, and half its side; the catwalk round it reaches out a little further. */
+const CAB = { y: 23, h: 2.6, half: 2.5 }
+const WALK_HALF = 3.1
+const ROOF_Y = CAB.y + CAB.h
+/** The mast for the beacon, at the roof's back corner, clear of the radar's sweep. */
+const MAST: [number, number] = [-2.3, -2.3]
+/** The radar's height and half its span. */
+const RADAR_Y = ROOF_Y + 1.15
+const RADAR_HALF = 1.5
 
 export function PowerTower({ town, hover, still, onHover, onSelect }: {
   town: Town
@@ -62,44 +66,35 @@ export function PowerTower({ town, hover, still, onHover, onSelect }: {
 }) {
   const [ax, az] = rectCenter(town, town.airport)
   const detail = usePrefs((s) => s.detail)
-  const steel = useMemo(() => {
-    const out: Array<{ p: V3; s: V3; c: string; r?: V3 }> = []
-    const step = LATTICE_Y / STEPS
-    // four legs, each a stack of short posts stepping in towards the top
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (let i = 0; i < STEPS; i++) {
-      const y = i * step
-      const r = spread(y + step / 2)
-      out.push({ p: [sx * r, y + step / 2, sz * r], s: [0.34, step + 0.02, 0.34], c: STEEL })
+  const parts = useMemo(() => {
+    const out: Array<{ p: V3; s: V3; c: string; shadow?: boolean; glow?: string }> = []
+    const front = BASE.z + BASE.d / 2
+    // the base building: walls, a blue band and a lit window band facing the town, a door, a flat roof
+    out.push({ p: [0, BASE.h / 2, BASE.z], s: [BASE.half * 2, BASE.h, BASE.d], c: WALL })
+    out.push({ p: [0, BASE.h + 0.12, BASE.z], s: [BASE.half * 2 + 0.3, 0.24, BASE.d + 0.3], c: ROOF })
+    out.push({ p: [0, BASE.h - 0.3, front + 0.04], s: [BASE.half * 2, 0.24, 0.06], c: BAND, shadow: false })
+    out.push({ p: [1, 2.1, front + 0.03], s: [BASE.half * 2 - 3.2, 0.9, 0.06], c: GLASS, glow: LIT_GLASS, shadow: false })
+    out.push({ p: [-2.2, 1, front + 0.03], s: [1, 2, 0.06], c: DARK, shadow: false })
+    // the shaft, rings of trim up it, and a stairwell slit facing the town, lit after dark
+    out.push({ p: [0, (BASE.h + SHAFT_TOP) / 2, 0], s: [SHAFT_W, SHAFT_TOP - BASE.h, SHAFT_W], c: SHAFT })
+    for (let y = BASE.h + 4.5; y < SHAFT_TOP - 1; y += 4.5) out.push({ p: [0, y, 0], s: [SHAFT_W + 0.2, 0.22, SHAFT_W + 0.2], c: TRIM })
+    out.push({ p: [0, (BASE.h + 1 + SHAFT_TOP - 1) / 2, SHAFT_W / 2 + 0.03], s: [0.5, SHAFT_TOP - BASE.h - 2, 0.06], c: GLASS, glow: LIT_GLASS, shadow: false })
+    // stepping out under the cab, then the catwalk floor
+    out.push({ p: [0, SHAFT_TOP + 0.3, 0], s: [3.8, 0.6, 3.8], c: TRIM })
+    out.push({ p: [0, SHAFT_TOP + 0.9, 0], s: [4.8, 0.6, 4.8], c: WALL })
+    out.push({ p: [0, CAB.y - 0.1, 0], s: [WALK_HALF * 2, 0.2, WALK_HALF * 2], c: TRIM })
+    // the glass cab, its corner posts and a post in the middle of each side
+    out.push({ p: [0, CAB.y + CAB.h / 2, 0], s: [CAB.half * 2, CAB.h, CAB.half * 2], c: GLASS, glow: LIT_GLASS })
+    for (const sx of [-1, 0, 1]) for (const sz of [-1, 0, 1]) {
+      if (!sx && !sz) continue
+      out.push({ p: [sx * (CAB.half + 0.02), CAB.y + CAB.h / 2, sz * (CAB.half + 0.02)], s: [0.16, CAB.h, 0.16], c: DARK, shadow: false })
     }
-    // a ring of braces at every step, and a diagonal across each face in between, zigzagging up
-    for (let i = 0; i < STEPS; i++) {
-      const y = (i + 1) * step
-      const r = spread(y)
-      for (const sz of [-1, 1]) out.push({ p: [0, y, sz * r], s: [r * 2, 0.16, 0.16], c: STEEL_DARK })
-      for (const sx of [-1, 1]) out.push({ p: [sx * r, y, 0], s: [0.16, 0.16, r * 2], c: STEEL_DARK })
-      const m = spread(y - step / 2)
-      const tilt = Math.atan2(step, m * 2) * (i % 2 ? 1 : -1)
-      const len = Math.hypot(step, m * 2)
-      for (const sz of [-1, 1]) out.push({ p: [0, y - step / 2, sz * m], s: [len, 0.12, 0.12], c: STEEL_DARK, r: [0, 0, tilt] })
-      for (const sx of [-1, 1]) out.push({ p: [sx * m, y - step / 2, 0], s: [0.12, 0.12, len], c: STEEL_DARK, r: [-tilt, 0, 0] })
-    }
-    // the pole above the lattice, up to the beacon, and the cable ladder up the middle
-    out.push({ p: [0, (LATTICE_Y + POWER_TOWER.h) / 2, 0], s: [0.42, POWER_TOWER.h - LATTICE_Y, 0.42], c: STEEL })
-    out.push({ p: [0, PLATFORMS[0][0] / 2, 0], s: [0.3, PLATFORMS[0][0], 0.3], c: CABLE })
-    // antenna platforms: a square frame round the tower with tall white panels standing on each side
-    for (const [y, half, n] of PLATFORMS) {
-      for (const sz of [-1, 1]) out.push({ p: [0, y, sz * half], s: [half * 2 + 0.2, 0.2, 0.2], c: STEEL_DARK })
-      for (const sx of [-1, 1]) out.push({ p: [sx * half, y, 0], s: [0.2, 0.2, half * 2 + 0.2], c: STEEL_DARK })
-      for (let k = 0; k < n; k++) {
-        const along = n === 1 ? 0 : (k / (n - 1) - 0.5) * half * 1.1
-        for (const sz of [-1, 1]) out.push({ p: [along, y + 0.7, sz * (half + 0.22)], s: [0.52, 2.2, 0.22], c: PANEL })
-        for (const sx of [-1, 1]) out.push({ p: [sx * (half + 0.22), y + 0.7, along], s: [0.22, 2.2, 0.52], c: PANEL })
-      }
-    }
-    // the equipment cabinet beside the foot, its cables crossing on a bridge to the ladder
-    out.push({ p: [-3.2, 1.1, 0], s: [1.3, 2.2, 2.4], c: CABINET })
-    out.push({ p: [-2.53, 1.1, 0], s: [0.04, 1.8, 0.04], c: STEEL_DARK })
-    out.push({ p: [-1.6, 2.35, 0], s: [3.2, 0.14, 0.5], c: CABLE })
+    // the roof overhanging the glass, a smaller deck on it and the radar's pedestal
+    out.push({ p: [0, ROOF_Y + 0.17, 0], s: [CAB.half * 2 + 1, 0.34, CAB.half * 2 + 1], c: DARK })
+    out.push({ p: [0, ROOF_Y + 0.5, 0], s: [3.6, 0.32, 3.6], c: TRIM })
+    out.push({ p: [0, ROOF_Y + 0.85, 0], s: [0.5, 0.4, 0.5], c: DARK })
+    // the beacon's mast
+    out.push({ p: [MAST[0], (ROOF_Y + POWER_TOWER.h) / 2, MAST[1]], s: [0.16, POWER_TOWER.h - ROOF_Y, 0.16], c: DARK })
     return out
   }, [])
   const click = (e: ThreeEvent<MouseEvent>) => {
@@ -107,24 +102,27 @@ export function PowerTower({ town, hover, still, onHover, onSelect }: {
     // a press that moved was a pan, not a click
     if (e.delta <= 5 && !still) onSelect()
   }
-  const half = POWER_TOWER.w / 2
   return (
     <group position={[ax + POWER_TOWER.x, 0, az + POWER_TOWER.z]} onClick={click}
       onPointerOver={(e) => { e.stopPropagation(); onHover(true); document.body.style.cursor = still ? '' : 'pointer' }}
       onPointerOut={() => { onHover(false); document.body.style.cursor = '' }}>
-      <Merged deps={[detail, steel]}>
-      {/* a concrete pad, fenced at its corners */}
+      <Merged deps={[detail, parts]}>
+      {/* a concrete pad, a walk up to the door */}
       <B p={[0, PAVE / 2, 0]} s={[POWER_TOWER.w, PAVE, POWER_TOWER.d]} c={PAD} />
+      <B p={[-2.2, PAVE + 0.005, (BASE.z + BASE.d / 2 + POWER_TOWER.d / 2) / 2]} s={[1.2, 0.01, POWER_TOWER.d / 2 - BASE.z - BASE.d / 2]} c={TRIM} shadow={false} />
+      {parts.map((b, i) => <B key={i} {...b} />)}
+      {/* with detail: the catwalk's railing, units on the base's roof and whip antennas on the cab's */}
+      {detail && [-1, 1].map((sz) => <B key={`rz${sz}`} p={[0, CAB.y + 0.55, sz * (WALK_HALF - 0.05)]} s={[WALK_HALF * 2, 0.08, 0.08]} c={DARK} shadow={false} />)}
+      {detail && [-1, 1].map((sx) => <B key={`rx${sx}`} p={[sx * (WALK_HALF - 0.05), CAB.y + 0.55, 0]} s={[0.08, 0.08, WALK_HALF * 2]} c={DARK} shadow={false} />)}
       {detail && [-1, 1].flatMap((sx) => [-1, 1].map((sz) => (
-        <B key={`${sx}${sz}`} p={[sx * (half - 0.26), 0.78, sz * (half - 0.26)]} s={[0.24, 1.56, 0.24]} c={FENCE} />
+        <B key={`rp${sx}${sz}`} p={[sx * (WALK_HALF - 0.05), CAB.y + 0.28, sz * (WALK_HALF - 0.05)]} s={[0.1, 0.56, 0.1]} c={DARK} shadow={false} />
       )))}
-      {detail && [-1, 1].map((sz) => <B key={`rail${sz}`} p={[0, 1.36, sz * (half - 0.26)]} s={[POWER_TOWER.w - 0.52, 0.1, 0.1]} c={FENCE} shadow={false} />)}
-      {detail && [-1, 1].map((sx) => <B key={`side${sx}`} p={[sx * (half - 0.26), 1.36, 0]} s={[0.1, 0.1, POWER_TOWER.d - 0.52]} c={FENCE} shadow={false} />)}
-      {steel.map((b, i) => <B key={i} {...b} />)}
-      {DISHES.map(([y, face]) => <Dish key={y} y={y} face={face} />)}
+      {detail && [-2, 2].map((x) => <B key={`ac${x}`} p={[x, BASE.h + 0.5, BASE.z - 1]} s={[1.4, 0.55, 1.2]} c={TRIM} />)}
+      {detail && [[2.2, -2.2], [2.2, 2.2]].map(([x, z]) => <B key={`wa${x}${z}`} p={[x, ROOF_Y + 0.9, z]} s={[0.08, 1.1, 0.08]} c={DARK} shadow={false} />)}
       </Merged>
+      <Radar />
       <Beacon />
-      {/* the lattice is mostly air: a box the size of the tower takes the pointer, unseen */}
+      {/* the shaft is narrow: a box the size of the tower takes the pointer, unseen */}
       <mesh position={[0, POWER_TOWER.h / 2, 0]} scale={[POWER_TOWER.w, POWER_TOWER.h + 1, POWER_TOWER.d]} material={HIT}>
         <boxGeometry />
       </mesh>
@@ -133,30 +131,35 @@ export function PowerTower({ town, hover, still, onHover, onSelect }: {
   )
 }
 
-/** A microwave dish on a leg, a short drum looking straight out of `face`. */
-function Dish({ y, face }: { y: number; face: 'z' | 'x' }) {
-  const out = spread(y) + 0.45
-  const p: V3 = face === 'z' ? [0.5, y, out] : [-out, y, -0.5]
-  const r: V3 = face === 'z' ? [PI / 2, 0, 0] : [0, 0, PI / 2]
+const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/** The radar on the roof: a bar antenna turning slowly, still when motion is reduced. */
+function Radar() {
+  const ref = useRef<THREE.Group>(null)
+  const still = calm()
+  useFrame(({ clock }) => {
+    if (!ref.current || still) return
+    ref.current.rotation.y = clock.elapsedTime * 0.9
+  })
   return (
-    <mesh position={p} rotation={r} scale={[0.75, 0.45, 0.75]} material={toon(DISH)} castShadow receiveShadow>
-      <cylinderGeometry args={[1, 1, 1, 12]} />
-    </mesh>
+    <group ref={ref} position={[0, RADAR_Y, 0]} rotation={[0, PI / 5, 0]}>
+      <B p={[0, 0, 0]} s={[RADAR_HALF * 2, 0.42, 0.16]} c={RADAR} />
+      <B p={[0, -0.12, 0.2]} s={[0.4, 0.2, 0.4]} c={DARK} />
+    </group>
   )
 }
 
-/** The red light on top: on after dark, blinking slowly unless motion is reduced. */
+/** The red light on top of the mast: on after dark, blinking slowly unless motion is reduced. */
 function Beacon() {
   const ref = useRef<THREE.Mesh>(null)
-  const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+  const still = calm()
   useFrame(({ clock }) => {
-    if (!ref.current || calm) return
+    if (!ref.current || still) return
     ref.current.visible = clock.elapsedTime % 2.4 < 1.6
   })
   return (
-    <mesh ref={ref} position={[0, POWER_TOWER.h + 0.31, 0]} scale={[0.52, 0.52, 0.52]} material={toonGlow('#e5533a', '#ff6a55')} castShadow={false}>
+    <mesh ref={ref} position={[MAST[0], POWER_TOWER.h + 0.2, MAST[1]]} scale={[0.4, 0.4, 0.4]} material={toonGlow('#e5533a', '#ff6a55')} castShadow={false}>
       <boxGeometry />
     </mesh>
   )
 }
-

@@ -10,7 +10,7 @@ const SOUND_GROUPS = [
   { key: 'soundNotice', label: '通知', keys: ['soundNotice'] },
   { key: 'soundOpenTeam', label: '打開公司', keys: ['soundOpenTeam'] },
   { key: 'soundOpenAirport', label: '打開機場', keys: ['soundOpenAirport'] },
-  { key: 'soundOpenTower', label: '打開基地台', keys: ['soundOpenTower'] },
+  { key: 'soundOpenTower', label: '打開機場塔台', keys: ['soundOpenTower'] },
   { key: 'soundOpenStaffing', label: '打開移民署', keys: ['soundOpenStaffing'] },
   { key: 'soundWaves', label: '海浪', keys: ['soundWaves'] },
 ] as const

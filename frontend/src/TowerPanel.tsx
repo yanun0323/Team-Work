@@ -179,7 +179,7 @@ export function TowerTitle({ me, titleRef, onProfile }: {
   return (
     <div className="fx-title fx-title-plain">
       <div className="fx-title-text">
-        <h1 id="fx-tower-title" ref={titleRef} tabIndex={-1}>{tr('基地台')}</h1>
+        <h1 id="fx-tower-title" ref={titleRef} tabIndex={-1}>{tr('機場塔台')}</h1>
         {me && <p className="fx-where">{onProfile
           ? <button type="button" className="fx-tower-me" title={tr('在個人檔案修改')} onClick={onProfile}>
             <PixelFace look={lookOf(me)} name={me.name} size={18} />{me.name}

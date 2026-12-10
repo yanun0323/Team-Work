@@ -690,7 +690,7 @@ export function World() {
     const tower: LabelSpec = {
       id: 'fusion-tower', at: [ax + POWER_TOWER.x, POWER_TOWER.h + 2.2, az + POWER_TOWER.z],
       tone: hovered === TOWER_ID && !open && !settingsOpen && !placing && !editing ? 'fusion lifted' : 'fusion',
-      text: <span className="fx-tag fx-tag-right">{tr('基地台')}</span>,
+      text: <span className="fx-tag fx-tag-right">{tr('機場塔台')}</span>,
       onClick: selectTower,
     }
     const [sx, sz] = rectCenter(town, town.staffing)
