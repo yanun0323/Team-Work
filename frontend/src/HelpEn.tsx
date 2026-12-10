@@ -70,11 +70,11 @@ export const HELP_EN: Record<string, HelpTopic> = {
     alt: 'The airport open: the airport on the map and its file on the right',
     body: (
       <>
-        <p>The airport holds what all companies share: chats, model providers, blueprints, sources, usage, terminal and settings, each with its own topic under Airport on the left. Click the airport or its name tag on the map to open it, and the view zooms in.</p>
+        <p>The airport holds what all companies share: model providers, blueprints, sources, usage, terminal and settings, each with its own topic under Airport on the left. Click the airport or its name tag on the map to open it, and the view zooms in.</p>
         <p className="fx-help-pit">Blueprints, sources and providers changed here affect every company.</p>
         <dl>
           <dt>Its place</dt><dd>The airport stays where it is, and no company can be built on it.</dd>
-          <dt>Which tab opens</dt><dd>Set by Default airport page and Auto-switch default page in Settings.</dd>
+          <dt>Which tab opens</dt><dd>Set by Default airport page in Settings.</dd>
         </dl>
       </>
     ),
@@ -103,17 +103,18 @@ export const HELP_EN: Record<string, HelpTopic> = {
   airchat: {
     label: 'Chats',
     title: 'Airport chats',
-    alt: "The airport's Chats tab: a chat with the airport staff",
+    alt: 'The airport staff in the lower right of the map, with their chat window open',
     body: (
       <>
         <p>Talk with the airport staff, with no employee to pick and no company involved. Use it to ask how the app works, or for work across companies: looking over companies and employees, and managing blueprints, employees and model providers.</p>
         <p className="fx-help-pit">The airport staff's commands can reach the whole computer, not just one project folder.</p>
         <dl>
+          <dt>Opening</dt><dd>Click the airport staff's face in the lower right of the map to open their chats on the right; a chat you pick opens in the same place, the arrow before its name goes back to the list, the clock in its upper right lists every chat by name to go straight to another, and the + beside it starts a new one. Clicking the map or pressing Esc goes back to the list first, then puts it away; clicking the face again puts it away too.</dd>
           <dt>How it differs from a company chat</dt><dd>Type # to pick a file or folder from your home folder one level at a time, not from a project folder. You can change the model and thinking level in the chat, except during a reply. Everything else (attachments, queue, editing, handing over…) works as in a company's Chats.</dd>
           <dt>Blueprint</dt><dd>They work by the built-in Airport Staff blueprint, which gives their role and tools; it cannot be used to add employees.</dd>
           <dt>Skills</dt><dd>They can use every skill: the skill folders in your home folder, the skills each blueprint uses, and all the skills of every source in Airport → Sources. Skills sharing a name count once, the home folder's first.</dd>
           <dt>Working folder</dt><dd>The airport folder in the data directory.</dd>
-          <dt>Unread mark</dt><dd>Replies you have not seen and chats waiting for your answer show on the blue mark on the airport's name tag on the map.</dd>
+          <dt>Unread mark</dt><dd>Replies you have not seen and chats waiting for your answer show on the blue mark at the upper right of the airport staff's face; the ring at its upper left counts the replies under way.</dd>
         </dl>
       </>
     ),
