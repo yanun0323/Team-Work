@@ -222,7 +222,7 @@ func (e *Engine) checkSpotOnLand(id string, at []int, land plotLand, bad, overla
 // does. The land it leaves goes back to the sea.
 func (e *Engine) MoveStaffing(at []int) error {
 	return e.do(func() error {
-		bad := func() error { return model.Errorf(model.CodeInvalid, "移民署的位置不正確") }
+		bad := func() error { return model.Errorf(model.CodeInvalid, "人力資源署的位置不正確") }
 		if len(at) != 2 {
 			return bad()
 		}

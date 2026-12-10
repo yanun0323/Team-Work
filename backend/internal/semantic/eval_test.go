@@ -59,7 +59,7 @@ var evalCases = []evalCase{
 	{"D4", "d", "系統設定減少動態時雲影和海浪會不會停住", []string{"frontend/README.md"}, "系統設定減少動態時都會停住"},
 	{"D5", "d", "辦公室收起後再打開，關著的時間最多補算多久", []string{"frontend/README.md"}, "最多兩分鐘"},
 	{"D6", "d", "exec 腳本能呼叫哪些唯讀工具", []string{"backend/README.md"}, "**能呼叫什麼**"},
-	{"D7", "d", "Immigration Office in the help page", []string{"frontend/src/HelpEn.tsx"}, "<dt>Immigration Office</dt>"},
+	{"D7", "d", "HR Agency in the help page", []string{"frontend/src/HelpEn.tsx"}, "<dt>HR Agency</dt>"},
 }
 
 // isShell is a text with no letter or digit in it.

@@ -247,9 +247,9 @@ func (e *Engine) DeleteTeam(id string, keep []string) error {
 			r := e.w.Replicas[rid]
 			switch {
 			case r == nil:
-				return model.Errorf(model.CodeInvalid, "找不到要移到移民署的員工")
+				return model.Errorf(model.CodeInvalid, "找不到要移到人力資源署的員工")
 			case r.TeamID != id:
-				return model.Errorf(model.CodeInvalid, "%s 不是這間公司的員工，不能隨公司移到移民署", r.Name)
+				return model.Errorf(model.CodeInvalid, "%s 不是這間公司的員工，不能隨公司移到人力資源署", r.Name)
 			case slices.Contains(moving, r):
 				return model.Errorf(model.CodeInvalid, "%s 選了兩次", r.Name)
 			}
@@ -1491,7 +1491,7 @@ func (e *Engine) MoveReplica(id, to string) (*model.Replica, error) {
 			return model.Errorf(model.CodeNotFound, "找不到公司")
 		}
 		if (old.TeamID == model.StaffingID) == (to == model.StaffingID) {
-			return model.Errorf(model.CodeInvalid, "只能在公司和移民署之間移動員工")
+			return model.Errorf(model.CodeInvalid, "只能在公司和人力資源署之間移動員工")
 		}
 		if to == model.StaffingID { // they can still work for the company
 			old.TeamID = to

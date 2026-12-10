@@ -14,7 +14,7 @@ type Preferences struct {
 	SoundOpenAirport bool   `json:"soundOpenAirport"`
 	// SoundOpenTower is the power tower's buzz of current.
 	SoundOpenTower bool `json:"soundOpenTower"`
-	// SoundOpenStaffing is the immigration office's stamp.
+	// SoundOpenStaffing is the HR agency's stamp.
 	SoundOpenStaffing bool `json:"soundOpenStaffing"`
 	SoundWaves        bool `json:"soundWaves"`
 	MusicVolume       int  `json:"musicVolume"`
