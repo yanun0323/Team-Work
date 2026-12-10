@@ -13,7 +13,7 @@ import { Prereqs, usePrereqs } from './PrereqStamps'
 import { CrewPicks, CrewRow, CrewSelect } from './Pickers'
 import { chatMindOf, chatOrder, chatPeople, chatPreview, chatWindow, DEFAULT_EFFORT, effortsOf, lastAirportMind, lastChatReplica, chatModels, mindOf, modelGroups, modelsOf, namedNotes, noteColors, personMindOf } from './crew'
 import { ChatFaces } from './ChatFaces'
-import { ALL, answerMentions, mentionedPeople, withAll, type Person } from './mentions'
+import { ALL, answerMentions, mentionedPeople, sendTo, withAll, type Person } from './mentions'
 import { Gone, Heading, DeleteTool, PinTool, type Head } from './DrawerDetail'
 import { composing } from './ime'
 import { crewOf, fmtClock, fmtTokens, useAtBottom, useNearEdge, useStickToBottom } from './core/model'
@@ -417,7 +417,7 @@ export function ChatSheet({ id: given, teamId, crewOpen, onCrew, onFile, onSkill
     const ids = m.length ? m : [took?.from === 'agent' && took.by ? took.by : chat!.replicaId]
     return ids.flatMap((id) => people.filter((x) => x.id === id))
   }
-  const sendTo = meeting ? (() => { const m = mentionsIn(text); return m.length ? m : [chair] })().flatMap((id) => (w.replicas[id] ? [w.replicas[id]] : [])) : []
+  const sendingTo = airport ? [] : sendTo(mentionsIn(text), people.map((x) => x.id), chair).flatMap((id) => (w.replicas[id] ? [w.replicas[id]] : []))
   const guests = chat ? people.slice(1).flatMap((x) => (w.replicas[x.id] ? [w.replicas[x.id]] : [])) : []
   // each employee writes on their provider's colour; the airport staff on the plain note
   const colors = chat && !airport ? noteColors(w, chatModels(w, chat)) : {}
@@ -836,7 +836,7 @@ export function ChatSheet({ id: given, teamId, crewOpen, onCrew, onFile, onSkill
                 ))}
               </div>
             )}
-            {drafted && sendTo.length > 0 && <SentTo people={sendTo} className="fx-room-say-wide" live />}
+            {drafted && sendingTo.length > 0 && <SentTo people={sendingTo} className="fx-room-say-wide" live />}
             <MentionBox box={box} grow value={text} teamId={teamId} airport={airport} replicaIds={people.filter((x) => w.replicas[x.id]).map((x) => x.id)} people={mentionable} personRow={mentionRow} label={tr('訊息')} placeholder={airport ? tr('輸入訊息，$ 選技能，# 選檔案，可直接貼上截圖') : meeting ? tr('輸入訊息，@ 找員工，@All 所有人，$ 選技能，# 選檔案') : tr('輸入訊息，@ 找員工，$ 選技能，# 選檔案，可直接貼上截圖')} onChange={setText} onSend={() => void send()} />
             <div className="fx-room-bar">
             <label className="fx-room-attach fx-hit" title={tr('加入附件')}>

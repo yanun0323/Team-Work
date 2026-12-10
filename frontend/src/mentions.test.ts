@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { acceptMention, ALL, answerMentions, fileChoices, mentionAt, mentionedPeople, personChoices, saidParts, skillChoices, withAll } from './mentions'
+import { acceptMention, ALL, answerMentions, fileChoices, mentionAt, mentionedPeople, personChoices, saidParts, sendTo, skillChoices, withAll } from './mentions'
 
 const at = (text: string) => mentionAt(text, text.length)
 
@@ -128,5 +128,20 @@ describe('answerMentions', () => {
   })
   it('leaves a message with no question for everyone', () => {
     expect(answerMentions([], undefined)).toEqual([])
+  })
+})
+
+describe('sendTo', () => {
+  it('in a meeting, names those mentioned, or else the chair', () => {
+    expect(sendTo(['b'], ['a', 'b'], 'a')).toEqual(['b'])
+    expect(sendTo([], ['a', 'b'], 'a')).toEqual(['a'])
+  })
+  it('in a chat with one, names those a mention brings in', () => {
+    expect(sendTo(['b'], ['a'], 'a')).toEqual(['b'])
+    expect(sendTo(['a', 'b'], ['a'], 'a')).toEqual(['a', 'b'])
+  })
+  it('in a chat with one, names no one when no one else is mentioned', () => {
+    expect(sendTo([], ['a'], 'a')).toEqual([])
+    expect(sendTo(['a'], ['a'], 'a')).toEqual([])
   })
 })

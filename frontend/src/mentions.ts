@@ -195,3 +195,9 @@ export function withAll(mentions: string[], guests: string[], chair: string): st
 export function answerMentions(mentions: string[], asker: string | undefined): string[] {
   return mentions.length || !asker ? mentions : [asker]
 }
+
+/** Who 送給 names as a message is typed: in a meeting, or when a mention brings someone in, those mentioned or else the chair; no one in a chat with one otherwise. */
+export function sendTo(mentions: string[], present: string[], chair: string): string[] {
+  if (present.length < 2 && mentions.every((id) => present.includes(id))) return []
+  return mentions.length ? mentions : [chair]
+}
