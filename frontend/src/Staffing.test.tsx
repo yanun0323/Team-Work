@@ -106,7 +106,7 @@ const sheet = (item: Item, teamId: string) => {
   Object.assign(useStore.getInitialState(), useStore.getState())
   const noop = () => {}
   return renderToStaticMarkup(<Detail item={item} teamId={teamId} depth={0} covered={false} leaving={false}
-    onGone={noop} onBack={noop} onDone={noop} onClear={noop} onPush={noop} onOpen={noop} />)
+    onGone={noop} onBack={noop} onDone={noop} onClear={noop} onPush={noop} />)
 }
 
 describe('the sheets', () => {

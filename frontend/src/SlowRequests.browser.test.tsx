@@ -133,7 +133,7 @@ it('disbands once while it waits, says what went wrong, and lets it be tried aga
   const own = teamReplicas(useStore.getState().world, t.id)
   const noop = () => {}
   await draw(<Detail item={{ kind: 'disband' }} teamId={t.id} depth={0} covered={false} leaving={false}
-    onGone={noop} onBack={noop} onDone={() => { done++ }} onClear={noop} onPush={noop} onOpen={noop} />)
+    onGone={noop} onBack={noop} onDone={() => { done++ }} onClear={noop} onPush={noop} />)
   const rows = [...box!.querySelectorAll<HTMLButtonElement>('button[role="checkbox"]')].filter((b) => b.querySelector('.fx-crew-name'))
   const picked = rows.find((b) => b.querySelector('.fx-crew-name')!.textContent === own[1].name)!
   await userEvent.click(picked)

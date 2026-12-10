@@ -93,7 +93,7 @@ export const itemKey = (x: Item) =>
 /** How far across each sheet in the stack sits, from the left (0) to right beside the company file (1). */
 const SHEET_ACROSS = [0, 1, 1 / 3, 2 / 3]
 
-export function Detail({ item, teamId, depth, covered, above, leaving, onGone, onBack, onDone, onClear, onPush, onSwap, onOpen }: {
+export function Detail({ item, teamId, depth, covered, above, leaving, onGone, onBack, onDone, onClear, onPush, onSwap }: {
   item: Item
   /** The open company; empty when opened from the settings, which belong to no company. */
   teamId: string
@@ -115,8 +115,6 @@ export function Detail({ item, teamId, depth, covered, above, leaving, onGone, o
   onPush: (x: Item) => void
   /** Change what the sheet on top shows, in place (the next picture). */
   onSwap?: (x: Item) => void
-  /** Put every sheet away and open this one alone, as from the list. */
-  onOpen: (x: Item) => void
 }) {
   const title = useRef<HTMLHeadingElement>(null)
   const sheet = useRef<HTMLElement>(null)
@@ -197,7 +195,7 @@ export function Detail({ item, teamId, depth, covered, above, leaving, onGone, o
               crewOpen={above?.kind === 'crew'} onCrew={(x) => onPush({ kind: 'crew', id: x })}
               onFile={(path) => onPush({ kind: 'file', path })} onSkill={(chat, name) => onPush({ kind: 'skill', chat, name })}
               image={above?.kind === 'image' ? above.key : null} onImage={(key, image, chat) => (above?.kind === 'image' && onSwap ? onSwap : onPush)({ kind: 'image', key, image, chat })}
-              onHandOff={(x) => onOpen({ kind: 'chat', id: x })}
+              onHandOff={(x) => onPush({ kind: 'chat', id: x })}
               chat={above?.kind === 'chat' ? above.id : null} onOpenChat={(x) => onPush({ kind: 'chat', id: x })}
               made={above?.kind === 'blueprint' || above?.kind === 'provider' ? above : null}
               onOpenMade={(x) => onPush({ kind: x.kind, id: x.id })}

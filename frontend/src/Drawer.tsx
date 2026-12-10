@@ -428,6 +428,6 @@ export function SheetStack({ sheets, teamId, leaving }: { sheets: Sheets; teamId
   return layers.map((l, i) => (
     <Detail key={`${i}:${l.key ?? itemKey(l.item)}`} item={l.item} teamId={teamId} depth={i}
       covered={i < top} above={i < top ? layers[i + 1]?.item : undefined} leaving={leaving || l.leaving}
-      onGone={() => sheets.gone(i)} onBack={() => back(i)} onDone={() => back(i - 1)} onClear={() => back(i - 2)} onPush={sheets.push} onSwap={sheets.swap} onOpen={sheets.open} />
+      onGone={() => sheets.gone(i)} onBack={() => back(i)} onDone={() => back(i - 1)} onClear={() => back(i - 2)} onPush={sheets.push} onSwap={sheets.swap} />
   ))
 }

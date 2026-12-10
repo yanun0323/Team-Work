@@ -33,7 +33,7 @@ async function draw(teamId: string) {
   root = createRoot(box)
   const noop = () => {}
   await act(async () => root!.render(<Detail item={{ kind: 'disband' }} teamId={teamId} depth={0} covered={false} leaving={false}
-    onGone={noop} onBack={noop} onDone={() => { done++ }} onClear={noop} onPush={noop} onOpen={noop} />))
+    onGone={noop} onBack={noop} onDone={() => { done++ }} onClear={noop} onPush={noop} />))
 }
 
 const rows = () => [...box!.querySelectorAll<HTMLButtonElement>('button[role="checkbox"]')].filter((b) => b.querySelector('.fx-crew-name'))

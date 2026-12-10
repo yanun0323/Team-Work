@@ -32,7 +32,7 @@ function Harness({ teamId }: { teamId: string }) {
       {stack.map((item, i) => (
         <Detail key={`${i}:${itemKey(item)}`} item={item} teamId={teamId} depth={i} covered={i < stack.length - 1} above={stack[i + 1]} leaving={false}
           onGone={noop} onBack={() => setStack((cur) => cur.slice(0, i + 1))} onDone={() => setStack((cur) => cur.slice(0, i))}
-          onClear={noop} onPush={push} onOpen={open} />
+          onClear={noop} onPush={push} />
       ))}
     </>
   )

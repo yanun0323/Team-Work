@@ -15,7 +15,7 @@ it('picks no blueprint for an employee whose blueprint is gone, so saving waits 
     Object.assign(useStore.getInitialState(), useStore.getState())
     const noop = () => {}
     return renderToStaticMarkup(<Detail item={{ kind: 'crewEdit', id: r.id }} teamId={r.teamId} depth={0} covered={false} leaving={false}
-      onGone={noop} onBack={noop} onDone={noop} onClear={noop} onPush={noop} onOpen={noop} />)
+      onGone={noop} onBack={noop} onDone={noop} onClear={noop} onPush={noop} />)
   }
   const saveOff = (html: string) => /<button type="submit" class="fx-save" disabled=""/.test(html)
   try {
@@ -35,7 +35,7 @@ it('shows how many tokens a provider\'s models can read: its own, the one set, o
     Object.assign(useStore.getInitialState(), useStore.getState())
     const noop = () => {}
     return renderToStaticMarkup(<Detail item={{ kind: 'provider', id: p.id }} teamId="" depth={0} covered={false} leaving={false}
-      onGone={noop} onBack={noop} onDone={noop} onClear={noop} onPush={noop} onOpen={noop} />)
+      onGone={noop} onBack={noop} onDone={noop} onClear={noop} onPush={noop} />)
   }
   const base = { name: 'P', baseUrl: '', auth: { kind: 'apiKey' as const, keyHint: 'x' }, models: [] }
   try {
@@ -54,7 +54,7 @@ it('offers to read a provider\'s models again only when it can answer', () => {
     Object.assign(useStore.getInitialState(), useStore.getState())
     const noop = () => {}
     return renderToStaticMarkup(<Detail item={{ kind: 'provider', id: p.id }} teamId="" depth={0} covered={false} leaving={false}
-      onGone={noop} onBack={noop} onDone={noop} onClear={noop} onPush={noop} onOpen={noop} />)
+      onGone={noop} onBack={noop} onDone={noop} onClear={noop} onPush={noop} />)
   }
   const base = { name: 'P', kind: 'anthropic' as const, baseUrl: '', models: [] }
   try {
@@ -76,7 +76,7 @@ it('lists a provider\'s users under the model each runs on, with a way to move t
   Object.assign(useStore.getInitialState(), useStore.getState())
   const noop = () => {}
   const sheet = (item: Item) => renderToStaticMarkup(<Detail item={item} teamId="" depth={0} covered={false} leaving={false}
-    onGone={noop} onBack={noop} onDone={noop} onClear={noop} onPush={noop} onOpen={noop} />)
+    onGone={noop} onBack={noop} onDone={noop} onClear={noop} onPush={noop} />)
   try {
     const html = sheet({ kind: 'provider', id: 'g1' })
     // in the provider's order, and only models someone runs on
@@ -117,7 +117,7 @@ it('deletes a blueprint in use by moving everyone on it, in every company, to an
   const sheet = (item: Item) => {
     Object.assign(useStore.getInitialState(), useStore.getState())
     return renderToStaticMarkup(<Detail item={item} teamId={team.id} depth={0} covered={false} leaving={false}
-      onGone={noop} onBack={noop} onDone={noop} onClear={noop} onPush={noop} onOpen={noop} />)
+      onGone={noop} onBack={noop} onDone={noop} onClear={noop} onPush={noop} />)
   }
   try {
     // in use: a bin that opens the sheet, not one that cannot be pressed
@@ -157,7 +157,7 @@ it('copies an employee into a new hire sheet filled in from them, where they wor
   Object.assign(useStore.getInitialState(), useStore.getState())
   const noop = () => {}
   const sheet = (item: Item, teamId: string) => renderToStaticMarkup(<Detail item={item} teamId={teamId} depth={0} covered={false} leaving={false}
-    onGone={noop} onBack={noop} onDone={noop} onClear={noop} onPush={noop} onOpen={noop} />)
+    onGone={noop} onBack={noop} onDone={noop} onClear={noop} onPush={noop} />)
   expect(sheet({ kind: 'crew', id: r.id }, r.teamId)).toContain('aria-label="複製"')
   // opened from another company's sheet stack, it still hires into theirs
   const html = sheet({ kind: 'newCrew', copyOf: r.id }, 'elsewhere')
@@ -175,7 +175,7 @@ it('shows what an employee works by in a dashed box, the blueprint as a button t
   const pushed: Item[] = []
   const noop = () => {}
   const sheet = (above?: Item) => renderToStaticMarkup(<Detail item={{ kind: 'crew', id: r.id }} teamId={r.teamId} depth={0} covered={false} leaving={false}
-    above={above} onGone={noop} onBack={noop} onDone={noop} onClear={noop} onPush={(x) => pushed.push(x)} onOpen={noop} />)
+    above={above} onGone={noop} onBack={noop} onDone={noop} onClear={noop} onPush={(x) => pushed.push(x)} />)
   const html = sheet()
   expect(html).not.toContain('最近的工作')
   expect(html).toContain('員工藍圖')
