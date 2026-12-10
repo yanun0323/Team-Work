@@ -63,6 +63,43 @@ func TestNewChatIsNamedFromItsFirstMessage(t *testing.T) {
 	}
 }
 
+// Not parallel: the app's language is shared by every engine in the process.
+func TestChatNameFollowsTheAppLanguage(t *testing.T) {
+	var mu sync.Mutex
+	var systems []string
+	r := newRig(t, func(req model.ModelRequest) (model.ModelReply, error) {
+		if isTitleRequest(req) {
+			mu.Lock()
+			systems = append(systems, req.System)
+			mu.Unlock()
+			return say("title"), nil
+		}
+		return say("ok"), nil
+	})
+	t.Cleanup(func() { _ = r.e.SetLanguage(model.LanguageZh) })
+	nameChatsWith(t, r, r.owner.Model)
+	named := func(text string) string {
+		t.Helper()
+		c, err := r.e.CreateChat(usecase.NewChat{TeamID: r.team.ID, ReplicaID: r.owner.ID, Text: text})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.wait("title", func(w *model.World) bool { return w.Chats[c.ID].Title != "" && w.Chats[c.ID].ReplyAt == nil })
+		mu.Lock()
+		defer mu.Unlock()
+		return systems[len(systems)-1]
+	}
+	if got := named("fix the login error"); !strings.Contains(got, "user reads in Traditional Chinese") {
+		t.Fatalf("zh: %s", got)
+	}
+	if err := r.e.SetLanguage(model.LanguageEn); err != nil {
+		t.Fatal(err)
+	}
+	if got := named("幫我修登入錯誤"); !strings.Contains(got, "user reads in English") || strings.Contains(got, "Traditional Chinese") {
+		t.Fatalf("en: %s", got)
+	}
+}
+
 func TestAirportChatIsNamedToo(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, func(req model.ModelRequest) (model.ModelReply, error) {
