@@ -49,7 +49,7 @@ Team Work is a Mac app that lets a team of AI employees work on your own project
 1. Download `Team-Work-macOS.zip` from [Releases](https://github.com/yanun0323/Team-Work/releases).
 2. Unzip it and move `Team Work.app` to Applications.
 
-You need macOS 13.3 or later, on Apple silicon or Intel. The app also needs Git: if your Mac does not have it, the app offers to install Apple's Command Line Tools, which include it. A project folder that is not a Git repo yet becomes one when you create its company. The app updates itself.
+You need macOS 15 or later, on Apple silicon or Intel. The app also needs Git: if your Mac does not have it, the app offers to install Apple's Command Line Tools, which include it. A project folder that is not a Git repo yet becomes one when you create its company. The app updates itself.
 
 ## Getting Started
 

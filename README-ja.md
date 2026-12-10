@@ -49,7 +49,7 @@ Team Work は、AI の社員チームにあなた自身のプロジェクトで�
 1. [Releases](https://github.com/yanun0323/Team-Work/releases) から `Team-Work-macOS.zip` をダウンロードします。
 2. 解凍して、`Team Work.app` を「アプリケーション」フォルダーに移します。
 
-macOS 13.3 以降が必要で、Apple シリコンと Intel のどちらでも動きます。Git も必要です。Mac に入っていなければ、アプリが Git を含む Apple の Command Line Tools のインストールを提案します。プロジェクトフォルダーがまだ Git リポジトリでなければ、会社を作るときに Git リポジトリになります。アプリは自動でアップデートされます。
+macOS 15 以降が必要で、Apple シリコンと Intel のどちらでも動きます。Git も必要です。Mac に入っていなければ、アプリが Git を含む Apple の Command Line Tools のインストールを提案します。プロジェクトフォルダーがまだ Git リポジトリでなければ、会社を作るときに Git リポジトリになります。アプリは自動でアップデートされます。
 
 ## はじめかた
 

@@ -49,7 +49,7 @@ Team Work 是一個 Mac App，讓一群 AI 員工在你自己的專案裡工作�
 1. 從 [Releases](https://github.com/yanun0323/Team-Work/releases) 下載 `Team-Work-macOS.zip`。
 2. 解壓縮後，把 `Team Work.app` 移到「應用程式」資料夾。
 
-需要 macOS 13.3 以上，Apple 晶片和 Intel 都可以。App 也需要 Git：Mac 上沒有的話，App 會提議幫你安裝 Apple 的 Command Line Tools（裡面就有 Git）。專案資料夾還不是 Git repo 的話，建立公司時會自動變成 Git repo。App 會自己更新。
+需要 macOS 15 以上，Apple 晶片和 Intel 都可以。App 也需要 Git：Mac 上沒有的話，App 會提議幫你安裝 Apple 的 Command Line Tools（裡面就有 Git）。專案資料夾還不是 Git repo 的話，建立公司時會自動變成 Git repo。App 會自己更新。
 
 ## 開始使用
 

@@ -18,7 +18,7 @@
          every check meanwhile offers it again instead of reading the feed, so users installed an old version and were
          asked to update again at once. Each update is downloaded when the user agrees, from the newest appcast. -->
     <key>SUAllowsAutomaticUpdates</key><false/>
-    <key>LSMinimumSystemVersion</key><string>13.3</string>
+    <key>LSMinimumSystemVersion</key><string>15.0</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>
     <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>

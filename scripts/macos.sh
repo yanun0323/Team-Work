@@ -13,7 +13,7 @@ sparkle="$PWD/.cache/sparkle/$sparkle_version"
 releases=https://github.com/yanun0323/Team-Work/releases
 
 # Semantic search's helper runs Core AI, which exists only on macOS 27 on Apple silicon: it is built for arm64 and
-# macOS 27 alone, apart from the universal app and backend, which keep running on macOS 13.3 and Intel.
+# macOS 27 alone, apart from the universal app and backend, which keep running on macOS 15 and Intel.
 build_semantic_helper() {
     local out="$1"
     mkdir -p "$(dirname "$out")"
@@ -66,7 +66,7 @@ build)
         goarch="$arch"
         [ "$arch" != x86_64 ] || goarch=amd64
         (cd backend && CGO_ENABLED=0 GOOS=darwin GOARCH="$goarch" go build -trimpath -ldflags='-s -w' -o "$stage/server-$arch" ./cmd/server)
-        xcrun swiftc -swift-version 5 -O -target "$arch-apple-macos13.3" -framework AppKit -framework WebKit -framework UserNotifications \
+        xcrun swiftc -swift-version 5 -O -target "$arch-apple-macos15.0" -framework AppKit -framework WebKit -framework UserNotifications \
             -F "$sparkle" -framework Sparkle -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
             macos/main.swift -o "$stage/app-$arch"
     done
