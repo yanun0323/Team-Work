@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { effortsOf } from '../../crew'
 import { blueprintList, hireList } from '../model'
-import type { LocalSkills, World } from '../domain/types'
+import type { World } from '../domain/types'
 import { seedWorld } from './seed'
 import { AIRPORT_BLUEPRINT, isLocked } from './presets'
 import { OFFICIAL_SOURCE, sourceOfId } from '../domain/sources'
@@ -42,7 +42,8 @@ describe('presets', () => {
 
   it('find skills in the agent folders', () => {
     const w = seedWorld()
-    expect(w.blueprints[AIRPORT_BLUEPRINT].skills.map((p) => (p.source as LocalSkills).path)).toEqual(['~/.agents/', '~/.team-work/', '~/.codex/', '~/.claude/'])
+    // the airport staff read no skills; any can be brought in with $name
+    expect(w.blueprints[AIRPORT_BLUEPRINT].skills).toEqual([])
     // the official source's read the agent folders and its own skills folder, never Codex's or Claude's, then repos
     for (const b of blueprints(w)) {
       const whole = b.id === 'team-work--matt-pocock' || b.id === 'team-work--poteto'
