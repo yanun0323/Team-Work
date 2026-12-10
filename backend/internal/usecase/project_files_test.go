@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -408,4 +409,90 @@ func TestProjectTreeDoesNotReadUnexpandedDirectory(t *testing.T) {
 		}
 	}
 	t.Fatal("unexpanded directory missing")
+}
+
+func TestProjectRename(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, func(model.ModelRequest) (model.ModelReply, error) { return say("好"), nil })
+	if err := os.MkdirAll(filepath.Join(r.folder, "dir"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	for name, text := range map[string]string{"dir/a.md": "a", "dir/b.md": "b"} {
+		if err := os.WriteFile(filepath.Join(r.folder, name), []byte(text), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := r.e.RenameProjectEntry(r.team.ID, "dir/a.md", "c.md")
+	if err != nil || got.Name != "c.md" || got.Path != "dir/c.md" || got.Kind != "file" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if raw, _ := os.ReadFile(filepath.Join(r.folder, "dir", "c.md")); string(raw) != "a" {
+		t.Fatalf("%q", raw)
+	}
+	// never over something already there
+	_, err = r.e.RenameProjectEntry(r.team.ID, "dir/c.md", "b.md")
+	projectCode(t, err, model.CodeConflict)
+	if raw, _ := os.ReadFile(filepath.Join(r.folder, "dir", "b.md")); string(raw) != "b" {
+		t.Fatal("rename overwrote a file")
+	}
+	// a change of case alone
+	got, err = r.e.RenameProjectEntry(r.team.ID, "dir/c.md", "C.md")
+	if err != nil || got.Path != "dir/C.md" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	names, _ := os.ReadDir(filepath.Join(r.folder, "dir"))
+	if !slices.ContainsFunc(names, func(e os.DirEntry) bool { return e.Name() == "C.md" }) {
+		t.Fatalf("%v", names)
+	}
+	got, err = r.e.RenameProjectEntry(r.team.ID, "dir", "folder")
+	if err != nil || got.Name != "folder" || got.Path != "folder" || got.Kind != "dir" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	for _, name := range []string{"", ".", "..", "a/b", "a\\b", "a\nb"} {
+		_, err := r.e.RenameProjectEntry(r.team.ID, "folder/b.md", name)
+		projectCode(t, err, model.CodeInvalid)
+	}
+	for _, rel := range []string{"", ".", "/", "../x", "folder/.."} {
+		_, err := r.e.RenameProjectEntry(r.team.ID, rel, "x")
+		projectCode(t, err, model.CodeInvalid)
+	}
+	_, err = r.e.RenameProjectEntry(r.team.ID, "folder/gone.md", "x")
+	projectCode(t, err, model.CodeNotFound)
+}
+
+func TestProjectEntryPathIsTheEntryNotItsTarget(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, func(model.ModelRequest) (model.ModelReply, error) { return say("好"), nil })
+	outside := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(r.folder, "away")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(r.folder, "dir"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	root, _ := filepath.EvalSymlinks(r.folder)
+	for rel, want := range map[string]string{"away": filepath.Join(root, "away"), "dir": filepath.Join(root, "dir")} {
+		if got, err := r.e.ProjectEntryPath(r.team.ID, rel); err != nil || got != want {
+			t.Fatalf("%s: %q %v", rel, got, err)
+		}
+	}
+	for _, rel := range []string{"", ".", "../x", "away/x", outside} {
+		_, err := r.e.ProjectEntryPath(r.team.ID, rel)
+		if err == nil {
+			t.Fatalf("%q was allowed", rel)
+		}
+	}
+	_, err := r.e.ProjectEntryPath(r.team.ID, "gone")
+	projectCode(t, err, model.CodeNotFound)
+	// a symlink is renamed as the link, leaving what it points to alone
+	got, err := r.e.RenameProjectEntry(r.team.ID, "away", "there")
+	if err != nil || got.Path != "there" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if link, err := os.Lstat(filepath.Join(r.folder, "there")); err != nil || link.Mode()&os.ModeSymlink == 0 {
+		t.Fatal("the link was not renamed as a link")
+	}
+	if _, err := os.Stat(outside); err != nil {
+		t.Fatal(err)
+	}
 }

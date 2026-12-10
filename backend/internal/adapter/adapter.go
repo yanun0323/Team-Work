@@ -176,4 +176,6 @@ type FolderPicker interface {
 	PickFolder(ctx context.Context) (string, error)
 	// OpenFolder shows a folder in the system's file browser.
 	OpenFolder(ctx context.Context, path string) error
+	// Trash moves a file or folder to the system's Trash.
+	Trash(ctx context.Context, path string) error
 }

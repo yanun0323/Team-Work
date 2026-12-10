@@ -57,3 +57,24 @@ func TestOpenFolder(t *testing.T) {
 		t.Fatal("a missing folder was opened")
 	}
 }
+
+func TestTrash(t *testing.T) {
+	dir := t.TempDir()
+	at := filepath.Join(dir, "a")
+	if err := os.WriteFile(at, nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := (FolderPicker{Trasher: []string{"rm"}}).Trash(context.Background(), at); err != nil {
+		t.Fatal(err)
+	}
+	if err := (FolderPicker{Trasher: []string{"rm"}}).Trash(context.Background(), at); err == nil {
+		t.Fatal("a missing file was trashed")
+	}
+	// a tool that says it worked but left the file is a failure
+	if err := os.WriteFile(at, nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := (FolderPicker{Trasher: []string{"true"}}).Trash(context.Background(), at); err == nil {
+		t.Fatal("a file left in place counted as trashed")
+	}
+}

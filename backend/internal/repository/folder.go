@@ -22,6 +22,8 @@ type FolderPicker struct {
 	Command []string
 	// Opener shows a folder, given as its last argument; empty means the one for this system.
 	Opener []string
+	// Trasher moves what its last argument names to the Trash; empty means the one for this system.
+	Trasher []string
 }
 
 func finderDialog() []string {
@@ -42,6 +44,31 @@ func (p FolderPicker) OpenFolder(ctx context.Context, path string) error {
 	}
 	if err := exec.CommandContext(ctx, command[0], append(slices.Clone(command[1:]), path)...).Run(); err != nil {
 		return model.Errorf(model.CodeUnavailable, "打不開資料夾")
+	}
+	return nil
+}
+
+// trashTool is macOS's own way to move to the Trash, from macOS 15; the Finder can put back what it moved.
+const trashTool = "/usr/bin/trash"
+
+// Trash moves a file or folder to the Trash, never deleting it outright.
+func (p FolderPicker) Trash(ctx context.Context, path string) error {
+	if _, err := os.Lstat(path); err != nil {
+		return model.Errorf(model.CodeNotFound, "找不到 %s", path)
+	}
+	command := p.Trasher
+	if len(command) == 0 {
+		if runtime.GOOS != "darwin" {
+			return model.Errorf(model.CodeInvalid, "這個系統還不能移到垃圾桶")
+		}
+		if _, err := os.Stat(trashTool); err != nil {
+			return model.Errorf(model.CodeUnavailable, "要 macOS 15 以上才能移到垃圾桶")
+		}
+		command = []string{trashTool, "-s"}
+	}
+	err := exec.CommandContext(ctx, command[0], append(slices.Clone(command[1:]), path)...).Run()
+	if _, gone := os.Lstat(path); err != nil || gone == nil {
+		return model.Errorf(model.CodeUnavailable, "移不到垃圾桶")
 	}
 	return nil
 }

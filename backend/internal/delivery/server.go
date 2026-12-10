@@ -152,6 +152,8 @@ func NewServer(engine *usecase.Engine, claude adapter.ClaudeCode, folders adapte
 	api.PUT("/teams/:id/file", s.saveProjectFile)
 	api.GET("/teams/:id/tree", s.projectTree)
 	api.POST("/teams/:id/tree", s.createProjectEntry)
+	api.PATCH("/teams/:id/tree", s.renameProjectEntry)
+	api.DELETE("/teams/:id/tree", s.trashProjectEntry)
 	api.GET("/teams/:id/image", s.projectImage)
 	api.GET("/chats/:id/skill", s.chatSkill)
 	api.GET("/chats/:id/messages", s.chatMessages)
@@ -784,6 +786,29 @@ func (s *Server) createProjectEntry(c echo.Context) error {
 	}
 	entry, err := s.engine.CreateProjectEntry(c.Param("id"), in.Parent, in.Name, in.Kind)
 	return created(c, entry, err)
+}
+
+func (s *Server) renameProjectEntry(c echo.Context) error {
+	in, err := bind[struct {
+		Path string `json:"path"`
+		Name string `json:"name"`
+	}](c)
+	if err != nil {
+		return err
+	}
+	entry, err := s.engine.RenameProjectEntry(c.Param("id"), in.Path, in.Name)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, entry)
+}
+
+func (s *Server) trashProjectEntry(c echo.Context) error {
+	at, err := s.engine.ProjectEntryPath(c.Param("id"), c.QueryParam("path"))
+	if err != nil {
+		return err
+	}
+	return done(c, s.folders.Trash(c.Request().Context(), at))
 }
 
 func (s *Server) projectImage(c echo.Context) error {

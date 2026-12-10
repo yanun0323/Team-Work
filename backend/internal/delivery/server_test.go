@@ -67,7 +67,12 @@ func (pickedFolder) OpenFolder(_ context.Context, path string) error {
 	return nil
 }
 
-var opened string
+func (pickedFolder) Trash(_ context.Context, path string) error {
+	trashed = path
+	return os.RemoveAll(path)
+}
+
+var opened, trashed string
 
 func TestPickFolderGivesTheFullPath(t *testing.T) {
 	srv := setup(t)
@@ -464,6 +469,32 @@ func TestOpenFolderShowsTheCompanysFolder(t *testing.T) {
 		t.Fatalf("%d %v %q", code, body, opened)
 	}
 	if code, _ := send(t, "POST", api+"/teams/nope/open-folder", ""); code != http.StatusNotFound {
+		t.Fatal(code)
+	}
+}
+
+func TestProjectEntryEndpoints(t *testing.T) {
+	api := setup(t).URL + "/api/v1"
+	dir := t.TempDir()
+	folder, _ := json.Marshal(dir)
+	_, team := send(t, "POST", api+"/teams", `{"name":"c","folder":`+string(folder)+`}`)
+	tree := api + "/teams/" + team["id"].(string) + "/tree"
+	if code, body := send(t, "POST", tree, `{"parent":"","name":"a.md","kind":"file"}`, "Content-Type", "application/json"); code != http.StatusCreated || body["path"] != "a.md" {
+		t.Fatalf("%d %v", code, body)
+	}
+	if code, body := send(t, "PATCH", tree, `{"path":"a.md","name":"b.md"}`, "Content-Type", "application/json"); code != http.StatusOK || body["path"] != "b.md" || body["kind"] != "file" {
+		t.Fatalf("%d %v", code, body)
+	}
+	if code, body := send(t, "DELETE", tree+"?path=b.md", ""); code != http.StatusNoContent || filepath.Base(trashed) != "b.md" {
+		t.Fatalf("%d %v %q", code, body, trashed)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "b.md")); !os.IsNotExist(err) {
+		t.Fatal("still there")
+	}
+	if code, _ := send(t, "DELETE", tree+"?path=", ""); code != http.StatusBadRequest {
+		t.Fatal(code)
+	}
+	if code, _ := send(t, "DELETE", tree+"?path=b.md", ""); code != http.StatusNotFound {
 		t.Fatal(code)
 	}
 }

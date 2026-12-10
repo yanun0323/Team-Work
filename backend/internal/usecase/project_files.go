@@ -139,9 +139,83 @@ func (e *Engine) projectWriteParent(teamID, at string) (*os.Root, error) {
 	return parent, nil
 }
 
+// goodName is a name a file or folder can be given: one level, no control characters, at most 255 bytes.
+func goodName(name string) bool {
+	return strings.TrimSpace(name) != "" && name != "." && name != ".." && len(name) <= 255 && utf8.ValidString(name) && !strings.ContainsAny(name, "/\\") && !strings.ContainsFunc(name, unicode.IsControl)
+}
+
+// projectEntry pins the folder an entry is in and gives the entry's name there, without following the entry itself:
+// a symlink is the link, not what it points to. The project folder itself is never an entry.
+func (e *Engine) projectEntry(teamID, rel string) (*os.Root, string, string, os.FileInfo, error) {
+	clean := path.Clean(filepath.ToSlash(rel))
+	if rel == "" || clean == "." || clean == "/" {
+		return nil, "", "", nil, model.Errorf(model.CodeInvalid, "不能改動專案資料夾本身")
+	}
+	parent := path.Dir(clean)
+	at, err := e.projectDirectory(teamID, parent)
+	if err != nil {
+		return nil, "", "", nil, err
+	}
+	dir, err := e.projectWriteParent(teamID, at)
+	if err != nil {
+		return nil, "", "", nil, err
+	}
+	name := path.Base(clean)
+	info, err := dir.Lstat(name)
+	if err != nil {
+		dir.Close()
+		return nil, "", "", nil, missing(teamID, rel)
+	}
+	if parent == "." {
+		parent = ""
+	}
+	return dir, parent, name, info, nil
+}
+
+// RenameProjectEntry gives a file or folder a new name in the same folder, never over something already there. A
+// change of case alone is a rename too, though a case-insensitive disk finds the old name under the new one.
+func (e *Engine) RenameProjectEntry(teamID, rel, name string) (ProjectEntry, error) {
+	if !goodName(name) {
+		return ProjectEntry{}, model.Errorf(model.CodeInvalid, "名稱不正確：%s", name)
+	}
+	e.projectMu.Lock()
+	defer e.projectMu.Unlock()
+	dir, parent, old, info, err := e.projectEntry(teamID, rel)
+	if err != nil {
+		return ProjectEntry{}, err
+	}
+	defer dir.Close()
+	kind := "file"
+	if target, err := dir.Stat(old); err == nil && target.IsDir() {
+		kind = "dir"
+	}
+	entry := ProjectEntry{Name: name, Path: path.Join(parent, name), Kind: kind}
+	if name == old {
+		return entry, nil
+	}
+	if there, err := dir.Lstat(name); err == nil && !os.SameFile(info, there) {
+		return ProjectEntry{}, model.Errorf(model.CodeConflict, "已經有 %s", name)
+	}
+	if err := dir.Rename(old, name); err != nil {
+		return ProjectEntry{}, model.Errorf(model.CodeUnavailable, "寫不進專案資料夾")
+	}
+	return entry, nil
+}
+
+// ProjectEntryPath is where a file or folder in a company's project is on disk, for the system to move to the Trash:
+// the entry itself, not where a symlink points. The project folder itself is never one.
+func (e *Engine) ProjectEntryPath(teamID, rel string) (string, error) {
+	dir, _, name, _, err := e.projectEntry(teamID, rel)
+	if err != nil {
+		return "", err
+	}
+	defer dir.Close()
+	return filepath.Join(dir.Name(), name), nil
+}
+
 func (e *Engine) CreateProjectEntry(teamID, parent, name, kind string) (ProjectEntry, error) {
 	result := ProjectEntry{}
-	if strings.TrimSpace(name) == "" || name == "." || name == ".." || len(name) > 255 || !utf8.ValidString(name) || strings.ContainsAny(name, "/\\") || strings.ContainsFunc(name, unicode.IsControl) || (kind != "file" && kind != "dir") {
+	if !goodName(name) || (kind != "file" && kind != "dir") {
 		return result, model.Errorf(model.CodeInvalid, "名稱不正確：%s", name)
 	}
 	at, err := e.projectDirectory(teamID, parent)
