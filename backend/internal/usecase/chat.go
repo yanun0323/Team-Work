@@ -748,7 +748,7 @@ func chatHandoffRule(c *model.Chat) string {
 }
 
 // airportChatSpec is the chat's own model and level, with the staff's rules, the global prompt and their built-in
-// blueprint: no company or memory.
+// blueprint: no company, memory or skills. A skill comes only when the user names it with "$" (see launchChat).
 func (e *Engine) airportChatSpec(c *model.Chat) (agentSpec, error) {
 	bp := e.w.Blueprints[airportBlueprintID]
 	if bp == nil {
@@ -761,7 +761,7 @@ func (e *Engine) airportChatSpec(c *model.Chat) (agentSpec, error) {
 	if err := os.MkdirAll(e.airportFolder(), 0o700); err != nil {
 		return agentSpec{}, err
 	}
-	spec.name, spec.allowed, spec.packs = c.Name, slices.Clone(bp.Tools), e.airportPacks()
+	spec.name, spec.allowed = c.Name, slices.Clone(bp.Tools)
 	mention := ""
 	if home, err := os.UserHomeDir(); err == nil { // what "#" offers, so read_file can open what the user names
 		spec.read = []string{home}
@@ -775,18 +775,16 @@ func (e *Engine) airportChatSpec(c *model.Chat) (agentSpec, error) {
 	return spec, nil
 }
 
-// airportPacks are every skill the airport staff can use: their own blueprint's first, then every other blueprint's
-// as it picks them, then the whole of every source, each in the order of its id. The same name counts once, the first
-// pack's. Call it holding the lock.
+// airportPacks are every skill the airport staff can name with "$": the skill folders in the home folder first, then
+// every blueprint's as it picks them, then the whole of every source, each in the order of its id. The same name
+// counts once, the first pack's. Call it holding the lock.
 func (e *Engine) airportPacks() []packRoot {
 	var packs []packRoot
-	if bp := e.w.Blueprints[airportBlueprintID]; bp != nil {
-		packs = e.packsOf(bp)
+	for _, path := range presetSkillFolders(e.w.Preferences) {
+		packs = append(packs, packRoot{source: model.BlueprintSource{Kind: "local", Path: path}})
 	}
 	for _, id := range slices.Sorted(maps.Keys(e.w.Blueprints)) {
-		if id != airportBlueprintID {
-			packs = append(packs, e.packsOf(e.w.Blueprints[id])...)
-		}
+		packs = append(packs, e.packsOf(e.w.Blueprints[id])...)
 	}
 	for _, id := range slices.Sorted(maps.Keys(e.w.Sources)) {
 		s := e.w.Sources[id]
@@ -872,6 +870,9 @@ func (e *Engine) launchChat(c *model.Chat, speaker string, spec agentSpec) {
 		session = c.ID + "-" + speaker
 	}
 	var peers []packRoot
+	if c.AtAirport() { // the staff are told no skills, but the user can name any of them with "$"
+		peers = e.airportPacks()
+	}
 	for _, id := range append([]string{c.ReplicaID}, guestIDs(c)...) {
 		if p := e.w.Replicas[id]; id != speaker && model.WorksIn(p, c.TeamID) {
 			if bp := e.w.Blueprints[p.BlueprintID]; bp != nil {

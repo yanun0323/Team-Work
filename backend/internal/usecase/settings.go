@@ -306,7 +306,6 @@ func (e *Engine) UpdatePreferences(patch map[string]json.RawMessage) error {
 			}
 		}
 		e.w.Preferences = next
-		e.installPresets() // the built-in blueprints' skill folders follow the preferences
 		return nil
 	})
 	// Semantic search stops as soon as it is turned off and saved; turning it on waits for a restart.

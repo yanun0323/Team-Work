@@ -113,7 +113,7 @@ export const HELP_EN: Record<string, HelpTopic> = {
           <dt>Which page opens</dt><dd>Set by Airport staff opens on in Settings: Where I left off (the default: whatever it showed when you last put it away, be it a chat, the list or a new chat, with any detail sheets open over it; a new chat the first time, and the list if that chat has been deleted), New chat, or Chat list.</dd>
           <dt>How it differs from a company chat</dt><dd>Type # to pick a file or folder from your home folder one level at a time, not from a project folder. You can change the model and thinking level in the lower left of the message box, except during a reply. Everything else (attachments, queue, editing, handing over…) works as in a company's Chats.</dd>
           <dt>Blueprint</dt><dd>They work by the built-in Airport Staff blueprint, which gives their role and tools; it cannot be used to add employees.</dd>
-          <dt>Skills</dt><dd>They can use every skill: the skill folders in your home folder, the skills each blueprint uses, and all the skills of every source in Airport → Sources. Skills sharing a name count once, the home folder's first.</dd>
+          <dt>Skills</dt><dd>None are loaded up front. Type $ to bring any skill into the chat: the skill folders in your home folder, the skills each blueprint uses, and all the skills of every source in Airport → Sources. Skills sharing a name count once, the home folder's first.</dd>
           <dt>Working folder</dt><dd>The airport folder in the data directory.</dd>
           <dt>Unread mark</dt><dd>Replies you have not seen and chats waiting for your answer show on the blue mark at the upper right of the airport staff's face; the ring at its upper left counts the replies under way.</dd>
         </dl>

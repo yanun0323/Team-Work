@@ -5,7 +5,7 @@ import { useStore } from './core/store'
 import { describe, expect, it } from 'vitest'
 import { attachable, type Encode, fitImage, splitAttachments } from './attachments'
 import { seedWorld } from './core/data/seed'
-import { airportSkills, canHandOff, chatSkill, createAirportChat, createChat, deleteTeam, handOffChat, readChat, renameChat, REPLY_TIME, rewindChat, sayInChat, setChatMind, skipChatQuestion, steerChat, stopChat, tick, unqueueChat } from './core/domain/sim'
+import { AIRPORT_BLUEPRINT_ID, airportSkills, canHandOff, chatSkill, createAirportChat, createChat, deleteTeam, handOffChat, readChat, renameChat, REPLY_TIME, rewindChat, sayInChat, setChatMind, skipChatQuestion, steerChat, stopChat, tick, unqueueChat } from './core/domain/sim'
 import { chatMindOf, chatSign, chatWho } from './crew'
 import { prereqsOf } from './prereqs'
 import { chatWaiting, teamAlerts, teamReplicas } from './core/model'
@@ -347,6 +347,7 @@ describe('airport chats', () => {
 
   it('offer the airport staff\'s skills and open them', () => {
     const { w, chat } = start()
+    expect(w.blueprints[AIRPORT_BLUEPRINT_ID].skills).toEqual([])
     const names = airportSkills(w).map((s) => s.name)
     expect(names.length).toBeGreaterThan(0)
     expect(chatSkill(w, chat.id, names[0]).name).toBe(names[0])

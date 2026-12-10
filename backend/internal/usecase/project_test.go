@@ -109,7 +109,8 @@ func TestCompanyChatReadsTheSkillsInTheCompanysFolder(t *testing.T) {
 	}
 }
 
-func TestAirportChatUsesTheSkillsOfItsBlueprint(t *testing.T) {
+// The airport staff are told no skills, which would crowd every reply; one the user names with "$" comes with their words.
+func TestAirportChatLoadsASkillOnlyWhenNamed(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	dir := filepath.Join(home, ".agents", "skills", "tdd")
@@ -141,13 +142,16 @@ func TestAirportChatUsesTheSkillsOfItsBlueprint(t *testing.T) {
 	if !strings.Contains(said, "紅綠重構") {
 		t.Fatalf("the skill did not come with the message: %s", said)
 	}
+	if strings.Contains(got.System, "# Skills") || strings.Contains(got.System, "先寫測試") {
+		t.Fatalf("the airport's prompt lists skills:\n%s", got.System)
+	}
 	skill, err := r.e.ChatSkill(context.Background(), c.ID, "tdd")
 	if err != nil || !strings.Contains(skill.Text, "紅綠重構") {
 		t.Fatalf("%+v %v", skill, err)
 	}
 }
 
-func TestAirportChatUsesEverySkill(t *testing.T) {
+func TestAirportChatCanNameEverySkill(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	writeSkill := func(root, name, about string) {
@@ -196,14 +200,18 @@ func TestAirportChatUsesEverySkill(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.wait("reply", chatDone(c.ID))
-	system := r.fake.seen[0].System
-	for _, d := range []string{"全域的測試", "審查", "部署", "沒被挑選的"} {
-		if !strings.Contains(system, d) {
-			t.Fatalf("the staff were not told %s:\n%s", d, system)
+	seen := r.fake.seen[0]
+	for _, d := range []string{"全域的測試", "員工的測試", "審查", "部署", "沒被挑選的"} {
+		if strings.Contains(seen.System, d) {
+			t.Fatalf("the staff were told %s:\n%s", d, seen.System)
 		}
 	}
-	if strings.Contains(system, "員工的測試") {
-		t.Fatalf("a skill by a name already taken was told:\n%s", system)
+	said := ""
+	for _, b := range seen.Messages[0].Content {
+		said += b.Text
+	}
+	if !strings.Contains(said, "部署的做法") {
+		t.Fatalf("the skill a source brings did not come with the message: %s", said)
 	}
 	for name, text := range map[string]string{"deploy": "部署的做法", "review": "審查的做法", "secret": "沒被挑選的的做法", "tdd": "全域的測試的做法"} {
 		got, err := r.e.ChatSkill(context.Background(), c.ID, name)

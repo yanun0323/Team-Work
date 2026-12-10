@@ -247,9 +247,12 @@ export function blueprintSkills(w: World, id: string): (string[] | null)[] {
       const s = w.sources[p.sourceId]
       return s ? itemsOf(s).filter((it) => covers(p, it)).map((it) => it.name) : null
     }
-    return (p.include ?? ['code-review', 'tdd', 'summarize', 'handoff']).filter((name) => !p.exclude.includes(name))
+    return (p.include ?? MOCK_SKILLS).filter((name) => !p.exclude.includes(name))
   })
 }
+
+/** The skills the prototype makes up for a folder of skills. */
+const MOCK_SKILLS = ['code-review', 'tdd', 'summarize', 'handoff']
 
 const MOCK_FILES: FileInfo[] = [
   { path: 'docs', dir: true }, { path: 'node_modules', dir: true, ignored: true }, { path: 'src', dir: true },
@@ -291,9 +294,9 @@ export function projectTree(path: string): { entries: { name: string; path: stri
 /** The blueprint the airport staff work by. */
 export const AIRPORT_BLUEPRINT_ID = 'preset-airport'
 
-/** The airport staff's skills, made up as their packs are. */
+/** What the airport staff can name with "$", made up as the backend's: the home folder's skills, then every blueprint's. */
 export function airportSkills(w: World): SkillInfo[] {
-  const names = blueprintSkills(w, AIRPORT_BLUEPRINT_ID).flatMap((names) => names ?? [])
+  const names = [...MOCK_SKILLS, ...Object.keys(w.blueprints).sort().flatMap((id) => blueprintSkills(w, id).flatMap((names) => names ?? []))]
   return [...new Set(names)].map((name) => ({ name, description: '' }))
 }
 

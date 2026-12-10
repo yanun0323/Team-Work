@@ -46,8 +46,8 @@ var presets = func() (p struct {
 	return p
 }()
 
-// presetSkillFolders are the folders the built-in blueprints read skills from; the preferences can leave out the
-// Codex and Claude ones.
+// presetSkillFolders are the agents' skill folders: in a company's folder for its skills, and in the home folder for
+// what the airport staff can name with "$"; the preferences can leave out the Codex and Claude ones.
 func presetSkillFolders(prefs model.Preferences) []string {
 	var out []string
 	for _, path := range presets.SkillFolders {
@@ -70,20 +70,17 @@ func projectPacks(dir string, prefs model.Preferences) []packRoot {
 	return out
 }
 
-func (p presetBlueprint) in(language string, folders []string) *model.Blueprint {
-	skills := make([]model.SkillPack, len(folders))
-	for i, path := range folders {
-		skills[i] = model.SkillPack{Source: &model.BlueprintSource{Kind: "local", Path: path}, Exclude: []string{}}
-	}
-	return &model.Blueprint{ID: p.ID, Name: p.Name.in(language), Prompt: p.Prompt.in(language), Tools: p.Tools, Skills: skills, Look: p.Look,
+// in is the blueprint in a language. It reads no skills: the airport staff are told none, and load one only when the
+// user names it with "$".
+func (p presetBlueprint) in(language string) *model.Blueprint {
+	return &model.Blueprint{ID: p.ID, Name: p.Name.in(language), Prompt: p.Prompt.in(language), Tools: p.Tools, Skills: []model.SkillPack{}, Look: p.Look,
 		Source: model.BlueprintSource{Kind: model.SourcePreset}}
 }
 
 // installPresets puts the built-in blueprints into the world in the language picked. They live here, never in the
 // settings files. The blueprints the app comes with are the official source's; only the airport staff's is built in.
 func (e *Engine) installPresets() {
-	folders := presetSkillFolders(e.w.Preferences)
 	for _, p := range presets.Blueprints {
-		e.w.Blueprints[p.ID] = p.in(e.w.Language, folders)
+		e.w.Blueprints[p.ID] = p.in(e.w.Language)
 	}
 }

@@ -69,7 +69,7 @@ export function installPresets(w: World) {
     w.blueprints[b.id] = {
       id: b.id, name: b.name[language], prompt: b.prompt[language], comment: '', source: { kind: 'preset' },
       tools: b.tools as Tool[], look: b.look as Look,
-      skills: data.skillFolders.map((path) => ({ source: { kind: 'local', path }, include: null, exclude: [] })),
+      skills: [],
     } satisfies Blueprint
   }
   for (const { name, text, file: f } of officialBlueprints) {

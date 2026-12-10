@@ -341,8 +341,9 @@ func TestCompatibleFallbackLevelsValidateReloadAndRun(t *testing.T) {
 	}
 }
 
-// The Codex and Claude switches leave out the skills in those folders for every blueprint that reads them: the
-// user's own and the airport staff's. The official source's read neither folder.
+// The Codex and Claude switches leave out the skills in those folders for every blueprint that reads them, and for what
+// the airport staff can name with "$". The official source's read neither folder, and the airport staff's blueprint
+// reads no skills at all.
 func TestPresetSkillFoldersFollowPreferences(t *testing.T) {
 	r := newRig(t, func(model.ModelRequest) (model.ModelReply, error) { return say("ok"), nil })
 	home, _ := os.UserHomeDir()
@@ -395,8 +396,15 @@ func TestPresetSkillFoldersFollowPreferences(t *testing.T) {
 	if got := read(mine.ID); !slices.Equal(got, []string{"from-agents", "from-codex"}) {
 		t.Fatalf("without Claude: %v", got)
 	}
-	if got := read("preset-airport"); slices.Contains(got, "from-claude") || !slices.Contains(got, "from-codex") {
-		t.Fatalf("the airport staff without Claude: %v", got)
+	if got := read("preset-airport"); len(got) != 0 {
+		t.Fatalf("the airport staff's blueprint reads skills: %v", got)
+	}
+	var airport []string
+	for _, s := range r.e.AirportSkills(context.Background()) {
+		airport = append(airport, s.Name)
+	}
+	if slices.Contains(airport, "from-claude") || !slices.Contains(airport, "from-codex") || !slices.Contains(airport, "from-agents") {
+		t.Fatalf("the airport staff without Claude: %v", airport)
 	}
 	// the packs stay listed in their places
 	if n := len(r.world().Blueprints[mine.ID].Skills); n != 3 {
