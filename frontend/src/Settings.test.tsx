@@ -35,18 +35,16 @@ it("enables the script tool by default as the island's own setting", () => {
   expect(splitPrefs({ codeMode: true, musicMuted: true })).toEqual([{ codeMode: true }, { musicMuted: true }])
 })
 
-it('opens the airport on its chats while one waits, unless told not to', () => {
+it('leaves the airport chats to the staff desk, even while one waits, and an old 對話 default opens on 模型供應商', () => {
   const world = useStore.getState().world
-  const html = () => renderToStaticMarkup(<Settings leaving={false} onGone={() => {}} />)
-  const onChats = 'id="fx-settings-tab-chats" aria-controls="fx-settings-panel" aria-selected="true"'
   const c = createAirportChat(world, { model: 'm', effort: 'default', text: '嗨' })
   c.unread = true
   try {
-    expect(html()).toContain(onChats)
-    usePrefs.setState({ autoTab: 'off' })
-    expect(html()).not.toContain(onChats)
+    const html = renderToStaticMarkup(<Settings leaving={false} onGone={() => {}} />)
+    expect(html).not.toContain('id="fx-settings-tab-chats"')
+    expect(html).toContain('id="fx-settings-tab-providers" aria-controls="fx-settings-panel" aria-selected="true"')
+    expect(airportTabOr('chats' as AirportTab)).toBe('providers')
   } finally {
-    usePrefs.setState({ autoTab: 'chats' })
     delete world.chats[c.id]
   }
 })

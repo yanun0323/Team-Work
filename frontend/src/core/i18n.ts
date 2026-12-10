@@ -353,6 +353,8 @@ const en = {
   '對話#tab': 'Chats',
   '新對話': 'New chat',
   '機場服務人員': 'Airport staff',
+  '返回對話列表': 'Back to chats',
+  '對話紀錄': 'Chat history',
   '輸入訊息，$ 選技能，# 選檔案，可直接貼上截圖': 'Type a message. $ for skills, # for files, or paste a screenshot',
   '和 {name} 的對話': 'Chat with {name}',
   '編輯這則訊息': 'Edit this message',

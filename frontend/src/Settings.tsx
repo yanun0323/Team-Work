@@ -9,10 +9,9 @@ import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type R
 import { usePaste } from './paste'
 import { useStore } from './core/store'
 import { BlueprintIcon } from './BlueprintIcon'
-import { openOnce, SheetStack, useMapClickSheets, useSheets } from './Drawer'
-import { useOpenedFromNotice } from './notices'
+import { SheetStack, useMapClickSheets, useSheets } from './Drawer'
 import { gitSources } from './core/domain/sim'
-import { blueprintList, chatWaiting } from './core/model'
+import { blueprintList } from './core/model'
 import { AIRPORT_BLUEPRINT, isLocked } from './core/data/presets'
 import { byOrigin } from './Pickers'
 import { HideTool, itemKey, type Item } from './DrawerDetail'
@@ -23,7 +22,7 @@ import { unlistedModels } from './crew'
 import { Select, Toggle, useAutoGrow } from './Controls'
 import { hideBlueprint, refreshStaleModels, remoteWindowReason, setLanguage } from './core/ops'
 import { useRemote } from './core/island'
-import { Chats, TABS as COMPANY_TABS, tabOr, type Tab as CompanyTab } from './DrawerTabs'
+import { TABS as COMPANY_TABS, tabOr, type Tab as CompanyTab } from './DrawerTabs'
 import { airportTabOr, AIRPORT_TABS, AUTO_TABS, AUTO_VIEWS, BUSY_ANIMATIONS, DAYLIGHTS, DEFAULT_PREFS, IDLE_FOLLOW_TARGETS, type IdleFollowTarget, IDLE_FOLLOWS, MAP_CLICKS, type AirportTab, type AutoTab, type AutoView, type MapClick, type BusyAnimation, usePrefs, type Prefs, ZOOM_SENSITIVITY, COMPACT_DEFAULTS, COMPACT_SHARE } from './prefs'
 import { request } from './core/backend'
 import { MusicSection, Volume } from './SoundPage'
@@ -65,10 +64,7 @@ export function Settings({ leaving, onGone }: {
   onGone: () => void
 }) {
   const paste = usePaste(leaving, onGone)
-  const [tab, setTab] = useState<AirportTab>(() => {
-    const { autoTab, defaultAirportTab } = usePrefs.getState()
-    return autoTab !== 'off' && chatWaiting(useStore.getState().world, '') ? 'chats' : airportTabOr(defaultAirportTab)
-  })
+  const [tab, setTab] = useState<AirportTab>(() => airportTabOr(usePrefs.getState().defaultAirportTab))
   // the shell at home starts the first time its tab shows, and then runs until the airport closes
   const [terminalOpened, setTerminalOpened] = useState(tab === 'terminal')
   const [terminalFocus, setTerminalFocus] = useState(0)
@@ -83,11 +79,6 @@ export function Settings({ leaving, onGone }: {
     // only on opening
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  // the airport has only chats to open
-  useOpenedFromNotice('', leaving, (x) => {
-    setTab('chats')
-    openOnce(sheets, x)
-  })
   const base = sheets.layers[0]
   const open = base && !base.leaving ? itemKey(base.item) : null
 
@@ -138,7 +129,6 @@ export function Settings({ leaving, onGone }: {
         {/* keyed, so each tab turns in like a fresh page; the terminal is kept apart, so it outlasts a change of tab */}
         {tab !== 'terminal' && (
         <section key={tab} id="fx-settings-panel" className="fx-page" role="tabpanel" aria-labelledby={`fx-settings-tab-${tab}`}>
-          {tab === 'chats' && <Chats teamId="" open={open} onOpen={sheets.open} />}
           {tab === 'providers' && <Providers open={open} onOpen={sheets.open} />}
           {tab === 'blueprints' && <Blueprints open={open} onOpen={sheets.open} />}
           {tab === 'sources' && <SourcesTab open={open} onOpen={sheets.open} />}

@@ -12,7 +12,7 @@ import { blocked } from './prereqs'
 import { Prereqs, usePrereqs } from './PrereqStamps'
 import { Select } from './Controls'
 import { CrewPicks, CrewRow, CrewSelect } from './Pickers'
-import { chatMindOf, chatPeople, chatPreview, chatWindow, DEFAULT_EFFORT, effortsOf, lastAirportMind, lastChatReplica, chatModels, mindOf, modelGroups, modelsOf, namedNotes, noteColors, personMindOf } from './crew'
+import { chatMindOf, chatOrder, chatPeople, chatPreview, chatWindow, DEFAULT_EFFORT, effortsOf, lastAirportMind, lastChatReplica, chatModels, mindOf, modelGroups, modelsOf, namedNotes, noteColors, personMindOf } from './crew'
 import { ChatFaces } from './ChatFaces'
 import { ALL, answerMentions, mentionedPeople, withAll, type Person } from './mentions'
 import { Gone, Heading, DeleteTool, PinTool, type Head } from './DrawerDetail'
@@ -21,7 +21,7 @@ import { crewOf, fmtClock, fmtTokens, useAtBottom, useNearEdge, useStickToBottom
 import type { Attachment, Chat, ChatHandoff, ChatMessage, Look, Made, QueuedMessage } from './core/domain/types'
 import { attempt, deleteChat, handOffChat, hasUncommitted, openFolder, readChat, refreshStaleModels, renameChat, resolveChatChange, retryChat, rewindChat, sayInChat, setChatChair, setChatMind, skipChatQuestion, startAirportChat, startChat, steerChat, stopChat, unqueueChat } from './core/ops'
 import { AIRPORT_STAFF_LOOK, canHandOff, MAX_CHAT_PEOPLE } from './core/domain/sim'
-import { HandOffIcon, HandOffMenu } from './HandOffMenu'
+import { FloatMenu, HandOffIcon, HandOffMenu } from './HandOffMenu'
 import { useLiveOutput, useLiveText } from './core/live'
 import { useStore } from './core/store'
 import { PixelFace } from './core/voxel/PixelFace'
@@ -181,6 +181,26 @@ export function nextInAlbum(album: AlbumPicture[], open: string, step: -1 | 1): 
   return at < 0 ? undefined : album[at + step]
 }
 
+/** A place's chats by name, latest first as in its list, floated from a clock; the one on screen is marked. */
+export function ChatHistoryMenu({ teamId, current, onPick }: { teamId: string; current?: string; onPick: (id: string) => void }) {
+  const chats = useStore((s) => s.world.chats)
+  const items = Object.values(chats).filter((c) => c.teamId === teamId).sort(chatOrder).map((c) => {
+    const name = c.title || chatPreview(c)
+    return { id: c.id, text: name, row: <span className="fx-slip-title">{name}</span>, current: c.id === current }
+  })
+  return (
+    <FloatMenu items={items} label={tr('對話紀錄')} buttonClass="fx-tool fx-hit" rowClass="fx-slip-row fx-slip-chat" end
+      disabled={!items.length} onPick={(id) => id !== current && onPick(id)}
+      content={(
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M2.6 8.6A5.5 5.5 0 1 0 4.2 4.1L2.5 5.8" />
+          <path d="M2.5 2.8v3h3" />
+          <path d="M8 5.2V8l2 1.4" />
+        </svg>
+      )} />
+  )
+}
+
 export function HandoffLine({ handoff: h, to, gone, open, onOpen }: { handoff: ChatHandoff; to: string; gone: boolean; open: boolean; onOpen: (id: string) => void }) {
   if (!h.chatId) return <li className="fx-room-handoff">{tr('{from} 交給 {to}', { from: h.name, to })}</li>
   const text = tr('從 {chat} 交給 {to}', { chat: h.chatId, to })
@@ -191,7 +211,7 @@ export function HandoffLine({ handoff: h, to, gone, open, onOpen }: { handoff: C
   )
 }
 
-export function ChatSheet({ id: given, teamId, crewOpen, onCrew, onFile, onSkill, image, onImage, onHandOff, chat: chatOpen, onOpenChat, made: madeOpen, onOpenMade, onProvider, onGoneChat, ...h }: Head & {
+export function ChatSheet({ id: given, teamId, crewOpen, onCrew, onFile, onSkill, image, onImage, onHandOff, chat: chatOpen, onOpenChat, made: madeOpen, onOpenMade, onProvider, onGoneChat, onBack, onPickChat, onNewChat, ...h }: Head & {
   /** The chat to open; none starts a new one. */
   id?: string
   teamId: string
@@ -215,6 +235,12 @@ export function ChatSheet({ id: given, teamId, crewOpen, onCrew, onFile, onSkill
   /** Opens a provider to sign in to it again. */
   onProvider: (id: string) => void
   onGoneChat: () => void
+  /** Where the chat is open in place of the list it was picked from (AirportDesk.tsx): the way back to the list, before its name. */
+  onBack?: () => void
+  /** With it, a clock among the tools floats the place's chats by name, to go to one in place of this. */
+  onPickChat?: (id: string) => void
+  /** With it, a plus before the clock starts a new chat in place of this one. */
+  onNewChat?: () => void
 }) {
   const w = useStore((s) => s.world)
   const act = useStore((s) => s.act)
@@ -538,36 +564,56 @@ export function ChatSheet({ id: given, teamId, crewOpen, onCrew, onFile, onSkill
   return (
     <SaidContext.Provider value={opens}>
     <div className="fx-room">
-      {chat && (
+      {(chat || onPickChat) && (
         <div className="fx-tools">
-          {meeting && guests.length > 0 && (
+          {chat && onNewChat && (
+            <button type="button" className="fx-tool fx-hit" aria-label={tr('新對話')} title={tr('新對話')} onClick={onNewChat}>
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                <path d="M8 3v10M3 8h10" />
+              </svg>
+            </button>
+          )}
+          {onPickChat && <ChatHistoryMenu teamId={teamId} current={chat?.id} onPick={onPickChat} />}
+          {chat && meeting && guests.length > 0 && (
             <HandOffMenu crew={guests} label={tr('更換主持人')} text end disabled={writing || !!chat.change}
               onPick={(to) => act((y) => setChatChair(y, chat.id, to))} />
           )}
-          <PinTool chat={chat} />
-          <DeleteTool what={tr('對話')} onConfirm={() => { act((x) => deleteChat(x, chat.id)); onGoneChat() }} />
+          {chat && <PinTool chat={chat} />}
+          {chat && <DeleteTool what={tr('對話')} onConfirm={() => { act((x) => deleteChat(x, chat.id)); onGoneChat() }} />}
         </div>
       )}
+      {/* the airport's are all with its staff, whose face is on the desk that opened them: the chat's name heads it, then what it runs on */}
+      {airport ? (
+        <>
+        <div className="fx-room-top">
+          {onBack && (
+            <button type="button" className="fx-tool fx-hit fx-room-back" aria-label={tr('返回對話列表')} title={tr('返回對話列表')} onClick={onBack}>
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M10 3 5 8l5 5" />
+              </svg>
+            </button>
+          )}
+          <span className="fx-sr"><Heading {...h}>{chat ? tr('和 {name} 的對話', { name }) : tr('新對話')}</Heading></span>
+          {chat ? <ChatTitle chat={chat} /> : <span className="fx-room-new" aria-hidden="true">{tr('新對話')}</span>}
+          {!!chat?.tokens && <span className="fx-room-tokens">{fmtTokens(chat.tokens)} Token</span>}
+        </div>
+        <div className="fx-room-picks">
+          <Select label={tr('模型')} value={mindModel} disabled={writing} options={modelsOf(w).includes(mindModel) || !mindModel ? modelsOf(w) : [...modelsOf(w), mindModel]} onOpen={refreshStaleModels}
+            groups={modelGroups(w).map((g) => ({ label: g.label, count: g.models.length }))}
+            groupOf={(m) => modelGroups(w).findIndex((g) => g.models.includes(m))}
+            onChange={(m) => changeMind(m, mindEffort)} />
+          <Select label={tr('思考等級')} value={mindEffort} disabled={writing} options={levels} onChange={(e) => changeMind(mindModel, e)} />
+        </div>
+        </>
+      ) : (
       <header className="fx-room-head">
         {/* once under way, the face and name open the employee's sheet; the face is a second way in, for the pointer only */}
-        {chat && meeting ? <span className="fx-room-faces"><ChatFaces people={people} size={44} card /></span> : chat && !airport && replica && look ? (
+        {chat && meeting ? <span className="fx-room-faces"><ChatFaces people={people} size={44} card /></span> : chat && replica && look ? (
           <button type="button" className="fx-room-face fx-hit" tabIndex={-1} aria-hidden="true" onClick={() => onCrew(replica.id)}>
             <PixelFace look={look} name={name} size={44} />
           </button>
         ) : look ? <PixelFace look={look} name={name} size={44} /> : <span className="fx-d-noface" />}
-        {airport ? (
-          <div className="fx-room-picks">
-            <div className="fx-row-main">
-              <Heading {...h}>{name}</Heading>
-              {!!chat?.tokens && <span>{fmtTokens(chat.tokens)} Token</span>}
-            </div>
-            <Select label={tr('模型')} value={mindModel} disabled={writing} options={modelsOf(w).includes(mindModel) || !mindModel ? modelsOf(w) : [...modelsOf(w), mindModel]} onOpen={refreshStaleModels}
-              groups={modelGroups(w).map((g) => ({ label: g.label, count: g.models.length }))}
-              groupOf={(m) => modelGroups(w).findIndex((g) => g.models.includes(m))}
-              onChange={(m) => changeMind(m, mindEffort)} />
-            <Select label={tr('思考等級')} value={mindEffort} disabled={writing} options={levels} onChange={(e) => changeMind(mindModel, e)} />
-          </div>
-        ) : chat && meeting ? (
+        {chat && meeting ? (
           <div className="fx-row-main">
             <Heading {...h}>
               <span className="fx-room-names">
@@ -605,7 +651,8 @@ export function ChatSheet({ id: given, teamId, crewOpen, onCrew, onFile, onSkill
           </div>
         )}
       </header>
-      {chat && <ChatTitle chat={chat} />}
+      )}
+      {chat && !airport && <ChatTitle chat={chat} />}
       <Prereqs list={needs} />
       <div className="fx-room-scroll">
       <ol ref={log} className="fx-room-log" aria-live="polite" aria-label={tr('和 {name} 的對話', { name: meeting ? listOf(people.map((x) => x.name)) : name })}>

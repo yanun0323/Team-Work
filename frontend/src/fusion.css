@@ -1517,6 +1517,20 @@ button.fx-said-fact:hover { background: rgb(31 95 168 / 0.12); }
 .fx-room-speaker b { font-weight: 600; color: var(--ink); }
 /* the chat's name, plain text until pointed at or typed in */
 .fx-room-title { flex: none; --wash: transparent; height: 30px; margin-block: -6px; font-size: 14px; }
+/* an airport chat (ChatSheet.tsx): its name first, level with the sheet's tools, then what it runs on */
+.fx-room-top { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; min-height: 34px; margin-top: -8px; padding-inline-end: 84px; }
+.fx-room:not(:has(> .fx-tools)) .fx-room-top { padding-inline-end: 0; }
+/* clear of the tools beside it: 34px each, 2px apart */
+.fx-room:has(> .fx-tools > :only-child) .fx-room-top { padding-inline-end: 48px; }
+.fx-room:has(> .fx-tools > :nth-child(3)) .fx-room-top { padding-inline-end: 120px; }
+.fx-room:has(> .fx-tools > :nth-child(4)) .fx-room-top { padding-inline-end: 156px; }
+/* narrow, the tokens go under the name rather than squeezing it */
+.fx-room-top .fx-room-title { flex: 1 1 10em; min-width: 0; margin-block: 0; font-size: 18px; font-weight: 700; }
+/* in line with a name typed in the box above */
+.fx-room-new { flex: 1; min-width: 0; padding-inline: 10px; font-size: 18px; font-weight: 700; }
+.fx-room-top .fx-room-tokens { padding-inline-start: 10px; }
+.fx-room-tokens { flex: none; font: 500 11px/1.2 var(--font-mono); color: var(--muted); white-space: nowrap; }
+.fx-room-top + .fx-room-picks { flex: none; }
 .fx-room-title::placeholder { color: var(--muted); }
 .fx-room-log { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 6px 4px; list-style: none; overflow-y: auto; overscroll-behavior: contain; }
 .fx-room-log .fx-chat-msg { flex: none; }
@@ -1611,6 +1625,10 @@ button.fx-said-fact:hover { background: rgb(31 95 168 / 0.12); }
 }
 .fx-handoff-menu button.fx-slip-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 10px; font-size: inherit; }
 .fx-handoff-menu button:is(:hover, :focus-visible, .active) { background: rgb(31 29 43 / 0.07); outline: none; }
+/* a chat by name (ChatHistoryMenu): one line, cut short; the one on screen in bold */
+.fx-handoff-menu button.fx-slip-row.fx-slip-chat { display: block; min-width: 220px; max-width: 100%; }
+.fx-slip-title { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fx-handoff-menu button.fx-slip-chat[aria-current="true"] { font-weight: 600; }
 .fx-handoff-menu svg { flex: none; border-radius: 2px; }
 .fx-room-log .fx-room-handoff { flex: none; display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
 .fx-room-handoff::before, .fx-room-handoff::after { content: ""; flex: 1; border-top: 1px dashed currentColor; opacity: 0.5; }
@@ -1629,6 +1647,12 @@ button.fx-said-fact:hover { background: rgb(31 95 168 / 0.12); }
 .fx-chat-name .fx-pill.fx-chair { margin-inline-start: 6px; font-size: 10px; }
 /* a chat on the list: the model after the name, the opening cut to one line */
 .fx-row.fx-chat-row { grid-template-columns: 22px auto minmax(0, 1fr); gap: 10px; }
+/* the airport's (AirportDesk.tsx): no face, the title leading, the model and tokens under it */
+.fx-row.fx-chat-row.fx-chat-plain { grid-template-columns: 22px minmax(0, 1fr); }
+.fx-chat-plain .fx-chat-lead { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fx-chat-plain .fx-chat-meta { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 12px; color: var(--ink-2); }
+.fx-chat-plain .fx-chat-meta .fx-chat-model { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fx-chat-plain .fx-chat-meta .fx-chat-tokens { flex: none; margin-inline-start: auto; font: 500 11px/1.2 var(--font-mono); white-space: nowrap; }
 .fx-row.fx-src-row { grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; }
 .fx-chat-sign { display: grid; place-items: center; }
 /* min-width: 0, or a meeting's names, however cut, hold the line at their full length and push the tokens out */
@@ -1839,6 +1863,36 @@ button.fx-said-fact:hover { background: rgb(31 95 168 / 0.12); }
 
 /* the interface preferences, off on another island: the fence keeps the layout, only disabling */
 .fx-prefs-fence { display: contents; }
+
+/* ---------- the airport staff's desk (AirportDesk.tsx): their face on a slip in the lower right, opening the airport's
+   chats in a drawer as a company's file does. Off the bottom edge while anything covers the map ---------- */
+/* over the drawers (5), as it stays below its own; the detail sheets (6) keep clear of the lower right, even when wide */
+.fx-desk-slot { position: absolute; bottom: 22px; inset-inline-end: 22px; z-index: 6; --away: 0 calc(100% + 40px); transition: translate 360ms cubic-bezier(0.2, 0.8, 0.3, 1); }
+/* its drawer stops short of the slip: the slip's 52px and the gap the drawer keeps from the window's other edges */
+#fx-desk.fx-drawer { inset-block-end: calc(22px + 52px + 18px); }
+.fx-desk-trigger {
+  display: grid; place-items: center; width: 52px; height: 52px; padding: 0; border: 1px solid transparent;
+  rotate: 2deg; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.fx-desk-trigger > .pixel-face { display: block; }
+.fx-desk-trigger:focus-visible { outline: 2px solid #1f1d2b; outline-offset: 4px; }
+@media (hover: hover) { .fx-desk-trigger:hover { filter: brightness(0.94); } }
+@media (prefers-reduced-motion: no-preference) { .fx-desk-trigger:active { scale: 0.96; } }
+/* the replies under way, on a round of the slip's paper over its upper left corner; the waiting chats are on the right */
+.fx-desk-work { position: absolute; top: -10px; inset-inline-start: -10px; }
+.fx-desk-work:empty { display: none; }
+.fx-desk-work .fx-tag-work {
+  display: grid; place-items: center; width: 22px; height: 22px; margin: 0; border-radius: 50%;
+  background: #f4efe2; box-shadow: 0 2px 5px -1px rgb(20 20 40 / 0.4); line-height: 1;
+}
+.fx-desk-work .fx-tag-work::before { left: 1px; }
+/* a chat open in the drawer, laid out as on a detail sheet: its tools in the upper right, the log scrolling on its own */
+.fx-page.fx-desk-room { position: relative; display: flex; overflow: hidden; padding: 24px 28px 28px; }
+.fx-room-back { flex: none; margin-inline-start: -10px; }
+@media (max-width: 640px) {
+  .fx-desk-slot { bottom: 14px; inset-inline-end: 14px; }
+  #fx-desk.fx-drawer { inset-block-end: calc(14px + 52px + 14px); }
+}
 
 /* ---------- which island is shown (IslandBar.tsx): over the drawers, flush in the lower corner ---------- */
 /* square to the window's edges, so neither a tilt nor the tape leaves a gap there */

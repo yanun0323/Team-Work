@@ -30,6 +30,7 @@ import { Profile, ProfileButton } from './Profile'
 import { WalkKeys } from './WalkKeys'
 import { useWalkKeys } from './walkByHand'
 import { IslandBar } from './IslandBar'
+import { DeskButton, DeskDrawer } from './AirportDesk'
 import { useIsland, useMapIsland } from './core/island'
 import { presencePlace, reportPresence, useMe, useVisitors, visitorsAt, watchIsland, watchVisitors } from './core/towers'
 import { lookOf } from './core/profile'
@@ -227,7 +228,7 @@ export function TagAlerts({ waitingChats }: ReturnType<typeof teamAlerts>) {
 }
 
 // Each of the island's own buildings has a cue of its own, played when its panel opens.
-const PANEL_SOUND = { settings: 'soundOpenAirport', tower: 'soundOpenTower', staffing: 'soundOpenStaffing' } as const
+const PANEL_SOUND = { settings: 'soundOpenAirport', tower: 'soundOpenTower', staffing: 'soundOpenStaffing', desk: 'soundOpenTeam' } as const
 
 export function World() {
   useSound()
@@ -328,8 +329,9 @@ export function World() {
   // the buildings standing in front of the person followed, cut away so they show
   const [cutAway, setCutAway] = useState<string[]>([])
 
-  // a drawer over the right half that belongs to no company: the settings, the power tower's, the staffing agency's, or the user's profile
-  const [panel, setPanel] = useState<'settings' | 'tower' | 'staffing' | 'profile' | null>(null)
+  // a drawer over the right half that belongs to no company: the settings, the power tower's, the staffing agency's, the
+  // airport staff's chats (AirportDesk.tsx), or the user's profile
+  const [panel, setPanel] = useState<'settings' | 'tower' | 'staffing' | 'desk' | 'profile' | null>(null)
   const settingsOpen = panel !== null
   // settings opened by clicking the airport rather than by a tutorial step: the camera goes to the airport
   const [byAirport, setByAirport] = useState(false)
@@ -351,6 +353,7 @@ export function World() {
   // back, focus returns to the one that opened it: the help's, the user's face, or the new-company button
   const helpButton = useRef<HTMLButtonElement>(null)
   const profileButton = useRef<HTMLButtonElement>(null)
+  const deskButton = useRef<HTMLButtonElement>(null)
   const newButton = useRef<HTMLButtonElement>(null)
   const refocus = useRef<RefObject<HTMLButtonElement | null> | null>(null)
   const [selected, setSelectedNow] = useState<string | null>(null)
@@ -445,8 +448,7 @@ export function World() {
         setSelectedNow(teamId)
       } else {
         setSelectedNow(null)
-        setByAirport(true)
-        setPanel('settings')
+        setPanel('desk')
       }
     })
   }, [asked, loaded])
@@ -485,6 +487,7 @@ export function World() {
     if (!key && putAwaySheets()) return
     setSelected(null)
     if (panel === 'profile') refocus.current = profileButton
+    if (panel === 'desk') refocus.current = deskButton
     setPanel(null)
   }, [panel, spot, placing, editing, moving, helpOpen])
   useEffect(() => {
@@ -681,7 +684,7 @@ export function World() {
     const airport: LabelSpec = {
       id: 'fusion-airport', at: [ax + AIRPORT_TAG[0], AIRPORT_TAG[1], az + AIRPORT_TAG[2]],
       tone: hovered === AIRPORT_ID && !open && !settingsOpen && !placing && !editing ? 'fusion lifted' : 'fusion',
-      text: <span className={visitorsAt(visitors, 'airport').length ? 'fx-tag fx-tag-visited' : 'fx-tag'}><TagWork n={teamWork(homeWorld(useStore.getState()), '')} />{tr('機場')}<TagAlerts {...teamAlerts(homeWorld(useStore.getState()), '')} /><TagVisitors names={visitorsAt(visitors, 'airport')} /></span>,
+      text: <span className={visitorsAt(visitors, 'airport').length ? 'fx-tag fx-tag-visited' : 'fx-tag'}>{tr('機場')}<TagVisitors names={visitorsAt(visitors, 'airport')} /></span>,
       onClick: selectAirport,
     }
     const tower: LabelSpec = {
@@ -917,6 +920,10 @@ export function World() {
     {sheet.value && <NewCompanySheet leaving={sheet.leaving} onGone={sheet.gone} onCreate={found} look={look} onReroll={() => setLook(randomLook())}
       onGhost={setGhostPick} onCreateGhost={foundGhost} />}
     {help.value && <Help initialTab={help.value} leaving={help.leaving} onGone={help.gone} />}
+    {/* it stays below its own drawer, and closes it again */}
+    <DeskButton away={(!chrome && settings.value !== 'desk') || placing || editing} open={panel === 'desk'} buttonRef={deskButton}
+      onClick={() => (panel === 'desk' ? close(true) : setPanel('desk'))} />
+    {settings.value === 'desk' && <DeskDrawer leaving={settings.leaving} onGone={settings.gone} />}
     {settings.value === 'settings' && <Settings leaving={settings.leaving} onGone={settings.gone} />}
     {settings.value === 'tower' && <TowerPanel leaving={settings.leaving} onGone={settings.gone} onProfile={() => setPanel('profile')} />}
     {settings.value === 'profile' && <Profile leaving={settings.leaving} onGone={settings.gone}

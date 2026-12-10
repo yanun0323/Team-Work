@@ -87,8 +87,10 @@ export function Chats(p: Opens) {
             const meeting = people.length > 1
             const speaking = c.speaker ? people.find((x) => x.id === c.speaker)?.name ?? name : name
             const sign = chatSign(c)
+            // the airport's are all with its staff, whose face is the desk's own: the title leads, the model under it
+            const airport = !p.teamId
             return (
-              <li key={c.id} className={pinned ? `fx-chat-item fx-chat-pinned${lastPinned ? ' fx-chat-pinned-last' : ''}` : 'fx-chat-item'}><button className="fx-row fx-chat-row fx-hit" {...opener({ kind: 'chat', id: c.id }, p)}>
+              <li key={c.id} className={pinned ? `fx-chat-item fx-chat-pinned${lastPinned ? ' fx-chat-pinned-last' : ''}` : 'fx-chat-item'}><button className={`fx-row fx-chat-row fx-hit${airport ? ' fx-chat-plain' : ''}`} {...opener({ kind: 'chat', id: c.id }, p)}>
                 {/* the slot stays when empty, so the faces line up */}
                 <span className="fx-chat-sign">
                   {sign === 'replying' && (
@@ -100,11 +102,16 @@ export function Chats(p: Opens) {
                   {sign === 'question' && <WaitBadge inline />}
                   {sign === 'unread' && <span className="fx-chat-unread" title={tr('有未讀回覆')}><span className="fx-sr">{tr('有未讀回覆')}</span></span>}
                 </span>
-                <ChatFaces people={people} size={34} card />
-                <span className="fx-row-main">
+                {!airport && <ChatFaces people={people} size={34} card />}
+                {airport ? (
+                  <span className="fx-row-main">
+                    <b className="fx-chat-lead">{c.title || chatPreview(c)}</b>
+                    <span className="fx-chat-meta"><span className="fx-chat-model">{chatMindOf(w, c)}</span>{c.tokens > 0 && <span className="fx-chat-tokens">{fmtTokens(c.tokens)} Token</span>}</span>
+                  </span>
+                ) : <span className="fx-row-main">
                   <b>{meeting ? <span className="fx-chat-names">{listOf(people.map((x) => x.name))}</span> : <>{name}<span className="fx-chat-model">{chatMindOf(w, c)}</span></>}{c.tokens > 0 && <span className="fx-chat-tokens">{fmtTokens(c.tokens)} Token</span>}</b>
                   <span className="fx-chat-first">{c.title || chatPreview(c)}</span>
-                </span>
+                </span>}
               </button><PinTool chat={c} className="fx-chat-pin" /></li>
             )
           })}
