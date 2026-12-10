@@ -55,6 +55,9 @@ type Preferences struct {
 	TerminalCommand   string `json:"terminalCommand"`
 	DefaultTab        string `json:"defaultTab"`
 	DefaultAirportTab string `json:"defaultAirportTab"`
+	// DefaultDeskPage is what the airport staff's desk opens on: a new chat (new), its chats (list), or whatever it showed
+	// when it was last closed (last), which the screen keeps for itself.
+	DefaultDeskPage string `json:"defaultDeskPage"`
 	// AutoTab opens a company or the airport on its chats when one is waiting, or off.
 	AutoTab string `json:"autoTab"`
 	// ChatTitleModel names each new chat from its first message; empty turns naming off.
@@ -106,7 +109,7 @@ func (p Preferences) CompactShare(window int) int {
 }
 
 func DefaultPreferences() Preferences {
-	return Preferences{CodeMode: true, MuteInBackground: true, SystemNotices: true, MusicStyle: "bossa", SoundNotice: true, SoundOpenTeam: true, SoundOpenAirport: true, SoundOpenTower: true, SoundOpenStaffing: true, SoundWaves: true, MusicVolume: 50, EffectsVolume: 100, SoundTakeoff: true, SoundLanding: true, SoundFlyover: true, SoundUI: true, Detail: true, Shadows: true, Crowd: true, Planes: true, Clouds: true, MapClick: "sheets", AutoView: "panZoom", BusyAnimation: "money", Daylight: "minecraft", ZoomSensitivity: 100, IdleFollow: 15, IdleFollowTarget: "map", DefaultTab: "chats", DefaultAirportTab: "providers", AutoTab: "chats", CodexSkills: true, ClaudeSkills: true, HiddenBlueprints: []string{}, Compact1M: 40, Compact256K: 90, Compact128K: 95, CompactSmall: 95}
+	return Preferences{CodeMode: true, MuteInBackground: true, SystemNotices: true, MusicStyle: "bossa", SoundNotice: true, SoundOpenTeam: true, SoundOpenAirport: true, SoundOpenTower: true, SoundOpenStaffing: true, SoundWaves: true, MusicVolume: 50, EffectsVolume: 100, SoundTakeoff: true, SoundLanding: true, SoundFlyover: true, SoundUI: true, Detail: true, Shadows: true, Crowd: true, Planes: true, Clouds: true, MapClick: "sheets", AutoView: "panZoom", BusyAnimation: "money", Daylight: "minecraft", ZoomSensitivity: 100, IdleFollow: 15, IdleFollowTarget: "map", DefaultTab: "chats", DefaultAirportTab: "providers", DefaultDeskPage: "last", AutoTab: "chats", CodexSkills: true, ClaudeSkills: true, HiddenBlueprints: []string{}, Compact1M: 40, Compact256K: 90, Compact128K: 95, CompactSmall: 95}
 }
 
 // MergePreferences accepts only known, non-null fields; omitted fields keep their values.
@@ -141,7 +144,8 @@ func MergePreferences(current Preferences, patch map[string]json.RawMessage) (Pr
 		!slices.Contains([]string{"real", "minecraft", "day", "night"}, next.Daylight) ||
 		!slices.Contains([]string{"off", "chats"}, next.AutoTab) ||
 		!slices.Contains([]string{"chats", "crew", "terminal", "settings"}, next.DefaultTab) ||
-		!slices.Contains([]string{"chats", "providers", "blueprints", "stats", "prefs", "about"}, next.DefaultAirportTab) {
+		!slices.Contains([]string{"chats", "providers", "blueprints", "stats", "prefs", "about"}, next.DefaultAirportTab) ||
+		!slices.Contains([]string{"new", "list", "last"}, next.DefaultDeskPage) {
 		return current, fmt.Errorf("invalid preference value")
 	}
 	return Preferences(next), nil

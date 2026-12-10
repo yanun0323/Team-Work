@@ -23,7 +23,7 @@ import { Select, Toggle, useAutoGrow } from './Controls'
 import { hideBlueprint, refreshStaleModels, remoteWindowReason, setLanguage } from './core/ops'
 import { useRemote } from './core/island'
 import { TABS as COMPANY_TABS, tabOr, type Tab as CompanyTab } from './DrawerTabs'
-import { airportTabOr, AIRPORT_TABS, AUTO_TABS, AUTO_VIEWS, BUSY_ANIMATIONS, DAYLIGHTS, DEFAULT_PREFS, IDLE_FOLLOW_TARGETS, type IdleFollowTarget, IDLE_FOLLOWS, MAP_CLICKS, type AirportTab, type AutoTab, type AutoView, type MapClick, type BusyAnimation, usePrefs, type Prefs, ZOOM_SENSITIVITY, COMPACT_DEFAULTS, COMPACT_SHARE } from './prefs'
+import { airportTabOr, AIRPORT_TABS, AUTO_TABS, DESK_PAGES, type DeskPage, AUTO_VIEWS, BUSY_ANIMATIONS, DAYLIGHTS, DEFAULT_PREFS, IDLE_FOLLOW_TARGETS, type IdleFollowTarget, IDLE_FOLLOWS, MAP_CLICKS, type AirportTab, type AutoTab, type AutoView, type MapClick, type BusyAnimation, usePrefs, type Prefs, ZOOM_SENSITIVITY, COMPACT_DEFAULTS, COMPACT_SHARE } from './prefs'
 import { request } from './core/backend'
 import { MusicSection, Volume } from './SoundPage'
 import { MOCK } from './core/mode'
@@ -463,7 +463,7 @@ export function PrefsPage() {
   // on another island the interface stays this computer's: only its language, and the island's own work settings, change here
   const remote = useRemote()
   const own = (children: ReactNode) => (remote ? <fieldset className="fx-prefs-fence" disabled>{children}</fieldset> : children)
-  const check = (key: Exclude<keyof Prefs, 'defaultTab' | 'defaultAirportTab' | 'chatTitleModel' | 'chatTitleEffort' | 'imageProvider' | 'imageModel' | 'musicVolume' | 'effectsVolume' | 'musicStyle' | 'zoomSensitivity' | 'idleFollow' | 'idleFollowTarget' | 'terminalCommand' | 'autoView' | 'mapClick' | 'busyAnimation' | 'autoTab' | 'daylight' | 'hiddenBlueprints' | keyof typeof COMPACT_DEFAULTS>, label: string) => (
+  const check = (key: Exclude<keyof Prefs, 'defaultTab' | 'defaultAirportTab' | 'defaultDeskPage' | 'chatTitleModel' | 'chatTitleEffort' | 'imageProvider' | 'imageModel' | 'musicVolume' | 'effectsVolume' | 'musicStyle' | 'zoomSensitivity' | 'idleFollow' | 'idleFollowTarget' | 'terminalCommand' | 'autoView' | 'mapClick' | 'busyAnimation' | 'autoTab' | 'daylight' | 'hiddenBlueprints' | keyof typeof COMPACT_DEFAULTS>, label: string) => (
     <Toggle label={label} checked={prefs[key]} onChange={(v) => prefs.set({ [key]: v })} />
   )
   return (
@@ -477,6 +477,8 @@ export function PrefsPage() {
           {own(<>
           <Select label={tr('預設機場頁面')} value={airportTabOr(prefs.defaultAirportTab)} options={AIRPORT_TABS.map((x) => x.id)}
             labelOf={(id) => tr(AIRPORT_TABS.find((x) => x.id === id)!.label)} onChange={(v) => prefs.set({ defaultAirportTab: v as AirportTab })} />
+          <Select label={tr('預設服務人員頁面')} value={prefs.defaultDeskPage} options={Object.keys(DESK_PAGES)} labelOf={(o) => tr(DESK_PAGES[o as DeskPage])}
+            onChange={(v) => prefs.set({ defaultDeskPage: v as DeskPage })} />
           <Select label={tr('預設公司頁面')} value={tabOr(prefs.defaultTab)} options={COMPANY_TABS.filter((x) => x.id !== 'files').map((x) => x.id)}
             labelOf={(id) => tr(COMPANY_TABS.find((x) => x.id === id)!.label)} onChange={(v) => prefs.set({ defaultTab: v as CompanyTab })} />
           <Select label={tr('自動切換預設頁面')} value={prefs.autoTab} options={Object.keys(AUTO_TABS)} labelOf={(o) => tr(AUTO_TABS[o as AutoTab])}

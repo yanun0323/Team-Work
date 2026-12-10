@@ -45,6 +45,10 @@ export const MAP_CLICKS = { home: '直接回到主畫面', sheets: '先關閉頁
 /** What a click on the map does while a company or the airport is open: close it at once, or first put away its open detail sheets. */
 export type MapClick = keyof typeof MAP_CLICKS
 
+/** What the airport staff's desk opens on: wherever it was left when last closed, a new chat, or its chats. */
+export const DESK_PAGES = { last: '關閉前頁面', new: '新對話', list: '對話列表' } as const
+export type DeskPage = keyof typeof DESK_PAGES
+
 export const AUTO_TABS = { off: '關#switch', chats: '開：未讀對話優先' } as const
 /** Opens a company or the airport on its chats while one waits on the user; off always opens the default tab. */
 export type AutoTab = keyof typeof AUTO_TABS
@@ -114,6 +118,8 @@ export interface Prefs {
   defaultTab: Tab
   /** The tab the airport opens on. */
   defaultAirportTab: AirportTab
+  /** What the airport staff's desk opens on. */
+  defaultDeskPage: DeskPage
   /** On opening, a tab with something waiting comes before the default tab. */
   autoTab: AutoTab
   /** Names each new chat from its first message with this model; empty turns it off. */
@@ -142,7 +148,7 @@ export interface Prefs {
 export const COMPACT_DEFAULTS = { compact1M: 40, compact256K: 90, compact128K: 95, compactSmall: 95 } satisfies Partial<Prefs>
 export const COMPACT_SHARE = { min: 10, max: 100 }
 
-export const DEFAULT_PREFS: Prefs = { muteInBackground: true, systemNotices: true, musicStyle: 'bossa', soundNotice: true, soundOpenTeam: true, soundOpenAirport: true, soundOpenTower: true, soundOpenStaffing: true, soundWaves: true, musicVolume: 50, effectsVolume: 100, musicMuted: false, effectsMuted: false, soundTakeoff: true, soundLanding: true, soundFlyover: true, soundUI: true, detail: true, shadows: true, crowd: true, planes: true, clouds: true, daylight: 'minecraft', keepTerminals: false, debug: false, wideSheets: false, mapClick: 'sheets', autoView: 'panZoom', busyAnimation: 'money', zoomSensitivity: 100, idleFollow: 15, idleFollowTarget: 'map', terminalCommand: '', defaultTab: 'chats', defaultAirportTab: 'providers', autoTab: 'chats', chatTitleModel: '', chatTitleEffort: '', imageProvider: '', imageModel: '', codexSkills: true, claudeSkills: true, hiddenBlueprints: [], ...COMPACT_DEFAULTS, semanticSearch: false, codeMode: true }
+export const DEFAULT_PREFS: Prefs = { muteInBackground: true, systemNotices: true, musicStyle: 'bossa', soundNotice: true, soundOpenTeam: true, soundOpenAirport: true, soundOpenTower: true, soundOpenStaffing: true, soundWaves: true, musicVolume: 50, effectsVolume: 100, musicMuted: false, effectsMuted: false, soundTakeoff: true, soundLanding: true, soundFlyover: true, soundUI: true, detail: true, shadows: true, crowd: true, planes: true, clouds: true, daylight: 'minecraft', keepTerminals: false, debug: false, wideSheets: false, mapClick: 'sheets', autoView: 'panZoom', busyAnimation: 'money', zoomSensitivity: 100, idleFollow: 15, idleFollowTarget: 'map', terminalCommand: '', defaultTab: 'chats', defaultAirportTab: 'providers', defaultDeskPage: 'last', autoTab: 'chats', chatTitleModel: '', chatTitleEffort: '', imageProvider: '', imageModel: '', codexSkills: true, claudeSkills: true, hiddenBlueprints: [], ...COMPACT_DEFAULTS, semanticSearch: false, codeMode: true }
 
 /** The debug strip shows in dev builds, and elsewhere once the `debug` preference turns it on. */
 export const showDebug = (on: boolean) => import.meta.env.DEV || on

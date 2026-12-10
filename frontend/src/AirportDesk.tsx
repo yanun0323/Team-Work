@@ -16,6 +16,9 @@ import { holdSheets, SheetStack, useSheets } from './Drawer'
 import { Chats } from './DrawerTabs'
 import { itemKey, type Item } from './DrawerDetail'
 import { useOpenedFromNotice } from './notices'
+import { usePrefs, type DeskPage } from './prefs'
+import { islandScope } from './core/island'
+import type { World } from './core/domain/types'
 import { usePaste } from './paste'
 import { TagAlerts, TagWork } from './World'
 import { useUnderWide, WideCover } from './WideSheets'
@@ -36,8 +39,36 @@ export function DeskButton({ away, open = false, buttonRef, onClick }: { away: b
 }
 
 /** What the drawer shows: the list, or one chat (`newChat` until it is sent). */
-type View = { kind: 'list' } | { kind: 'newChat' } | { kind: 'chat'; id: string }
+export type View = { kind: 'list' } | { kind: 'newChat' } | { kind: 'chat'; id: string }
 const LIST: View = { kind: 'list' }
+
+// What the drawer showed when it was last closed on this computer, for each island, kept across restarts for
+// 預設服務人員頁面's 關閉前頁面: `list`, `newChat`, or `chat:` and the chat's id.
+const LEFT_ON = 'team-work.desk-left'
+
+/** What the drawer was left on here, on the island shown; null before it was ever opened, or without storage. */
+export function deskLeftOn(): string | null {
+  try { return localStorage.getItem(islandScope(LEFT_ON)) } catch { return null }
+}
+
+/** Keeps what the drawer shows now, to open on it again. */
+export function keepDeskView(v: View) {
+  try { localStorage.setItem(islandScope(LEFT_ON), v.kind === 'chat' ? `chat:${v.id}` : v.kind) } catch { /* private mode, or no storage */ }
+}
+
+/**
+ * What the drawer opens on, as 預設服務人員頁面 says. With `last`, whatever it was left on: the list, a new chat, or that
+ * chat, or the list when it has been deleted since; a new chat the first time.
+ */
+export function deskStart(w: World, page: DeskPage, left = deskLeftOn()): View {
+  if (page === 'new') return { kind: 'newChat' }
+  if (page === 'list' || left === 'list') return LIST
+  if (left?.startsWith('chat:')) {
+    const id = left.slice('chat:'.length)
+    return w.chats[id]?.teamId === '' ? { kind: 'chat', id } : LIST
+  }
+  return { kind: 'newChat' }
+}
 
 /** The airport's chats, over the right half of the map. */
 export function DeskDrawer({ leaving, onGone }: {
@@ -47,7 +78,7 @@ export function DeskDrawer({ leaving, onGone }: {
 }) {
   const paste = usePaste(leaving, onGone)
   const page = useRef<HTMLDivElement>(null)
-  const [view, setView] = useState<View>(LIST)
+  const [view, setView] = useState<View>(() => deskStart(useStore.getState().world, usePrefs.getState().defaultDeskPage))
   const sheets = useSheets()
   const { top, back, push, swap } = sheets
   const under = useUnderWide(top >= 0 && !leaving)
@@ -62,6 +93,10 @@ export function DeskDrawer({ leaving, onGone }: {
   useEffect(() => {
     if (gone) setView(LIST)
   }, [gone])
+  // what is on screen is what the drawer is left on, for 關閉前頁面; not while it goes, so closing keeps it
+  useEffect(() => {
+    if (!leaving) keepDeskView(view)
+  }, [view, leaving])
   // a clicked notification about an airport chat
   useOpenedFromNotice('', leaving, (x) => turn({ kind: 'chat', id: x.id }))
   const inChat = view.kind !== 'list'
@@ -104,7 +139,7 @@ export function DeskDrawer({ leaving, onGone }: {
             : (
               <ChatSheet id={view.kind === 'chat' ? view.id : undefined} teamId="" title={title} tid="fx-desk-chat"
                 onBack={() => turn(LIST)} onPickChat={(x) => turn({ kind: 'chat', id: x })}
-                onNewChat={() => turn({ kind: 'newChat' })}
+                onNewChat={() => turn({ kind: 'newChat' })} onStarted={(x) => keepDeskView({ kind: 'chat', id: x })}
                 crewOpen={shown?.kind === 'crew'} onCrew={(x) => push({ kind: 'crew', id: x })}
                 onFile={(path) => push({ kind: 'file', path })} onSkill={(chat, name) => push({ kind: 'skill', chat, name })}
                 image={shown?.kind === 'image' ? shown.key : null}

@@ -2,7 +2,10 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import { useStore } from './core/store'
 import { createAirportChat } from './core/domain/sim'
-import { DeskButton, DeskDrawer } from './AirportDesk'
+import { DeskButton, DeskDrawer, deskStart } from './AirportDesk'
+import { emptyWorld } from './core/backend'
+import { DEFAULT_PREFS, usePrefs } from './prefs'
+import { AIRPORT_STAFF_LOOK } from './core/domain/sim'
 
 it('is the airport staff on a slip, counting the airport chats that wait on the user', () => {
   const world = useStore.getState().world
@@ -31,6 +34,7 @@ it('stays out while its own drawer is, marked open, to close it again', () => {
 })
 
 it("opens the airport's chats in a drawer, as a company's file, with only the airport's listed", () => {
+  usePrefs.setState({ defaultDeskPage: 'list' })
   const world = useStore.getState().world
   const c = createAirportChat(world, { model: 'm', effort: 'default', text: '機場的對話' })
   try {
@@ -43,5 +47,30 @@ it("opens the airport's chats in a drawer, as a company's file, with only the ai
     if (company) expect(html).not.toContain(`>${company.title || company.messages[0]?.text}<`)
   } finally {
     delete world.chats[c.id]
+    usePrefs.setState({ defaultDeskPage: DEFAULT_PREFS.defaultDeskPage })
   }
+})
+
+it('opens on a new chat, the list, or wherever it was left, as 預設服務人員頁面 says', () => {
+  const w = emptyWorld()
+  const chat = (id: string, teamId: string) => ({ id, teamId, replicaId: '', name: '', look: AIRPORT_STAFF_LOOK, model: 'm', tokens: 0, createdAt: 0,
+    messages: [{ from: 'user' as const, at: 1, text: id }] })
+  w.chats.seen = chat('seen', '')
+  w.chats.company = chat('company', 't')
+  expect(deskStart(w, 'new', 'chat:seen')).toEqual({ kind: 'newChat' })
+  expect(deskStart(w, 'list', 'chat:seen')).toEqual({ kind: 'list' })
+  // left on a chat, the list or a new chat: that again
+  expect(deskStart(w, 'last', 'chat:seen')).toEqual({ kind: 'chat', id: 'seen' })
+  expect(deskStart(w, 'last', 'list')).toEqual({ kind: 'list' })
+  expect(deskStart(w, 'last', 'newChat')).toEqual({ kind: 'newChat' })
+  // never opened: a new chat
+  expect(deskStart(w, 'last', null)).toEqual({ kind: 'newChat' })
+  // a chat deleted since, or not the airport's: the list
+  expect(deskStart(w, 'last', 'chat:gone')).toEqual({ kind: 'list' })
+  expect(deskStart(w, 'last', 'chat:company')).toEqual({ kind: 'list' })
+})
+
+it('opens where it was left when nothing says otherwise, on a new chat the first time', () => {
+  expect(DEFAULT_PREFS.defaultDeskPage).toBe('last')
+  expect(deskStart(emptyWorld(), DEFAULT_PREFS.defaultDeskPage, null)).toEqual({ kind: 'newChat' })
 })

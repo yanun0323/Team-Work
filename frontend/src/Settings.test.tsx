@@ -25,7 +25,7 @@ it('is a drawer headed as the airport, its model providers listed under the firs
 })
 
 it('starts with every preference on and the newest log line first', () => {
-  expect(DEFAULT_PREFS).toEqual({ muteInBackground: true, systemNotices: true, musicStyle: 'bossa', soundNotice: true, soundOpenTeam: true, soundOpenAirport: true, soundOpenTower: true, soundOpenStaffing: true, soundWaves: true, musicVolume: 50, effectsVolume: 100, musicMuted: false, effectsMuted: false, soundTakeoff: true, soundLanding: true, soundFlyover: true, soundUI: true, detail: true, shadows: true, crowd: true, planes: true, clouds: true, daylight: 'minecraft', keepTerminals: false, debug: false, wideSheets: false, mapClick: 'sheets', autoView: 'panZoom', busyAnimation: 'money', zoomSensitivity: 100, idleFollow: 15, idleFollowTarget: 'map', terminalCommand: '', defaultTab: 'chats', defaultAirportTab: 'providers', autoTab: 'chats', chatTitleModel: '', chatTitleEffort: '', imageProvider: '', imageModel: '', codexSkills: true, claudeSkills: true, hiddenBlueprints: [], compact1M: 40, compact256K: 90, compact128K: 95, compactSmall: 95, semanticSearch: false, codeMode: true })
+  expect(DEFAULT_PREFS).toEqual({ muteInBackground: true, systemNotices: true, musicStyle: 'bossa', soundNotice: true, soundOpenTeam: true, soundOpenAirport: true, soundOpenTower: true, soundOpenStaffing: true, soundWaves: true, musicVolume: 50, effectsVolume: 100, musicMuted: false, effectsMuted: false, soundTakeoff: true, soundLanding: true, soundFlyover: true, soundUI: true, detail: true, shadows: true, crowd: true, planes: true, clouds: true, daylight: 'minecraft', keepTerminals: false, debug: false, wideSheets: false, mapClick: 'sheets', autoView: 'panZoom', busyAnimation: 'money', zoomSensitivity: 100, idleFollow: 15, idleFollowTarget: 'map', terminalCommand: '', defaultTab: 'chats', defaultAirportTab: 'providers', defaultDeskPage: 'last', autoTab: 'chats', chatTitleModel: '', chatTitleEffort: '', imageProvider: '', imageModel: '', codexSkills: true, claudeSkills: true, hiddenBlueprints: [], compact1M: 40, compact256K: 90, compact128K: 95, compactSmall: 95, semanticSearch: false, codeMode: true })
 })
 
 it("enables the script tool by default as the island's own setting", () => {
@@ -224,4 +224,11 @@ it('offers the idle camera target next to the idle delay, defaulting to map peop
   expect(at).toBeLessThan(html.indexOf('點選地圖'))
   expect(html).toContain('僅地圖人物')
   expect(DEFAULT_PREFS.idleFollowTarget).toBe('map')
+})
+
+it("offers what the airport staff's desk opens on, after the airport's own page", () => {
+  const html = renderToStaticMarkup(<PrefsPage />)
+  expect(html).toContain('預設服務人員頁面')
+  expect(html.indexOf('預設服務人員頁面')).toBeGreaterThan(html.indexOf('預設機場頁面'))
+  expect(html.indexOf('預設服務人員頁面')).toBeLessThan(html.indexOf('預設公司頁面'))
 })

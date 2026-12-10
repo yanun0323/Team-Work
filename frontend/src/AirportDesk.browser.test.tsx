@@ -9,6 +9,7 @@ import { putAwaySheets } from './Drawer'
 import { emptyWorld } from './core/backend'
 import { AIRPORT_STAFF_LOOK } from './core/domain/sim'
 import { useStore } from './core/store'
+import { DEFAULT_PREFS, usePrefs } from './prefs'
 
 let root: Root | null = null
 let box: HTMLDivElement | null = null
@@ -22,6 +23,9 @@ beforeEach(() => {
   w.chats.c2 = { id: 'c2', teamId: '', replicaId: '', name: '', look: AIRPORT_STAFF_LOOK, model: 'gpt-5', tokens: 0, createdAt: 2,
     messages: [{ from: 'user', at: 2, text: '整理各公司的待辦' }] }
   useStore.setState({ world: w })
+  // these start from the list; what it opens on by default is checked on its own
+  usePrefs.setState({ defaultDeskPage: 'list' })
+  localStorage.removeItem('team-work.desk-left')
 })
 
 afterEach(async () => {
@@ -29,6 +33,7 @@ afterEach(async () => {
   root = null
   box?.remove()
   box = null
+  usePrefs.setState({ defaultDeskPage: DEFAULT_PREFS.defaultDeskPage })
   vi.unstubAllGlobals()
 })
 
@@ -98,4 +103,82 @@ it('starts a new chat in place of the one on screen from the plus before the clo
   // already a new one: only the clock, to go back to one of the chats
   expect(desk().querySelector('.fx-tools button[aria-label="新對話"]')).toBeNull()
   expect(desk().querySelector('.fx-tools button[aria-label="對話紀錄"]')).not.toBeNull()
+})
+
+it('picks the model by provider and then its thinking level from the bar of the box', async () => {
+  useStore.setState((s) => {
+    s.world.providers.o = { id: 'o', name: 'OpenAI', kind: 'openai', auth: { kind: 'apiKey', keyHint: '' }, baseUrl: '', models: ['gpt-5', 'gpt-5-mini'], thinking: { 'gpt-5': ['low', 'high'] } }
+    s.world.providers.c = { id: 'c', name: 'Claude', kind: 'compatible', auth: { kind: 'apiKey', keyHint: '' }, baseUrl: '', models: ['claude-x'], thinking: { 'claude-x': ['low', 'max'] } }
+  })
+  await open()
+  await act(async () => row().click())
+  const model = () => desk().querySelector<HTMLButtonElement>('.fx-room-bar button[aria-label^="模型"]')!
+  const level = () => desk().querySelector<HTMLButtonElement>('.fx-room-bar button[aria-label^="思考等級"]')!
+  expect(model().getAttribute('aria-label')).toBe('模型：gpt-5')
+  expect(level().getAttribute('aria-label')).toBe('思考等級：default')
+  await act(async () => model().click())
+  const menu = document.querySelector('.fx-handoff-menu')!
+  expect([...menu.querySelectorAll('.fx-slip-group')].map((x) => x.textContent)).toEqual(['OpenAI', 'Claude'])
+  const picks = [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+  expect(picks.map((x) => x.textContent)).toEqual(['gpt-5', 'gpt-5-mini', 'claude-x'])
+  // it opens on the one in use
+  expect(picks[0].getAttribute('aria-current')).toBe('true')
+  expect(document.activeElement).toBe(picks[0])
+  await act(async () => picks[2].click())
+  expect(model().getAttribute('aria-label')).toBe('模型：claude-x')
+  expect(useStore.getState().world.chats.c1.model).toBe('claude-x')
+  await act(async () => level().click())
+  const levels = [...document.querySelectorAll<HTMLButtonElement>('.fx-handoff-menu [role="menuitem"]')]
+  expect(levels.map((x) => x.textContent)).toEqual(['default', 'low', 'max'])
+  await act(async () => levels[2].click())
+  expect(level().getAttribute('aria-label')).toBe('思考等級：max')
+  expect(useStore.getState().world.chats.c1.effort).toBe('max')
+})
+
+it('does not change what the chat runs on while a reply is being written', async () => {
+  useStore.setState((s) => { s.world.chats.c1.replyAt = 1 })
+  await open()
+  await act(async () => row().click())
+  expect(desk().querySelector<HTMLButtonElement>('.fx-room-bar button[aria-label^="模型"]')!.disabled).toBe(true)
+  expect(desk().querySelector<HTMLButtonElement>('.fx-room-bar button[aria-label^="思考等級"]')!.disabled).toBe(true)
+})
+
+it('opens on a new chat by default, its box ready to write in', async () => {
+  usePrefs.setState({ defaultDeskPage: DEFAULT_PREFS.defaultDeskPage })
+  await open()
+  expect(desk().querySelector('.fx-room-new')?.textContent).toBe('新對話')
+  expect(document.activeElement?.tagName).toBe('TEXTAREA')
+})
+
+it('opens again on whatever it was left on: a chat, the list, or a new chat', async () => {
+  usePrefs.setState({ defaultDeskPage: 'last' })
+  const again = async () => {
+    await act(async () => root!.unmount())
+    box!.remove()
+    await open()
+  }
+  // the first time, a new chat
+  await open()
+  expect(desk().querySelector('.fx-room-new')).not.toBeNull()
+  // left on the list
+  await act(async () => desk().querySelector<HTMLButtonElement>('.fx-room-back')!.click())
+  await again()
+  expect(inChat()).toBe(false)
+  // left on a chat, even with another written in since
+  await act(async () => row().click())
+  useStore.setState((s) => { s.world.chats.c2.messages.push({ from: 'agent', at: 99, text: '新的回覆' }) })
+  await again()
+  expect(named()).toBe('換金鑰')
+  // left on a new chat
+  await act(async () => desk().querySelector<HTMLButtonElement>('.fx-tools button[aria-label="新對話"]')!.click())
+  await again()
+  expect(desk().querySelector('.fx-room-new')?.textContent).toBe('新對話')
+  // a chat deleted since it was left on: the list
+  await act(async () => desk().querySelector<HTMLButtonElement>('.fx-room-back')!.click())
+  await act(async () => row().click())
+  await act(async () => root!.unmount())
+  box!.remove()
+  useStore.setState((s) => { delete s.world.chats.c1 })
+  await open()
+  expect(inChat()).toBe(false)
 })
