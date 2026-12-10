@@ -6,7 +6,7 @@ import type { TeamSettings } from './core/domain/types'
 import { BlueprintIcon } from './BlueprintIcon'
 import { byBlueprint, chatMindOf, chatPeople, chatPreview, chatOrder, chatSign, chatWho, mindOf } from './crew'
 import { ChatFaces } from './ChatFaces'
-import { busyIn, fmtTokens, teamReplicas, useNearEdge } from './core/model'
+import { busyIn, crewOf, fmtTokens, useNearEdge } from './core/model'
 import { useStore } from './core/store'
 import { useIsland } from './core/island'
 import { RemoveGhost } from './Ghost'
@@ -126,7 +126,8 @@ export function Chats(p: Opens) {
 function Crew(p: Opens) {
   const { teamId } = p
   const w = useStore((s) => s.world)
-  const crew = teamReplicas(w, teamId)
+  // a company's own, then the staffing agency's, who can work here too and are shown faded
+  const crew = crewOf(w, teamId)
   const needs = usePrereqs(teamId, 'crew')
   return (
     <div className="fx-d-groups fx-crew-groups">
@@ -143,7 +144,7 @@ function Crew(p: Opens) {
           ) : <h4 className={gone ? 'fx-bp-gone' : undefined}>{gone ? tr('藍圖已不存在') : tr('自訂')}<span className="fx-count">{list.length}</span></h4>}
           <ul className="fx-list">
             {list.map((r) => (
-              <li key={r.id}><button className="fx-row fx-hit" {...opener({ kind: 'crew', id: r.id }, p)}>
+              <li key={r.id}><button className={r.teamId === teamId ? 'fx-row fx-hit' : 'fx-row fx-row-faded fx-hit'} {...opener({ kind: 'crew', id: r.id }, p)}>
                 <PixelFace look={r.look} name={r.name} size={34} />
                 <span className="fx-row-main"><b>{r.name}</b><span>{mindOf(r)}</span></span>
                 {/* idle people show nothing; busy ones are writing a reply here */}

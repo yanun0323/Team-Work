@@ -4,7 +4,8 @@ import { copyName, DeleteTool, Detail, type Item } from './DrawerDetail'
 import { TABS, TabBody } from './DrawerTabs'
 import { blueprintChoices } from './Pickers'
 import { useStore } from './core/store'
-import type { ModelProvider } from './core/domain/types'
+import { STAFFING_ID, type ModelProvider } from './core/domain/types'
+import * as sim from './core/domain/sim'
 import { AIRPORT_BLUEPRINT } from './core/data/presets'
 
 it('picks no blueprint for an employee whose blueprint is gone, so saving waits for one', () => {
@@ -206,6 +207,26 @@ it('names a copy with the first free number', () => {
   expect(copyName(w, r.name)).toBe(`${r.name}-1`)
   w.replicas.x = { ...r, id: 'x', name: `${r.name}-1` }
   expect(copyName(w, r.name)).toBe(`${r.name}-2`)
+})
+
+it('lists the staffing agency\'s employees on a company\'s 員工 tab too, faded, and none faded on the agency\'s own', () => {
+  const w = useStore.getState().world
+  const team = Object.values(w.teams)[0]
+  const own = Object.values(w.replicas).find((r) => r.teamId === team.id)!
+  const hal = sim.hire(w, STAFFING_ID, own.blueprintId, 'Hal', undefined, { model: 'fake', effort: 'default' })
+  const tab = (teamId: string) => {
+    Object.assign(useStore.getInitialState(), useStore.getState())
+    return renderToStaticMarkup(<TabBody tab="crew" teamId={teamId} open={null} onOpen={() => {}} />)
+  }
+  const row = (html: string, name: string) => html.match(new RegExp(`<button class="([^"]*)"[^>]*>(?:(?!</button>).)*<b>${name}</b>`))?.[1]
+  try {
+    const company = tab(team.id)
+    expect(row(company, 'Hal')).toContain('fx-row-faded')
+    expect(row(company, own.name)).not.toContain('fx-row-faded')
+    expect(row(tab(STAFFING_ID), 'Hal')).not.toContain('fx-row-faded')
+  } finally {
+    delete w.replicas[hal.id]
+  }
 })
 
 it('puts 記憶庫 in its own company tab and keeps company memory out of 設定', () => {

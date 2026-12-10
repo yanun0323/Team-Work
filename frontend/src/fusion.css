@@ -582,6 +582,8 @@ textarea.fx-control { height: auto; padding: 7px 10px; resize: vertical; }
 .fx-hidable { position: relative; }
 .fx-list .fx-hidable > .fx-row { padding-inline-end: 44px; }
 .fx-hidden-item > .fx-row > *, .fx-hidden-item > h3 { opacity: 0.45; filter: grayscale(1); }
+/* a company's 員工 tab lists the staffing agency's employees too, faded below its own */
+.fx-row-faded > * { opacity: 0.5; }
 .fx-hide-on-hover { position: absolute; top: 50%; right: -4px; z-index: 3; translate: 0 -50%; opacity: 0; }
 .fx-hidable:hover > .fx-hide-on-hover, .fx-hide-on-hover:focus-visible { opacity: 1; }
 /* a hidden one keeps its struck eye in sight: it says why the item is faded, and how to bring it back */
