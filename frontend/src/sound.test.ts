@@ -183,7 +183,7 @@ it('opens the power tower on live current: a buzz locked to the mains, twice, wi
   expect(loudness(samples, 0, HUM_SECONDS, rate)).toBeLessThan(loudness(effectSamples('soundNotice', rate), 0, HUM_SECONDS, rate))
 })
 
-it('opens the immigration office with a stamp: a dull thump, then a little rustle of paper', () => {
+it('opens the HR agency with a stamp: a dull thump, then a little rustle of paper', () => {
   const rate = 32000
   const samples = effectSamples('soundOpenStaffing', rate)
   expect(samples[0].length).toBe(Math.floor(STAMP_SECONDS * rate))

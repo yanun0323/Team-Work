@@ -217,7 +217,7 @@ export const BRIDGE_DX = 1.9
  */
 export const POWER_TOWER = { x: -24, z: -14, w: 9, d: 9, h: 30 }
 /**
- * The staffing agency's ground (移民署), in town cells like `AIRPORT`, where it stands until the user moves it: just
+ * The staffing agency's ground (人力資源署), in town cells like `AIRPORT`, where it stands until the user moves it: just
  * past the airport's east end, on the terminal's side, clear of the runway's line so planes coming in or climbing out
  * pass it by. Like the airport it has land of its own and nothing can be built on it. It is moved by the corner of a
  * company-sized plot round it (`STAFFING_SPOT`, `staffingLot`). Keep in step with backend/internal/usecase/plots.go.

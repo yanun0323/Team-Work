@@ -601,7 +601,7 @@ function hum(rate: number): Stereo {
   return levelled(out, 0.5, 0.2)
 }
 
-/** The immigration office opens with a rubber stamp brought down on a desk: a dull thump, then the paper rustles. */
+/** The HR agency opens with a rubber stamp brought down on a desk: a dull thump, then the paper rustles. */
 export const STAMP_SECONDS = 0.5
 /** When the stamp lands, seconds in: a moment of lift first, so the strike does not click. */
 export const STAMP_AT = 0.03

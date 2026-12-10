@@ -290,7 +290,7 @@ function CrewDetail({ id, teamId, editing, firing, moving, copying, duplicating,
   // the only one able to work at a company stays; moving into the agency, they still work there
   const alone = strands(w, r.id)
   const shared = r.teamId === STAFFING_ID
-  const moveLabel = shared ? tr('移到公司') : tr('移到移民署')
+  const moveLabel = shared ? tr('移到公司') : tr('移到人力資源署')
   return (
     <>
       <div className="fx-tools">
@@ -303,7 +303,7 @@ function CrewDetail({ id, teamId, editing, firing, moving, copying, duplicating,
         <EditTool onClick={onEdit} open={editing} />
         {remote && !MOCK && (
           <button type="button" className="fx-tool fx-hit" onClick={onCopy} aria-expanded={copying}
-            aria-label={tr('複製到我的移民署')} title={tr('複製到我的移民署')}>
+            aria-label={tr('複製到我的人力資源署')} title={tr('複製到我的人力資源署')}>
             <PlaneIcon />
           </button>
         )}
@@ -613,7 +613,7 @@ function ProviderDetail({ id, editing, onEdit, onGoneProvider, swapping, onSwapM
 }
 
 /** Where an employee works: their company, or the staffing agency. */
-const placeName = (w: World, r: Replica) => (r.teamId === STAFFING_ID ? tr('移民署') : w.teams[r.teamId]?.name ?? '')
+const placeName = (w: World, r: Replica) => (r.teamId === STAFFING_ID ? tr('人力資源署') : w.teams[r.teamId]?.name ?? '')
 
 /** Employees anywhere on the island, each with where they work and, given `end`, what ends on the right. */
 function People({ list, end }: { list: Replica[]; end?: (r: Replica) => React.ReactNode }) {
@@ -1453,7 +1453,7 @@ function Disband({ teamId, onDone, ...h }: Head & { teamId: string; onDone: () =
         <p className="fx-d-meta"><span>{tr('{people} 位員工', { people: own.length })}</span></p>
       </header>
       {own.length > 0 && (
-        <Section name={tr('移到移民署')}>
+        <Section name={tr('移到人力資源署')}>
           <ul className="fx-list fx-d-crew-pick">
             {order.map((id) => (
               <li key={id}>
@@ -1464,7 +1464,7 @@ function Disband({ teamId, onDone, ...h }: Head & { teamId: string; onDone: () =
               </li>
             ))}
           </ul>
-          <p className="fx-d-muted">{tr('勾選的員工帶著個人記憶移到移民署，其餘員工隨公司刪除；公司記憶和對話一併刪除。')}</p>
+          <p className="fx-d-muted">{tr('勾選的員工帶著個人記憶移到人力資源署，其餘員工隨公司刪除；公司記憶和對話一併刪除。')}</p>
         </Section>
       )}
       {MOCK && (

@@ -1,4 +1,4 @@
-// Disbanding a company in the sample world: its own employees ticked here move to the immigration office with their
+// Disbanding a company in the sample world: its own employees ticked here move to the HR agency with their
 // own memory; the rest go with it. Picked with the mouse or the keyboard, or none at all.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -49,10 +49,10 @@ it('lists its own employees one by one, none ticked, and keeps everyone else out
   expect(rows().every((b) => b.getAttribute('aria-checked') === 'false')).toBe(true)
   // one plain list, not headed by blueprint
   expect(box!.querySelectorAll('.fx-list')).toHaveLength(1)
-  expect(box!.textContent).toContain('勾選的員工帶著個人記憶移到移民署，其餘員工隨公司刪除')
+  expect(box!.textContent).toContain('勾選的員工帶著個人記憶移到人力資源署，其餘員工隨公司刪除')
 })
 
-it('moves those ticked to the immigration office with their own memory, and lets the rest go', async () => {
+it('moves those ticked to the HR agency with their own memory, and lets the rest go', async () => {
   fresh()
   const team = firstTeam()
   const [bo, ...rest] = teamReplicas(world(), team.id)

@@ -80,7 +80,7 @@ export interface Prefs {
   soundFlyover: boolean
   soundUI: boolean
   soundNotice: boolean
-  /** Opening a company, and each of the island's own buildings: the airport, the tower and the immigration office. */
+  /** Opening a company, and each of the island's own buildings: the airport, the tower and the HR agency. */
   soundOpenTeam: boolean
   soundOpenAirport: boolean
   soundOpenTower: boolean

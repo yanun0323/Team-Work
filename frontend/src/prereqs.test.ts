@@ -34,7 +34,7 @@ describe('what a tab of the company file needs', () => {
     expect(prereqsOf(w, teamId, 'chats', healthy)[0].text).toBe('沒有模型供應商。請先到機場新增模型供應商')
   })
 
-  it('lets a company with no employees of its own work with the immigration office\'s', () => {
+  it('lets a company with no employees of its own work with the HR agency\'s', () => {
     const { w, teamId } = world()
     for (const r of Object.values(w.replicas)) r.model = Object.values(w.providers)[0].models[0]
     const one = Object.values(w.replicas).find((r) => r.teamId === teamId)!

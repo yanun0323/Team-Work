@@ -17,7 +17,7 @@ const { chromium } = require('playwright-core')
 const [url, ...only] = process.argv.slice(2)
 const out = join(dirname(fileURLToPath(import.meta.url)), '..', 'frontend', 'src', 'help')
 
-// the map's labels: the airport, the cell tower, the Immigration Office, Acme Store, Product Docs
+// the map's labels: the airport, the cell tower, the HR Agency, Acme Store, Product Docs
 const label = (n) => `button.label >> nth=${n}`
 // a drawer's tabs, by place: the airport's are chats, providers, blueprints, sources, usage, terminal, settings;
 // a company's are chats, employees, memory, files, terminal, settings

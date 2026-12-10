@@ -637,7 +637,7 @@ export function moveReplica(w: World, id: string, to: string): Replica {
   const r = w.replicas[id]
   if (!r) throw new Error(`找不到員工`)
   if (to !== STAFFING_ID && !w.teams[to]) throw new Error(`找不到公司`)
-  if ((r.teamId === STAFFING_ID) === (to === STAFFING_ID)) throw new Error(`只能在公司和移民署之間移動員工`)
+  if ((r.teamId === STAFFING_ID) === (to === STAFFING_ID)) throw new Error(`只能在公司和人力資源署之間移動員工`)
   if (to === STAFFING_ID) {
     r.teamId = to
     return r
@@ -783,9 +783,9 @@ export function deleteTeam(w: World, teamId: string, keep: string[] = [], _opts:
   const moving: Replica[] = []
   for (const id of keep) {
     const r = w.replicas[id]
-    if (!r) throw new Refusal(say2(w, '找不到要移到移民署的員工', 'No such employee to move to the immigration office'), 'invalid_request')
+    if (!r) throw new Refusal(say2(w, '找不到要移到人力資源署的員工', 'No such employee to move to the HR agency'), 'invalid_request')
     if (r.teamId !== teamId) {
-      throw new Refusal(say2(w, '{name} 不是這間公司的員工，不能隨公司移到移民署', '{name} is not one of this company\'s employees and cannot move to the immigration office with it', { name: r.name }), 'invalid_request')
+      throw new Refusal(say2(w, '{name} 不是這間公司的員工，不能隨公司移到人力資源署', '{name} is not one of this company\'s employees and cannot move to the HR agency with it', { name: r.name }), 'invalid_request')
     }
     if (moving.includes(r)) throw new Refusal(say2(w, '{name} 選了兩次', '{name} is picked twice', { name: r.name }), 'invalid_request')
     moving.push(r)

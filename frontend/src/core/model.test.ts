@@ -4,7 +4,7 @@ import { STAFFING_ID, type Chat } from './domain/types'
 import { busyIn, chatWaiting, keepsEscape, MAX_VISITORS, officePeople, teamAlerts, teamBusy, teamReplicas, teamReplies, teamWork, VISIT } from './model'
 
 describe('officePeople', () => {
-  // a quiet island 30 days in: one company, and two employees of the Immigration Office who have done nothing there yet
+  // a quiet island 30 days in: one company, and two employees of the HR Agency who have done nothing there yet
   function quiet() {
     const w = seedWorld()
     w.now = 30 * 24 * 3600

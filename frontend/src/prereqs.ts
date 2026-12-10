@@ -49,7 +49,7 @@ export function prereqsOf(w: World, teamId: string, tab: PrereqTab, health: Proj
   const provider = providers(w)
   // with no provider at all, that is the thing to fix and not each employee's model
   const models = provider ? null : stranded(w, teamId)
-  // the immigration office's employees can be picked to work here too
+  // the HR agency's employees can be picked to work here too
   const noCrew: Prereq | null = crewOf(w, teamId).length ? null : { id: 'crew', text: tr('沒有員工。請先新增員工'), blocks: true }
   const list = {
     chats: [provider, noCrew, models, folder(health)],

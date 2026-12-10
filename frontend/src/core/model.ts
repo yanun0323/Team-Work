@@ -43,13 +43,13 @@ export const teamReplicas = (w: World, teamId: string) =>
 export const crewOf = (w: World, teamId: string) =>
   teamId && teamId !== STAFFING_ID ? [...teamReplicas(w, teamId), ...teamReplicas(w, STAFFING_ID)] : teamReplicas(w, teamId)
 
-/** How long, in seconds, an Immigration Office employee keeps showing up in a company's office after they last chatted there. */
+/** How long, in seconds, an HR Agency employee keeps showing up in a company's office after they last chatted there. */
 export const VISIT = 7 * 24 * 3600
 
-/** The most Immigration Office employees an office shows at once: they have no desks, and a small room fills up. */
+/** The most HR Agency employees an office shows at once: they have no desks, and a small room fills up. */
 export const MAX_VISITORS = 3
 
-/** Immigration Office employees who chatted in this company within `VISIT` of the world's clock, with when they last did. */
+/** HR Agency employees who chatted in this company within `VISIT` of the world's clock, with when they last did. */
 function visitorTimes(w: World, teamId: string): Map<string, number> {
   const since = w.now - VISIT
   const times = new Map<string, number>()
@@ -65,8 +65,8 @@ function visitorTimes(w: World, teamId: string): Map<string, number> {
 }
 
 /**
- * Who a company's office shows: its own employees, then up to `MAX_VISITORS` from the Immigration Office who chatted
- * there lately: the latest ones, in the Immigration Office's own order so they don't swap about.
+ * Who a company's office shows: its own employees, then up to `MAX_VISITORS` from the HR Agency who chatted
+ * there lately: the latest ones, in the HR Agency's own order so they don't swap about.
  */
 export function officePeople(w: World, teamId: string): Replica[] {
   const own = teamReplicas(w, teamId)
@@ -78,7 +78,7 @@ export function officePeople(w: World, teamId: string): Replica[] {
   return [...own, ...visitors.filter((r) => latest.has(r))]
 }
 
-/** Whether someone is at work in this company now, writing a reply in one of its chats: an Immigration Office employee may be busy in another one instead. */
+/** Whether someone is at work in this company now, writing a reply in one of its chats: an HR Agency employee may be busy in another one instead. */
 export const busyIn = (w: World, r: Replica, teamId: string) => busyReplicas(w).get(r.id) === teamId
 
 const madeNumber = (id: string) => Number(id.match(/\d+$/)?.[0] ?? 0)
@@ -122,7 +122,7 @@ export function teamAlerts(w: World, teamId: string) {
 /** The chats a company has being replied to, shown spinning on its name tag. The airport's chats have an empty `teamId`. */
 export const teamWork = (w: World, teamId: string) => Object.values(w.chats).filter((c) => c.teamId === teamId && c.replyAt !== undefined).length
 
-/** How many employees are writing a chat reply in a company right now, the Immigration Office's there too. Shown on its building. */
+/** How many employees are writing a chat reply in a company right now, the HR Agency's there too. Shown on its building. */
 export function teamBusy(w: World, teamId: string): number {
   return [...busyReplicas(w)].filter(([id, at]) => at === teamId && w.replicas[id]).length
 }
