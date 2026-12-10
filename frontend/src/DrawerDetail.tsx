@@ -8,7 +8,7 @@ import { shownUrl, useRemote } from './core/island'
 import { tr } from './core/i18n'
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 import { blueprintUsers, gitSources, type OwnSettings } from './core/domain/sim'
-import { STAFFING_ID, TOOLS, type Attachment, type Blueprint, type Chat, type BlueprintSource, type GitSource, type LocalSkills, type Look, type MemoryEntry, type ModelProvider, type ProviderKind, type Replica, type SkillPack, type Source, type Tool, type World } from './core/domain/types'
+import { STAFFING_ID, TOOLS, worksIn, type Attachment, type Blueprint, type Chat, type BlueprintSource, type GitSource, type LocalSkills, type Look, type MemoryEntry, type ModelProvider, type ProviderKind, type Replica, type SkillPack, type Source, type Tool, type World } from './core/domain/types'
 import { keptState, sourceName, sourceState, sourceText, toolName } from './source'
 import { strands, hireList, unhidden, fmtDateTime, teamReplicas } from './core/model'
 import { useNow, useStore } from './core/store'
@@ -60,7 +60,8 @@ export type Item =
   /** Deleting a blueprint employees are made from: they move to another one first. */
   | { kind: 'blueprintDelete'; id: string }
   | { kind: 'chat'; id: string }
-  | { kind: 'newChat' }
+  /** With `with`, the new chat starts with that employee picked. */
+  | { kind: 'newChat'; with?: string }
   /** A file in the company's folder as it is now, and a skill of someone in a chat, that a message mentions. */
   | { kind: 'file'; path: string }
   | { kind: 'fileEdit'; path: string }
@@ -88,7 +89,7 @@ export type Item =
   | { kind: 'newTeamMemory' }
 
 export const itemKey = (x: Item) =>
-  x.kind === 'newBlueprint' ? `newBlueprint:${x.copyOf ?? ''}` : x.kind === 'newCrew' && x.copyOf ? `newCrew:${x.copyOf}` : x.kind === 'newChat' || x.kind === 'look' || x.kind === 'newCrew' || x.kind === 'newProvider' || x.kind === 'disband' || x.kind === 'notes' || x.kind === 'newSource' || x.kind === 'newTeamMemory' ? x.kind : x.kind === 'file' || x.kind === 'fileEdit' ? `${x.kind}:${x.path}` : x.kind === 'skill' ? `skill:${x.chat}:${x.name}` : x.kind === 'sourceSkill' ? `sourceSkill:${x.source}:${x.path}` : x.kind === 'image' ? `image:${x.key}` : `${x.kind}::${x.id}`
+  x.kind === 'newBlueprint' ? `newBlueprint:${x.copyOf ?? ''}` : x.kind === 'newCrew' && x.copyOf ? `newCrew:${x.copyOf}` : x.kind === 'newChat' && x.with ? `newChat:${x.with}` : x.kind === 'newChat' || x.kind === 'look' || x.kind === 'newCrew' || x.kind === 'newProvider' || x.kind === 'disband' || x.kind === 'notes' || x.kind === 'newSource' || x.kind === 'newTeamMemory' ? x.kind : x.kind === 'file' || x.kind === 'fileEdit' ? `${x.kind}:${x.path}` : x.kind === 'skill' ? `skill:${x.chat}:${x.name}` : x.kind === 'sourceSkill' ? `sourceSkill:${x.source}:${x.path}` : x.kind === 'image' ? `image:${x.key}` : `${x.kind}::${x.id}`
 
 /** How far across each sheet in the stack sits, from the left (0) to right beside the company file (1). */
 const SHEET_ACROSS = [0, 1, 1 / 3, 2 / 3]
@@ -150,7 +151,8 @@ export function Detail({ item, teamId, depth, covered, above, leaving, onGone, o
               read={(signal) => readSourceSkill(useStore.getState().world, item.source, item.path, signal)} />
           )}
           {item.kind === 'crew' && (
-            <CrewDetail id={item.id} title={title} tid={id} editing={above?.kind === 'crewEdit'} firing={above?.kind === 'fire'}
+            <CrewDetail id={item.id} teamId={teamId} title={title} tid={id} editing={above?.kind === 'crewEdit'} firing={above?.kind === 'fire'}
+              chatting={above?.kind === 'newChat'} onChat={() => onPush({ kind: 'newChat', with: item.id })}
               moving={above?.kind === 'move'} copying={above?.kind === 'copyHome'} duplicating={above?.kind === 'newCrew'}
               onEdit={() => onPush({ kind: 'crewEdit', id: item.id })} onFire={() => onPush({ kind: 'fire', id: item.id })}
               onMove={() => onPush({ kind: 'move', id: item.id })} onCopy={() => onPush({ kind: 'copyHome', id: item.id })}
@@ -191,7 +193,7 @@ export function Detail({ item, teamId, depth, covered, above, leaving, onGone, o
           {item.kind === 'copyHome' && <CopyHomeSheet id={item.id} title={title} tid={id} />}
           {item.kind === 'blueprintDelete' && <BlueprintDelete id={item.id} teamId={teamId} title={title} tid={id} onDone={onClear} />}
           {(item.kind === 'chat' || item.kind === 'newChat') && (
-            <ChatSheet id={item.kind === 'chat' ? item.id : undefined} teamId={teamId} title={title} tid={id}
+            <ChatSheet id={item.kind === 'chat' ? item.id : undefined} pick={item.kind === 'newChat' ? item.with : undefined} teamId={teamId} title={title} tid={id}
               crewOpen={above?.kind === 'crew'} onCrew={(x) => onPush({ kind: 'crew', id: x })}
               onFile={(path) => onPush({ kind: 'file', path })} onSkill={(chat, name) => onPush({ kind: 'skill', chat, name })}
               image={above?.kind === 'image' ? above.key : null} onImage={(key, image, chat) => (above?.kind === 'image' && onSwap ? onSwap : onPush)({ kind: 'image', key, image, chat })}
@@ -256,8 +258,13 @@ export const BranchIcon = () => (
   </svg>
 )
 
-function CrewDetail({ id, editing, firing, moving, copying, duplicating, blueprintOpen, onEdit, onFire, onMove, onCopy, onDuplicate, onBlueprint, ...h }: Head & {
+function CrewDetail({ id, teamId, editing, firing, moving, copying, duplicating, chatting, blueprintOpen, onEdit, onFire, onMove, onCopy, onDuplicate, onChat, onBlueprint, ...h }: Head & {
   id: string
+  /** The company the sheet is open in; empty in the settings, the agency's own in its panel. */
+  teamId: string
+  /** The new chat with them, started from here, is open on the sheet above. */
+  chatting: boolean
+  onChat: () => void
   /** The blueprint open on the sheet above, if any. */
   blueprintOpen: string | null
   onBlueprint: (id: string) => void
@@ -287,6 +294,12 @@ function CrewDetail({ id, editing, firing, moving, copying, duplicating, bluepri
   return (
     <>
       <div className="fx-tools">
+        {/* a chat with them starts only in a company they can work in */}
+        {worksIn(r, teamId) && (
+          <button type="button" className="fx-tool fx-hit" onClick={onChat} aria-expanded={chatting} aria-label={tr('新對話')} title={tr('新對話')}>
+            <ChatIcon />
+          </button>
+        )}
         <EditTool onClick={onEdit} open={editing} />
         {remote && !MOCK && (
           <button type="button" className="fx-tool fx-hit" onClick={onCopy} aria-expanded={copying}
@@ -1587,6 +1600,15 @@ export function HideTool({ hidden, onChange, className = '' }: { hidden: boolean
         {hidden && <path d="M2.5 13.5l11-11" stroke="currentColor" strokeWidth="1.5" />}
       </svg>
     </button>
+  )
+}
+
+/** A speech bubble: a chat. */
+function ChatIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+      <path d="M2.5 3.5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H7l-3 2.5V11h-.5a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+    </svg>
   )
 }
 

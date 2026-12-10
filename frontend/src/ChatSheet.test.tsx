@@ -4,7 +4,8 @@ import { AskBox, ChatFoot, ChatId, ChatSheet, CompactLine, ContextUse, HandoffLi
 import { SaidContext } from './Said'
 import { Markdown } from './Markdown'
 import { useStore } from './core/store'
-import type { Chat, ChatMessage } from './core/domain/types'
+import { STAFFING_ID, type Chat, type ChatMessage } from './core/domain/types'
+import * as sim from './core/domain/sim'
 
 it('opens the sheet of each one a message is sent to, while they are still in the company', () => {
   const look = Object.values(useStore.getState().world.replicas)[0].look
@@ -93,6 +94,30 @@ it('shows as a mention in a reply only the colleague it passes the floor to', ()
 it('shows whose a note is only when its colour is shared, and reads it out either way', () => {
   expect(renderToStaticMarkup(<NoteName name="Ada" shown={false} />)).toBe('<span class="fx-sr">Ada：</span>')
   expect(renderToStaticMarkup(<NoteName name="Ada" shown />)).toBe('<span class="fx-chat-name">Ada<span class="fx-sr">：</span></span>')
+})
+
+it('starts a new chat with the employee it was opened for picked, when they can work there', () => {
+  const w = useStore.getState().world
+  const team = Object.values(w.teams)[0]
+  const own = Object.values(w.replicas).find((r) => r.teamId === team.id)!
+  const other = Object.values(w.replicas).find((r) => r.teamId !== team.id && r.teamId !== STAFFING_ID)!
+  const hal = sim.hire(w, STAFFING_ID, own.blueprintId, 'Hal', undefined, { model: 'fake', effort: 'default' })
+  Object.assign(useStore.getInitialState(), useStore.getState())
+  const none = () => {}
+  const bar = (pick?: string) => {
+    const html = renderToStaticMarkup(
+      <ChatSheet pick={pick} teamId={team.id} title={{ current: null }} tid="t" crewOpen={false} onCrew={none} onFile={none} onSkill={none}
+        image={null} onImage={none} onHandOff={none} chat={null} onOpenChat={none} made={null} onOpenMade={none} onProvider={none} onGoneChat={none} />)
+    return html.slice(html.indexOf('class="fx-room-bar"'), html.indexOf('class="fx-room-send"'))
+  }
+  try {
+    expect(bar()).not.toContain('Hal')
+    expect(bar(hal.id)).toContain('Hal')
+    // one who cannot work in this company is not picked
+    expect(bar(other.id)).toBe(bar())
+  } finally {
+    delete w.replicas[hal.id]
+  }
 })
 
 it("writes in one card: an airport chat picks what it runs on in its bar, a company's who it is with", () => {

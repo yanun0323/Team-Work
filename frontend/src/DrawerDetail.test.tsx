@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
-import { copyName, DeleteTool, Detail, type Item } from './DrawerDetail'
+import { copyName, DeleteTool, Detail, itemKey, type Item } from './DrawerDetail'
 import { TABS, TabBody } from './DrawerTabs'
 import { blueprintChoices } from './Pickers'
 import { useStore } from './core/store'
@@ -224,6 +224,32 @@ it('lists the staffing agency\'s employees on a company\'s 員工 tab too, faded
     expect(row(company, 'Hal')).toContain('fx-row-faded')
     expect(row(company, own.name)).not.toContain('fx-row-faded')
     expect(row(tab(STAFFING_ID), 'Hal')).not.toContain('fx-row-faded')
+  } finally {
+    delete w.replicas[hal.id]
+  }
+})
+
+it('offers a new chat with an employee on their sheet in a company they work in, the agency\'s too, and only there', () => {
+  const w = useStore.getState().world
+  const team = Object.values(w.teams)[0]
+  const own = Object.values(w.replicas).find((r) => r.teamId === team.id)!
+  const hal = sim.hire(w, STAFFING_ID, own.blueprintId, 'Hal', undefined, { model: 'fake', effort: 'default' })
+  const sheet = (id: string, teamId: string) => {
+    Object.assign(useStore.getInitialState(), useStore.getState())
+    const noop = () => {}
+    return renderToStaticMarkup(<Detail item={{ kind: 'crew', id }} teamId={teamId} depth={0} covered={false} leaving={false}
+      onGone={noop} onBack={noop} onDone={noop} onClear={noop} onPush={noop} />)
+  }
+  const chat = 'aria-label="新對話"'
+  try {
+    expect(sheet(own.id, team.id)).toContain(chat)
+    expect(sheet(hal.id, team.id)).toContain(chat)
+    // the agency's own panel and the settings have no chats
+    expect(sheet(hal.id, STAFFING_ID)).not.toContain(chat)
+    expect(sheet(own.id, '')).not.toContain(chat)
+    // a sheet keyed by who it is with, apart from the plain new chat
+    expect(itemKey({ kind: 'newChat', with: hal.id })).toBe(`newChat:${hal.id}`)
+    expect(itemKey({ kind: 'newChat' })).toBe('newChat')
   } finally {
     delete w.replicas[hal.id]
   }

@@ -269,9 +269,11 @@ export function HandoffLine({ handoff: h, to, gone, open, onOpen }: { handoff: C
   )
 }
 
-export function ChatSheet({ id: given, teamId, crewOpen, onCrew, onFile, onSkill, image, onImage, onHandOff, chat: chatOpen, onOpenChat, made: madeOpen, onOpenMade, onProvider, onGoneChat, onBack, onPickChat, onNewChat, onStarted, ...h }: Head & {
+export function ChatSheet({ id: given, pick, teamId, crewOpen, onCrew, onFile, onSkill, image, onImage, onHandOff, chat: chatOpen, onOpenChat, made: madeOpen, onOpenMade, onProvider, onGoneChat, onBack, onPickChat, onNewChat, onStarted, ...h }: Head & {
   /** The chat to open; none starts a new one. */
   id?: string
+  /** Who a new one starts with, picked in its bar, when they can work here; else whoever the last chat here was with. */
+  pick?: string
   teamId: string
   /** Whether the sheet above is the employee's, opened from their name in the box's bar. */
   crewOpen: boolean
@@ -315,7 +317,7 @@ export function ChatSheet({ id: given, teamId, crewOpen, onCrew, onFile, onSkill
   const [pickedModel, setPickedModel] = useState(() => [lastAirportMind(w)?.model, ...modelsOf(w)].find((m) => m && modelsOf(w).includes(m)) ?? '')
   const [pickedEffort, setPickedEffort] = useState(() => lastAirportMind(w)?.effort ?? DEFAULT_EFFORT)
   // who a new chat is with: one, or with 多人對話 on, several, the first chairing
-  const [picks, setPicks] = useState(() => [lastChatReplica(w, teamId) ?? crew[0]?.id].filter((x): x is string => !!x))
+  const [picks, setPicks] = useState(() => [crew.find((r) => r.id === pick)?.id ?? lastChatReplica(w, teamId) ?? crew[0]?.id].filter((x): x is string => !!x))
   const [several, setSeveral] = useState(false)
   const { text, setText, images, setImages } = useChatDraft(draftKey(chat?.id, teamId))
   // a new company chat with "@" in it is with those it mentions, the first chairing, in place of the picks in the bar
