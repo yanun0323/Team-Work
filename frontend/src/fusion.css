@@ -1530,7 +1530,6 @@ button.fx-said-fact:hover { background: rgb(31 95 168 / 0.12); }
 .fx-room-new { flex: 1; min-width: 0; padding-inline: 10px; font-size: 18px; font-weight: 700; }
 .fx-room-top .fx-room-tokens { padding-inline-start: 10px; }
 .fx-room-tokens { flex: none; font: 500 11px/1.2 var(--font-mono); color: var(--muted); white-space: nowrap; }
-.fx-room-top + .fx-room-picks { flex: none; }
 .fx-room-title::placeholder { color: var(--muted); }
 .fx-room-log { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 6px 4px; list-style: none; overflow-y: auto; overscroll-behavior: contain; }
 .fx-room-log .fx-chat-msg { flex: none; }
@@ -1571,7 +1570,31 @@ button.fx-said-fact:hover { background: rgb(31 95 168 / 0.12); }
 .fx-room-say { position: relative; flex: none; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
 .fx-room-say-wide { flex: 0 0 100%; }
 /* under the box: the chat's id and its context use, lined up with the box, clear of the attach and send buttons */
-.fx-room-foot { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: -4px; padding-inline: 40px 48px; font: 500 11px/1.2 var(--font-mono); color: var(--muted); }
+.fx-room-foot { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: -4px; padding-inline: 8px; font: 500 11px/1.2 var(--font-mono); color: var(--muted); }
+/* the box to write in, as one card on the wash every control sits on: what goes with the message on top, the text, then
+   a bar with the attach button, what an airport chat runs on (MindPicks) and the send button. The text box inside has no
+   wash of its own; the card darkens while it is written in. The @ # $ lists open above it */
+.fx-room-card {
+  position: relative; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px; padding: 8px 8px 6px;
+  border-radius: 4px; background: rgb(31 29 43 / 0.06); transition: background-color 140ms ease;
+}
+.fx-room-card:hover { background: rgb(31 29 43 / 0.08); }
+.fx-room-card:focus-within { background: rgb(31 29 43 / 0.11); }
+.fx-room-card textarea.fx-control { --wash: transparent; flex: none; padding: 2px 4px; }
+.fx-room-bar { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.fx-room-bar .fx-room-attach { width: 30px; height: 30px; border-radius: 3px; }
+.fx-room-bar .fx-room-send { width: 30px; height: 30px; margin-inline-start: auto; }
+.fx-room-bar .fx-handoff { min-width: 0; }
+.fx-room-mind {
+  display: inline-flex; align-items: center; gap: 3px; min-width: 0; max-width: 100%; height: 28px; padding: 0 6px 0 8px;
+  border-radius: 3px; background: none; color: var(--ink-2); font: 500 12.5px/1 var(--font-sans);
+}
+/* a line tall enough for the letters that hang below it (the g of high), which the cut-off would clip */
+.fx-room-mind-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.4; }
+.fx-room-mind svg { flex: none; }
+.fx-room-mind:hover:not(:disabled) { color: var(--ink); }
+.fx-room-mind:disabled { opacity: 0.5; cursor: default; box-shadow: none; }
+.fx-room-mind:focus-visible, .fx-room-bar .fx-room-send:focus-visible { outline: 2px solid rgb(31 29 43 / 0.35); outline-offset: 1px; }
 .fx-room-context { margin: 0; margin-inline-start: auto; text-align: end; }
 .fx-room-id { min-width: 0; margin: -2px -4px; padding: 2px 4px; border: 0; border-radius: 3px; background: none; font: inherit; color: inherit; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fx-room-id:hover { color: var(--ink); }
@@ -1625,10 +1648,13 @@ button.fx-said-fact:hover { background: rgb(31 95 168 / 0.12); }
 }
 .fx-handoff-menu button.fx-slip-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 10px; font-size: inherit; }
 .fx-handoff-menu button:is(:hover, :focus-visible, .active) { background: rgb(31 29 43 / 0.07); outline: none; }
-/* a chat by name (ChatHistoryMenu): one line, cut short; the one on screen in bold */
-.fx-handoff-menu button.fx-slip-row.fx-slip-chat { display: block; min-width: 220px; max-width: 100%; }
+/* a row of words alone (ChatHistoryMenu, MindPicks): one line, cut short; the one on screen or in use in bold */
+.fx-handoff-menu button.fx-slip-row.fx-slip-plain { display: block; min-width: 200px; max-width: 100%; }
 .fx-slip-title { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.fx-handoff-menu button.fx-slip-chat[aria-current="true"] { font-weight: 600; }
+.fx-handoff-menu button[aria-current="true"] { font-weight: 600; }
+/* the name over rows of one group, such as the provider a model comes from */
+.fx-slip-group { margin: 8px 8px 2px; color: var(--muted); font: 600 11.5px/1.3 var(--font-sans); }
+.fx-slip-group:first-child, .fx-slip-filter + .fx-slip-group { margin-top: 2px; }
 .fx-handoff-menu svg { flex: none; border-radius: 2px; }
 .fx-room-log .fx-room-handoff { flex: none; display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
 .fx-room-handoff::before, .fx-room-handoff::after { content: ""; flex: 1; border-top: 1px dashed currentColor; opacity: 0.5; }

@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
-import { AskBox, ChatFoot, ChatId, CompactLine, ContextUse, HandoffLine, NoteName, passedTo, ToolLine, WritingBubble } from './ChatSheet'
+import { AskBox, ChatFoot, ChatId, ChatSheet, CompactLine, ContextUse, HandoffLine, NoteName, passedTo, ToolLine, WritingBubble } from './ChatSheet'
 import { Markdown } from './Markdown'
 import { useStore } from './core/store'
 import type { Chat, ChatMessage } from './core/domain/types'
@@ -83,4 +83,26 @@ it('shows as a mention in a reply only the colleague it passes the floor to', ()
 it('shows whose a note is only when its colour is shared, and reads it out either way', () => {
   expect(renderToStaticMarkup(<NoteName name="Ada" shown={false} />)).toBe('<span class="fx-sr">Ada：</span>')
   expect(renderToStaticMarkup(<NoteName name="Ada" shown />)).toBe('<span class="fx-chat-name">Ada<span class="fx-sr">：</span></span>')
+})
+
+it("writes in one card: an airport chat picks what it runs on in its bar, a company's leaves that to its employee, shown on top", () => {
+  const w = useStore.getState().world
+  const none = () => {}
+  const sheet = (id: string, teamId: string) => renderToStaticMarkup(
+    <ChatSheet id={id} teamId={teamId} title={{ current: null }} tid="t" crewOpen={false} onCrew={none} onFile={none} onSkill={none}
+      image={null} onImage={none} onHandOff={none} chat={null} onOpenChat={none} made={null} onOpenMade={none} onProvider={none} onGoneChat={none} />)
+  const company = Object.values(w.chats).find((c) => c.teamId && w.replicas[c.replicaId] && !c.history)
+  const airport = Object.values(w.chats).find((c) => !c.teamId && !c.history)
+  expect(company && airport).toBeTruthy()
+  const mine = sheet(company!.id, company!.teamId)
+  expect(mine).toContain('class="fx-room-card')
+  expect(mine).toContain('class="fx-room-bar"')
+  expect(mine).not.toContain('fx-room-mind')
+  expect(mine).toContain('class="fx-room-head"')
+  const theirs = sheet(airport!.id, '')
+  expect(theirs).toContain(`aria-label="模型：${airport!.model}"`)
+  expect(theirs).toContain('aria-label="思考等級：')
+  // no longer in drop-downs over the chat
+  expect(theirs).not.toContain('fx-room-picks')
+  expect(theirs.indexOf('fx-room-mind')).toBeGreaterThan(theirs.indexOf('<textarea'))
 })

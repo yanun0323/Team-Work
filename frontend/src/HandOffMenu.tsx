@@ -4,7 +4,7 @@
 // of more than `FILTER_FROM` opens it with a filter on top, finding people by name or blueprint, which then takes the keys.
 // FloatMenu is that menu for any list, as the airport's chats by name (ChatHistoryMenu).
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { FILTER_FROM, filterOptions } from './Controls'
 import { tr } from './core/i18n'
 import { composing } from './ime'
@@ -13,8 +13,11 @@ import { CrewRow } from './Pickers'
 import { useStore } from './core/store'
 import { blueprintLabel } from './crew'
 
-/** One row of a FloatMenu: `text` is what the filter finds it by, `row` what it shows; `current` marks the one on screen. */
-export interface MenuItem { id: string; text: string; row: ReactNode; current?: boolean }
+/**
+ * One row of a FloatMenu: `text` is what the filter finds it by, `row` what it shows; `current` marks the one on screen or
+ * in use, which the menu opens on. Rows in a row with the same `group` sit under its name.
+ */
+export interface MenuItem { id: string; text: string; row: ReactNode; current?: boolean; group?: string }
 
 export function HandOffMenu({ crew, chairId, end, disabled, label = tr('交給…'), icon = <HandOffIcon />, text, onPick }: {
   /** Who it can go to, in order. */
@@ -41,7 +44,7 @@ export function HandOffMenu({ crew, chairId, end, disabled, label = tr('交給�
 }
 
 /** A button that floats a menu of `items` over the page; with more than FILTER_FROM, a filter on top takes the keys. */
-export function FloatMenu({ items: all, label, content, worded, buttonClass, rowClass = 'fx-slip-row', end, disabled, onPick }: {
+export function FloatMenu({ items: all, label, content, worded, buttonClass, rowClass = 'fx-slip-row', end, disabled, onOpen, onPick }: {
   items: MenuItem[]
   label: string
   /** What the button shows: an icon, labelled by `label`, or with `worded` the words themselves. */
@@ -52,6 +55,8 @@ export function FloatMenu({ items: all, label, content, worded, buttonClass, row
   /** Line the menu up with the button's end. */
   end?: boolean
   disabled?: boolean
+  /** Called as the menu opens, as to ask again for a list that may be stale. */
+  onOpen?: () => void
   onPick: (id: string) => void
 }) {
   const id = useId()
@@ -110,7 +115,9 @@ export function FloatMenu({ items: all, label, content, worded, buttonClass, row
   useEffect(() => {
     if (!open || !placed) return
     if (filtering) filterBox.current?.focus({ preventScroll: true })
-    else items.current[0]?.focus({ preventScroll: true })
+    // on the row in use, where the menu opened; later moves of `active` are the keys' own
+    else items.current[active]?.focus({ preventScroll: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, placed, filtering])
   // keep the active one in view; only the menu scrolls, as moving the chat under it would close it
   useEffect(() => {
@@ -171,7 +178,8 @@ export function FloatMenu({ items: all, label, content, worded, buttonClass, row
   return (
     <span className="fx-handoff" ref={root} onKeyDown={open && !filtering ? onKey : undefined}>
       <button ref={button} type="button" className={buttonClass} aria-label={worded ? undefined : label}
-        title={worded ? undefined : label} aria-haspopup="menu" aria-expanded={open} disabled={disabled} onClick={() => { setPlace({}); setQuery(''); setActive(0); setOpen(!open) }}>
+        title={worded ? undefined : label} aria-haspopup="menu" aria-expanded={open} disabled={disabled}
+        onClick={() => { if (!open) onOpen?.(); setPlace({}); setQuery(''); setActive(Math.max(0, all.findIndex((x) => x.current))); setOpen(!open) }}>
         {content}
       </button>
       {open && (
@@ -189,8 +197,10 @@ export function FloatMenu({ items: all, label, content, worded, buttonClass, row
             </div>
           )}
           {shown.map((r, i) => (
+            <Fragment key={r.id}>
+            {r.group !== undefined && r.group !== shown[i - 1]?.group && <p className="fx-slip-group" aria-hidden="true">{r.group}</p>}
             <button
-              key={r.id} id={`${id}-${i}`} ref={(el) => { items.current[i] = el }} type="button" role="menuitem"
+              id={`${id}-${i}`} ref={(el) => { items.current[i] = el }} type="button" role="menuitem"
               aria-current={r.current || undefined}
               className={[rowClass, filtering && i === active && 'active'].filter(Boolean).join(' ')}
               // with a filter, the focus stays in it and the pointer only marks who Enter would pick
@@ -201,6 +211,7 @@ export function FloatMenu({ items: all, label, content, worded, buttonClass, row
             >
               {r.row}
             </button>
+            </Fragment>
           ))}
           {!shown.length && <p className="fx-slip-none" role="status">{tr('沒有符合的項目')}</p>}
         </div>

@@ -10,7 +10,6 @@ import { useChatHistory } from './chatHistory'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { blocked } from './prereqs'
 import { Prereqs, usePrereqs } from './PrereqStamps'
-import { Select } from './Controls'
 import { CrewPicks, CrewRow, CrewSelect } from './Pickers'
 import { chatMindOf, chatOrder, chatPeople, chatPreview, chatWindow, DEFAULT_EFFORT, effortsOf, lastAirportMind, lastChatReplica, chatModels, mindOf, modelGroups, modelsOf, namedNotes, noteColors, personMindOf } from './crew'
 import { ChatFaces } from './ChatFaces'
@@ -21,7 +20,7 @@ import { crewOf, fmtClock, fmtTokens, useAtBottom, useNearEdge, useStickToBottom
 import type { Attachment, Chat, ChatHandoff, ChatMessage, Look, Made, QueuedMessage } from './core/domain/types'
 import { attempt, deleteChat, handOffChat, hasUncommitted, openFolder, readChat, refreshStaleModels, renameChat, resolveChatChange, retryChat, rewindChat, sayInChat, setChatChair, setChatMind, skipChatQuestion, startAirportChat, startChat, steerChat, stopChat, unqueueChat } from './core/ops'
 import { AIRPORT_STAFF_LOOK, canHandOff, MAX_CHAT_PEOPLE } from './core/domain/sim'
-import { FloatMenu, HandOffIcon, HandOffMenu } from './HandOffMenu'
+import { FloatMenu, HandOffIcon, HandOffMenu, type MenuItem } from './HandOffMenu'
 import { useLiveOutput, useLiveText } from './core/live'
 import { useStore } from './core/store'
 import { PixelFace } from './core/voxel/PixelFace'
@@ -181,6 +180,41 @@ export function nextInAlbum(album: AlbumPicture[], open: string, step: -1 | 1): 
   return at < 0 ? undefined : album[at + step]
 }
 
+/** A chevron after what a button in the box's bar holds, for the menu it opens. */
+const MENU_MARK = (
+  <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+    <path d="m4.5 6.5 3.5 3.5 3.5-3.5" />
+  </svg>
+)
+
+/**
+ * What an airport chat runs on, in the bar of its box: the model under the provider it comes from, then its thinking
+ * level. Neither changes while a reply is being written. A model no provider offers any more stays as the value it holds.
+ */
+export function MindPicks({ model, effort, levels, disabled, onChange }: {
+  model: string
+  effort: string
+  levels: string[]
+  disabled: boolean
+  onChange: (model: string, effort: string) => void
+}) {
+  const w = useStore((s) => s.world)
+  const groups = modelGroups(w)
+  const row = (x: string) => <span className="fx-slip-title">{x}</span>
+  const models: MenuItem[] = groups.flatMap((g) => g.models.map((m) => ({ id: m, text: `${m} ${g.label}`, row: row(m), group: g.label, current: m === model })))
+  if (model && !models.some((x) => x.id === model)) models.push({ id: model, text: model, row: row(model), current: true })
+  return (
+    <>
+      <FloatMenu items={models} label={`${tr('模型')}${colon()}${model}`} buttonClass="fx-room-mind fx-hit" rowClass="fx-slip-row fx-slip-plain"
+        disabled={disabled || !models.length} onOpen={refreshStaleModels} onPick={(m) => onChange(m, effort)}
+        content={<><span className="fx-room-mind-text">{model || tr('模型')}</span>{MENU_MARK}</>} />
+      <FloatMenu items={levels.map((l) => ({ id: l, text: l, row: row(l), current: l === effort }))} label={`${tr('思考等級')}${colon()}${effort}`}
+        buttonClass="fx-room-mind fx-hit" rowClass="fx-slip-row fx-slip-plain" disabled={disabled || levels.length < 2}
+        onPick={(e) => onChange(model, e)} content={<><span className="fx-room-mind-text">{effort}</span>{MENU_MARK}</>} />
+    </>
+  )
+}
+
 /** A place's chats by name, latest first as in its list, floated from a clock; the one on screen is marked. */
 export function ChatHistoryMenu({ teamId, current, onPick }: { teamId: string; current?: string; onPick: (id: string) => void }) {
   const chats = useStore((s) => s.world.chats)
@@ -189,7 +223,7 @@ export function ChatHistoryMenu({ teamId, current, onPick }: { teamId: string; c
     return { id: c.id, text: name, row: <span className="fx-slip-title">{name}</span>, current: c.id === current }
   })
   return (
-    <FloatMenu items={items} label={tr('對話紀錄')} buttonClass="fx-tool fx-hit" rowClass="fx-slip-row fx-slip-chat" end
+    <FloatMenu items={items} label={tr('對話紀錄')} buttonClass="fx-tool fx-hit" rowClass="fx-slip-row fx-slip-plain" end
       disabled={!items.length} onPick={(id) => id !== current && onPick(id)}
       content={(
         <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -211,7 +245,7 @@ export function HandoffLine({ handoff: h, to, gone, open, onOpen }: { handoff: C
   )
 }
 
-export function ChatSheet({ id: given, teamId, crewOpen, onCrew, onFile, onSkill, image, onImage, onHandOff, chat: chatOpen, onOpenChat, made: madeOpen, onOpenMade, onProvider, onGoneChat, onBack, onPickChat, onNewChat, ...h }: Head & {
+export function ChatSheet({ id: given, teamId, crewOpen, onCrew, onFile, onSkill, image, onImage, onHandOff, chat: chatOpen, onOpenChat, made: madeOpen, onOpenMade, onProvider, onGoneChat, onBack, onPickChat, onNewChat, onStarted, ...h }: Head & {
   /** The chat to open; none starts a new one. */
   id?: string
   teamId: string
@@ -241,6 +275,8 @@ export function ChatSheet({ id: given, teamId, crewOpen, onCrew, onFile, onSkill
   onPickChat?: (id: string) => void
   /** With it, a plus before the clock starts a new chat in place of this one. */
   onNewChat?: () => void
+  /** A new chat begun here, once it is made: it stays on screen in place of the empty one. */
+  onStarted?: (id: string) => void
 }) {
   const w = useStore((s) => s.world)
   const act = useStore((s) => s.act)
@@ -426,6 +462,7 @@ export function ChatSheet({ id: given, teamId, crewOpen, onCrew, onFile, onSkill
     setSending(false)
     if (made) {
       setStarted(made)
+      onStarted?.(made.id)
       setText('')
       setImages([])
     }
@@ -582,7 +619,7 @@ export function ChatSheet({ id: given, teamId, crewOpen, onCrew, onFile, onSkill
           {chat && <DeleteTool what={tr('對話')} onConfirm={() => { act((x) => deleteChat(x, chat.id)); onGoneChat() }} />}
         </div>
       )}
-      {/* the airport's are all with its staff, whose face is on the desk that opened them: the chat's name heads it, then what it runs on */}
+      {/* the airport's are all with its staff, whose face is on the desk that opened them: the chat's name heads it; what it runs on is picked in the box */}
       {airport ? (
         <>
         <div className="fx-room-top">
@@ -596,13 +633,6 @@ export function ChatSheet({ id: given, teamId, crewOpen, onCrew, onFile, onSkill
           <span className="fx-sr"><Heading {...h}>{chat ? tr('和 {name} 的對話', { name }) : tr('新對話')}</Heading></span>
           {chat ? <ChatTitle chat={chat} /> : <span className="fx-room-new" aria-hidden="true">{tr('新對話')}</span>}
           {!!chat?.tokens && <span className="fx-room-tokens">{fmtTokens(chat.tokens)} Token</span>}
-        </div>
-        <div className="fx-room-picks">
-          <Select label={tr('模型')} value={mindModel} disabled={writing} options={modelsOf(w).includes(mindModel) || !mindModel ? modelsOf(w) : [...modelsOf(w), mindModel]} onOpen={refreshStaleModels}
-            groups={modelGroups(w).map((g) => ({ label: g.label, count: g.models.length }))}
-            groupOf={(m) => modelGroups(w).findIndex((g) => g.models.includes(m))}
-            onChange={(m) => changeMind(m, mindEffort)} />
-          <Select label={tr('思考等級')} value={mindEffort} disabled={writing} options={levels} onChange={(e) => changeMind(mindModel, e)} />
         </div>
         </>
       ) : (
@@ -787,6 +817,8 @@ export function ChatSheet({ id: given, teamId, crewOpen, onCrew, onFile, onSkill
             }}>
             {refused && <p className="fx-room-warn fx-room-say-wide" role="status">{tr('附件每個最大 25MB，最多 6 個')}</p>}
             {readFailed && <p className="fx-room-warn fx-room-say-wide" role="alert">{tr('讀取附件失敗，請重試')}</p>}
+            {/* one card: what goes with the message, the text, then a bar with the attach button, what an airport chat runs on and the send button */}
+            <div className="fx-room-card fx-room-say-wide">
             {images.length > 0 && (
               <div className="fx-thumbs fx-room-say-wide">
                 {images.map((im, i) => (
@@ -805,6 +837,8 @@ export function ChatSheet({ id: given, teamId, crewOpen, onCrew, onFile, onSkill
               </div>
             )}
             {drafted && sendTo.length > 0 && <SentTo people={sendTo} className="fx-room-say-wide" live />}
+            <MentionBox box={box} grow value={text} teamId={teamId} airport={airport} replicaIds={people.filter((x) => w.replicas[x.id]).map((x) => x.id)} people={mentionable} personRow={mentionRow} label={tr('訊息')} placeholder={airport ? tr('輸入訊息，$ 選技能，# 選檔案，可直接貼上截圖') : meeting ? tr('輸入訊息，@ 找員工，@All 所有人，$ 選技能，# 選檔案') : tr('輸入訊息，@ 找員工，$ 選技能，# 選檔案，可直接貼上截圖')} onChange={setText} onSend={() => void send()} />
+            <div className="fx-room-bar">
             <label className="fx-room-attach fx-hit" title={tr('加入附件')}>
               <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
                 <path d="M13 7.5 8 12.5a3 3 0 0 1-4.3-4.2l5.4-5.4a2 2 0 0 1 2.9 2.8l-5.4 5.4a1 1 0 0 1-1.4-1.4L10 5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
@@ -812,7 +846,7 @@ export function ChatSheet({ id: given, teamId, crewOpen, onCrew, onFile, onSkill
               <input type="file" disabled={reading} multiple className="fx-sr" aria-label={tr('加入附件')}
                 onChange={(e) => { void attach([...(e.target.files ?? [])]); e.target.value = '' }} />
             </label>
-            <MentionBox box={box} grow value={text} teamId={teamId} airport={airport} replicaIds={people.filter((x) => w.replicas[x.id]).map((x) => x.id)} people={mentionable} personRow={mentionRow} label={tr('訊息')} placeholder={airport ? tr('輸入訊息，$ 選技能，# 選檔案，可直接貼上截圖') : meeting ? tr('輸入訊息，@ 找員工，@All 所有人，$ 選技能，# 選檔案') : tr('輸入訊息，@ 找員工，$ 選技能，# 選檔案，可直接貼上截圖')} onChange={setText} onSend={() => void send()} />
+            {airport && <MindPicks model={mindModel} effort={mindEffort} levels={levels} disabled={writing} onChange={changeMind} />}
             {writing && !drafted
               ? (
                 <button type="button" className="fx-room-send" aria-label={tr('暫停')} title={tr('暫停')} onClick={() => act((x) => stopChat(x, chat!.id))}>
@@ -823,6 +857,8 @@ export function ChatSheet({ id: given, teamId, crewOpen, onCrew, onFile, onSkill
                   <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
                 </button>
               )}
+            </div>
+            </div>
             {chat && <ChatFoot chat={chat} />}
           </form>
         )}
