@@ -12,10 +12,10 @@ const page = globalThis as UpdateWindow
 
 /**
  * What the Mac app knows of updates: whether it has found one, and whether a check is under way. The app sets
- * window.twUpdate and window.twChecking and announces each change with a tw-update event. `make dev-mock` always has
- * an update, so the button can be seen there.
+ * window.twUpdate and window.twChecking and announces each change with a tw-update event. In `make dev-mock` the
+ * first check finds one, so the ↻, its turning and the red ! can all be seen there.
  */
-const read = () => ({ found: import.meta.env.MODE === 'mock' || page.twUpdate === true, checking: page.twChecking === true })
+const read = () => ({ found: page.twUpdate === true, checking: page.twChecking === true })
 
 export function useUpdateState() {
   const [state, setState] = useState(read)
@@ -38,7 +38,7 @@ const MOCK_CHECK_MS = 1500
 
 /**
  * Asks the app to look for a newer version now, without a window. The spinner shows at once; the app clears it,
- * and sets whether one was found, when the check ends. `make dev-mock` only pretends to look.
+ * and sets whether one was found, when the check ends. `make dev-mock` only pretends to look, and finds one.
  */
 export function checkNow() {
   if (page.twChecking) return
@@ -47,6 +47,7 @@ export function checkNow() {
   if (import.meta.env.MODE === 'mock') {
     setTimeout(() => {
       page.twChecking = false
+      page.twUpdate = true
       window.dispatchEvent(new Event('tw-update'))
     }, MOCK_CHECK_MS)
     return

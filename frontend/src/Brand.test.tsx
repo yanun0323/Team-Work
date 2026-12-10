@@ -1,15 +1,18 @@
 import { renderToStaticMarkup } from 'react-dom/server'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { Brand, QuotaList, UsageRing, balanceText, clockText, leftOf, levelOf, resetText } from './Brand'
 import type { ModelProvider } from './core/domain/types'
 
-it('shows a grey spinner where the red ! goes while the app checks for an update', () => {
+// as in the Mac app, which can check for updates
+vi.mock('./update', async (original) => ({ ...(await original<typeof import('./update')>()), CAN_CHECK: true }))
+
+it('turns the ↻ while the app checks for an update, even one it has found before', () => {
   const g = globalThis as { twUpdate?: boolean; twChecking?: boolean }
   g.twUpdate = true
   g.twChecking = true
   try {
     const html = renderToStaticMarkup(<Brand />)
-    expect(html).toContain('class="fx-brand-checking" role="status" aria-label="正在檢查更新"')
+    expect(html).toContain('class="fx-brand-check" aria-busy="true" aria-label="正在檢查更新"')
     expect(html).not.toContain('fx-brand-update')
   } finally {
     delete g.twUpdate
@@ -24,14 +27,17 @@ it('shows the clock in place of a title, and names the app only for a screen rea
   expect(html).toContain('class="fx-brand-time"')
 })
 
-it('shows the version under the clock, and a red ! to update only once the app has found an update', () => {
+it('shows the version as plain text, a ↻ to check now, and a red ! in its place once the app has found an update', () => {
   const html = renderToStaticMarkup(<Brand />)
   expect(html).toMatch(/<small class="fx-brand-version">v\d+\.\d+\.\d+( \(\w+\))?<\/small>/)
+  expect(html).toContain('class="fx-brand-check" aria-busy="false" aria-label="檢查新版本"')
   expect(html).not.toContain('fx-brand-update')
   const g = globalThis as { twUpdate?: boolean }
   g.twUpdate = true
   try {
-    expect(renderToStaticMarkup(<Brand />)).toContain('class="fx-brand-update" aria-label="有新版本"')
+    const found = renderToStaticMarkup(<Brand />)
+    expect(found).toContain('class="fx-brand-update" aria-label="有新版本"')
+    expect(found).not.toContain('fx-brand-check')
   } finally {
     delete g.twUpdate
   }

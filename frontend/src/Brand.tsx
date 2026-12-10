@@ -181,7 +181,14 @@ function Balance({ quota }: { quota?: Quota }) {
   )
 }
 
-/** How long the spinner takes to fade in or out; fusion.css says the same. */
+/** The same ↻ as a source's check and a provider's model refresh. */
+const RefreshIcon = () => (
+  <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+    <path d="M13 8a5 5 0 1 1-1.46-3.54M12.8 2v3h-3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+)
+
+/** How long the turning ↻ takes to fade out under the red !; fusion.css says the same. */
 const SPINNER_FADE_MS = 300
 
 export function Brand() {
@@ -189,7 +196,7 @@ export function Brand() {
   const providers = useStore((s) => s.world.providers)
   const quotas = useQuotas((s) => s.quotas)
   const { found, checking } = useUpdateState()
-  // the spinner stays a moment after the check ends, to fade out while the red ! comes in over it
+  // the turning ↻ stays a moment after the check ends, to fade out while the red ! comes in over it
   const [spinner, setSpinner] = useState(checking)
   useEffect(() => {
     if (checking) return setSpinner(true)
@@ -211,10 +218,21 @@ export function Brand() {
           <span className="fx-brand-time">{time}</span>
           <span className="fx-brand-date">{date}</span>
         </time>
-        {checking ? (
-          <span className="fx-brand-checking" role="status" aria-label={tr('正在檢查更新')} title={tr('正在檢查更新')} />
-        ) : spinner && (
-          <span className="fx-brand-checking leaving" aria-hidden="true" />
+        {CAN_CHECK && (checking || !found) ? (
+          <button
+            type="button"
+            className="fx-brand-check"
+            onClick={checkNow}
+            aria-busy={checking}
+            aria-label={tr(checking ? '正在檢查更新' : '檢查新版本')}
+            title={tr(checking ? '正在檢查更新' : '檢查新版本')}
+          >
+            <RefreshIcon />
+          </button>
+        ) : CAN_CHECK && spinner && (
+          <span className="fx-brand-check leaving" aria-hidden="true">
+            <RefreshIcon />
+          </span>
         )}
         {!checking && found && (
           <button type="button" className="fx-brand-update" onClick={checkForUpdate} aria-label={tr('有新版本')} title={tr('有新版本')}>
@@ -225,14 +243,7 @@ export function Brand() {
           </button>
         )}
       </div>
-      {CAN_CHECK ? (
-        <button type="button" className="fx-brand-version" onClick={checkNow} aria-label={`${tr('檢查新版本')} ${VERSION}`}>
-          <span>{VERSION}</span>
-          <span aria-hidden="true">{tr('檢查新版本')}</span>
-        </button>
-      ) : (
-        <small className="fx-brand-version">{VERSION}</small>
-      )}
+      <small className="fx-brand-version">{VERSION}</small>
       <QuotaList providers={Object.values(providers)} quotas={quotas} now={Math.floor(now.getTime() / 1000)} />
     </div>
   )
