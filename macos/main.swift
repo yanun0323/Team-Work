@@ -106,6 +106,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         unsafeBitCast(preferences.method(for: set), to: SetEnabled.self)(preferences, set, false, feature)
     }
 
+    /// With "Auto-play animated images" off in the Mac's Accessibility settings, WebKit holds every animated picture on its
+    /// first frame, the bobbing dots of a replying chat (replying.png) among them. They are pictures rather than CSS
+    /// animations as those made WebKit repaint the whole company drawer every frame. This lets them play all the same,
+    /// except where Reduce Motion is on, where the page draws the dots at rest. It goes through a private WKWebView
+    /// method, Safari's own Play All Animations, and does nothing if a later WebKit no longer has it. Called on every
+    /// page load, since the page's web process may not be running yet or may be started again.
+    private func playAnimatedImages() {
+        let play = NSSelectorFromString("_playAllAnimationsWithCompletionHandler:")
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, webView.responds(to: play) else { return }
+        typealias Play = @convention(c) (AnyObject, Selector, @escaping @convention(block) () -> Void) -> Void
+        unsafeBitCast(webView.method(for: play), to: Play.self)(webView, play, {})
+    }
+
     private func bootFinished() {
         guard !bootDone else { return }
         bootDone = true
@@ -506,6 +519,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        playAnimatedImages()
         if !bootDone {
             bootFinished()
             return
