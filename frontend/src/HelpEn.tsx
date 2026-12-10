@@ -335,7 +335,7 @@ export const HELP_EN: Record<string, HelpTopic> = {
         <p>A real zsh in the project folder. It loads your <code>~/.zshrc</code>, so you can run commands, use vim and press Ctrl+C. It starts the first time you open this tab.</p>
         <p className="fx-help-pit">By default the terminal ends when you close the company file or change company, stopping whatever was running; tick Keep terminals in Airport → Settings to keep it.</p>
         <dl>
-          <dt>When it ends</dt><dd>It keeps running while you switch tabs. With Keep terminals on, it runs until the app closes or the company is disbanded; on the web, a refresh counts as closing.</dd>
+          <dt>When it ends</dt><dd>It keeps running while you switch tabs. With Keep terminals on, it runs until the app closes or the company is disbanded, or for a ghost company, until you remove it from your island; one opened on a friend’s island ends when you go back to yours. On the web, a refresh counts as closing.</dd>
           <dt>Employees reading it</dt><dd>In company chats, employees whose blueprint has Read files or Run commands can read the last 5,000 lines the terminal has shown, but cannot type into it. Full-screen programs such as vim are left out. A reopened terminal starts a new record.</dd>
           <dt>Keyboard</dt><dd>Typing brings the keyboard back to the terminal from elsewhere, unless you are typing in another field; press F6 to leave it. Option works as Alt. Option+←→ moves by word, Command+←→ goes to the start or end of the line, Command+Delete deletes to the start of the line, Shift+Enter adds a line without running it, Command+K clears the screen, and Command+↑↓ scrolls to the top or bottom.</dd>
         </dl>

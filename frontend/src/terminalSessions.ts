@@ -1,18 +1,31 @@
 // The shells of the company terminals, and the airport's (teamId ''). A session belongs here rather than to the screen, so that with 保留終端機
 // on it runs while nothing shows it, and goes on where it was when its company opens again. Closing the app
-// closes the connections, which ends the shells.
+// closes the connections, which ends the shells. This computer's shells and those of the ghost companies here are
+// kept that way; one opened while visiting another island ends on leaving it, as nothing here leads back to it.
 
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal as XTerm } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { MOCK } from './core/mode'
 import { useStore } from './core/store'
-import { apiBase, socketUrl, useIsland } from './core/island'
+import { useFeeds } from './core/ghosts'
+import { apiBase, islandScope, remoteIsland, socketUrl, useIsland } from './core/island'
+import type { World } from './core/domain/types'
 import { mockShell, type ShellSocket } from './mockShell'
 import { usePrefs } from './prefs'
 import { terminalKey } from './terminalKeys'
 
+/**
+ * Whose shell it is: this computer's (`home`), a ghost company's on this island (`ghost`), or one opened while
+ * visiting another island, or that island's airport while one of its ghost companies is open (`visit`).
+ */
+type Kind = 'home' | 'ghost' | 'visit'
+
 interface Session {
+  /** The computer it runs on: '' for this one, else the paired computer's id. */
+  peer: string
+  teamId: string
+  kind: Kind
   term: XTerm
   socket: ShellSocket
   /** What xterm draws into; moved in and out of the page whole. */
@@ -24,6 +37,7 @@ interface Session {
   onLeave: () => void
 }
 
+/** By `islandScope(teamId)`: company ids, and the airport's '', are only unique on their own computer. */
 const sessions = new Map<string, Session>()
 
 /** Where a company's shell is asked for; the airport's (teamId '') starts at home and has its own. */
@@ -49,7 +63,9 @@ function start(teamId: string, host: HTMLElement): Session {
     ? mockShell(!teamId)
     : new WebSocket(socketUrl(`${terminalRoute(teamId)}?cols=${term.cols}&rows=${term.rows}`))
   socket.binaryType = 'arraybuffer'
-  const s: Session = { term, socket, el, fit, shown: true, ended: false, onEnded: () => {}, onLeave: () => {} }
+  const island = remoteIsland()
+  const kind: Kind = !island ? 'home' : island.ghost?.teamId === teamId && teamId ? 'ghost' : 'visit'
+  const s: Session = { peer: island?.id ?? '', teamId, kind, term, socket, el, fit, shown: true, ended: false, onEnded: () => {}, onLeave: () => {} }
   socket.onmessage = (m) => term.write(new Uint8Array(m.data as ArrayBuffer))
   socket.onclose = () => {
     s.ended = true
@@ -83,10 +99,10 @@ function start(teamId: string, host: HTMLElement): Session {
   return s
 }
 
-function close(teamId: string) {
-  const s = sessions.get(teamId)
+function close(key: string) {
+  const s = sessions.get(key)
   if (!s) return
-  sessions.delete(teamId)
+  sessions.delete(key)
   s.socket.onclose = null
   s.socket.close()
   s.term.dispose()
@@ -95,23 +111,55 @@ function close(teamId: string) {
 
 let watching = false
 
-/** What ends a session nobody is looking at: its company closing, or 保留終端機 being turned off. */
+/**
+ * The worlds the store holds now, by computer ('' for this one): this island's, unless another one's has taken its
+ * place, and the other computer's shown. None while one is still coming.
+ */
+function worlds(state: { world: World; home: World | null; arriving: boolean }): Map<string, World> {
+  const out = new Map<string, World>()
+  if (state.arriving) return out
+  const island = remoteIsland()
+  // with a ghost company just closed, `home` is gone and the world is this island's again before the island says so
+  if (state.home) out.set('', state.home)
+  else if (!island || island.ghost) out.set('', state.world)
+  if (island && (!island.ghost || state.home)) out.set(island.id, state.world)
+  return out
+}
+
+/**
+ * What ends a session nobody is looking at: its company closing, its ghost company taken off this island, leaving
+ * the island it was opened on, or 保留終端機 being turned off.
+ */
 function watch() {
   if (watching) return
   watching = true
-  useStore.subscribe((state, before) => {
-    if (state.world.teams === before.world.teams) return
-    // the airport's ('') is no company and stays
-    for (const id of [...sessions.keys()]) if (id && !state.world.teams[id]) close(id)
+  useStore.subscribe((state) => {
+    if (!sessions.size) return
+    const known = worlds(state)
+    const here = known.get('')
+    for (const [key, s] of [...sessions]) {
+      const w = known.get(s.peer)
+      // the airport's ('') is no company and stays
+      if (w && s.teamId && !w.teams[s.teamId]) close(key)
+      else if (here && s.kind === 'ghost' && !Object.values(here.ghosts ?? {}).some((g) => g.peerId === s.peer && g.teamId === s.teamId)) close(key)
+    }
   })
-  // leaving an island ends its shells, kept or not: they run on that computer, and its ids are its own
+  // a ghost company's, while it is not open, by what its computer's follow says
+  useFeeds.subscribe((feeds) => {
+    for (const [key, s] of [...sessions]) {
+      const feed = feeds[s.peer]
+      if (s.kind === 'ghost' && feed?.open && feed.world && !feed.world.teams[s.teamId]) close(key)
+    }
+  })
+  // leaving an island ends what was opened visiting it, kept or not: nothing here leads back to it
   useIsland.subscribe((state, before) => {
-    if (state.island?.id === before.island?.id) return
-    for (const id of [...sessions.keys()]) close(id)
+    if (state.island === before.island) return
+    const visiting = state.island && !state.island.ghost ? state.island.id : null
+    for (const [key, s] of [...sessions]) if (s.kind === 'visit' && s.peer !== visiting) close(key)
   })
   usePrefs.subscribe((prefs) => {
     if (prefs.keepTerminals) return
-    for (const [id, s] of [...sessions]) if (!s.shown) close(id)
+    for (const [key, s] of [...sessions]) if (!s.shown) close(key)
   })
 }
 
@@ -121,9 +169,10 @@ function watch() {
  */
 export function showTerminal(teamId: string, host: HTMLElement, on: { ended: (ended: boolean) => void; leave: () => void }) {
   watch()
-  let s = sessions.get(teamId)
+  const key = islandScope(teamId)
+  let s = sessions.get(key)
   if (s) host.append(s.el)
-  else sessions.set(teamId, s = start(teamId, host))
+  else sessions.set(key, s = start(teamId, host))
   const session = s
   session.shown = true
   session.onEnded = on.ended
@@ -140,11 +189,12 @@ export function showTerminal(teamId: string, host: HTMLElement, on: { ended: (en
     session.onLeave = () => {}
     session.shown = false
     session.el.remove()
-    if (!usePrefs.getState().keepTerminals) close(teamId)
+    // already ended on its own, its key may hold a new one by now
+    if (!usePrefs.getState().keepTerminals && sessions.get(key) === session) close(key)
   }
 }
 
-export const focusTerminal = (teamId: string) => sessions.get(teamId)?.term.focus()
+export const focusTerminal = (teamId: string) => sessions.get(islandScope(teamId))?.term.focus()
 
 /** Ends a company's shell, so that the next `showTerminal` starts a new one. */
-export const endTerminal = close
+export const endTerminal = (teamId: string) => close(islandScope(teamId))
