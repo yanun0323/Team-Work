@@ -25,7 +25,7 @@ var en = map[string]string{
 	"技能 %s 少了 SKILL.md":                 "Skill %s has no SKILL.md",
 	"連不上這個位址，請確認位址正確、對方還在等待配對":          "Cannot connect to this address. Check the address and that the other computer is waiting to pair",
 	"請指定是否允許對方操作這座島":                    "Specify whether the other island may control this one",
-	"基地台暫時連不上，請確認對方仍在等待配對":              "Cannot connect to the cell tower. Check that the other computer is still waiting to pair",
+	"機場塔台暫時連不上，請確認對方仍在等待配對":             "Cannot connect to the control tower. Check that the other computer is still waiting to pair",
 	"找不到配對的小島或配對請求":                     "Paired island or pairing request not found",
 	"對方沒有對你開放小島":                        "The other island isn't open to you",
 	"對方只開放檢視，不能在那座島上操作":                 "The other computer only lets this one look; nothing can be done on that island",
