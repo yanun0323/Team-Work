@@ -238,6 +238,21 @@ export const saveProjectFile = (teamId: string, path: string, text: string, hash
   ? Promise.resolve(void mockSaved.set(`${teamId}/${path}`, text)).then(() => 'mock')
   : request<{ hash: string }>('PUT', `${projectBase(teamId)}/file`, { path, text, hash }).then((r) => r.hash))
 
+/** Whether files and folders can be made, renamed and put in the Trash: not in the sample project, which is not on disk. */
+export const CHANGES_FILES = !SAMPLE_PROJECT
+
+/** Makes an empty file or folder in a folder of a company's project ('' is the project itself), never over another. */
+export const createProjectEntry = (teamId: string, parent: string, name: string, kind: 'file' | 'dir') =>
+  request<TreeEntry>('POST', `${projectBase(teamId)}/tree`, { parent, name, kind })
+
+/** Gives a file or folder in a company's project a new name in the same folder, never over another. */
+export const renameProjectEntry = (teamId: string, path: string, name: string) =>
+  request<TreeEntry>('PATCH', `${projectBase(teamId)}/tree`, { path, name })
+
+/** Moves a file or folder in a company's project to the Trash of the computer it is on. */
+export const trashProjectEntry = (teamId: string, path: string) =>
+  request('DELETE', `${projectBase(teamId)}/tree?path=${encodeURIComponent(path)}`)
+
 /** Where an `<img>` loads a picture in a company's folder, or at home with no company, as it is now. */
 export const projectImageUrl = (teamId: string, path: string) => `${apiBase()}${mentionBase(teamId)}/image?path=${encodeURIComponent(path)}`
 

@@ -6,15 +6,16 @@
 import { ImagePreview } from './ImagePreview'
 import { useRemote } from './core/island'
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { composing } from './ime'
 import { tr } from './core/i18n'
 import { ApiError } from './core/backend'
-import { openFolder, openProjectFile, projectImageUrl, saveProjectFile } from './core/ops'
+import { CHANGES_FILES, openFolder, openProjectFile, projectImageUrl, renameProjectEntry, saveProjectFile, trashProjectEntry } from './core/ops'
 import { useAutoGrow } from './Controls'
-import { EditTool, Heading, type Head } from './DrawerDetail'
+import { DeleteTool, EditTool, Heading, type Head } from './DrawerDetail'
 import { CodeEditor, CodeFile } from './Highlight'
 import { Markdown } from './Markdown'
 import {
-  draftAt, draftKey, draftOf, dropDraft, editDraftText, forgetClean, isDirty, markSaved, setDraft, textToSave, useFileDrafts,
+  draftAt, draftKey, draftOf, dropDraft, editDraftText, followEntry, forgetClean, isDirty, loadDir, markSaved, setDraft, textToSave, useFileDrafts,
 } from './fileDrafts'
 
 export const isImage = (path: string) => /\.(png|jpe?g|gif|webp)$/i.test(path)
@@ -92,8 +93,13 @@ function useFile(teamId: string, path: string, again: unknown) {
 
 // ---------- the file ----------
 
-/** A file in the company's project as it is on disk: Markdown rendered, other text as it is, a picture shown. */
-export function FileDetail({ teamId, path, editing, onEdit, ...h }: Head & { teamId: string; path: string; editing: boolean; onEdit: () => void }) {
+/**
+ * A file in the company's project as it is on disk: Markdown rendered, other text as it is, a picture shown. Its name
+ * is typed over to rename it, and its bin puts it in the Trash; `onMoved` and `onGone` follow it on the sheets.
+ */
+export function FileDetail({ teamId, path, editing, onEdit, onMoved, onGone, ...h }: Head & {
+  teamId: string; path: string; editing: boolean; onEdit: () => void; onMoved?: (path: string) => void; onGone?: () => void
+}) {
   const draft = useFileDrafts((s) => s.drafts[draftKey(teamId, path)])
   // read again once a save gives the file a new fingerprint
   const { state, setState } = useFile(teamId, path, draft?.hash)
@@ -102,11 +108,35 @@ export function FileDetail({ teamId, path, editing, onEdit, ...h }: Head & { tea
   const name = nameOf(path)
   const unsaved = isDirty(draft)
   const remote = useRemote()
+  const [problem, setProblem] = useState('')
+  const changes = CHANGES_FILES && !!onMoved && !!onGone
+  const trash = async () => {
+    setProblem('')
+    try {
+      await trashProjectEntry(teamId, path)
+    } catch (e) {
+      return setProblem((e as Error).message)
+    }
+    followEntry(teamId, path)
+    void loadDir(teamId, parentOf(path))
+    onGone?.()
+  }
+  const tools = state.status === 'ready' || changes
   return (
     <>
-      {state.status === 'ready' && <div className="fx-tools"><EditTool onClick={onEdit} open={editing} /></div>}
+      {tools && (
+        <div className="fx-tools">
+          {state.status === 'ready' && <EditTool onClick={onEdit} open={editing} />}
+          {changes && <DeleteTool what={tr('檔案')} onConfirm={trash} />}
+        </div>
+      )}
       <header className="fx-d-head">
-        <Heading {...h}>{name}</Heading>
+        {changes
+          ? <>
+              <span className="fx-sr"><Heading {...h}>{name}</Heading></span>
+              <FileName teamId={teamId} path={path} onMoved={onMoved} onProblem={setProblem} />
+            </>
+          : <Heading {...h}>{name}</Heading>}
         <p className="fx-d-meta">
           <span className="fx-folder">
             <code>{path}</code>
@@ -119,10 +149,65 @@ export function FileDetail({ teamId, path, editing, onEdit, ...h }: Head & { tea
           </span>
           {unsaved && <span className="fx-files-unsaved">{tr('有未儲存的修改')}</span>}
         </p>
+        {problem && <p className="fx-field-error" role="alert">{problem}</p>}
       </header>
       <FileBody teamId={teamId} path={path} state={state} text={draft?.base}
         onImageError={() => setState({ status: 'error', message: tr('{name} 讀不到，請到專案資料夾打開', { name }) })} />
     </>
+  )
+}
+
+/**
+ * A file's name, plain until pointed at or typed in, as a chat's is. Enter or leaving it renames the file in its folder,
+ * its drafts and its place in the tree going with it; Esc puts the name back.
+ */
+function FileName({ teamId, path, onMoved, onProblem }: {
+  teamId: string; path: string; onMoved: (path: string) => void; onProblem: (message: string) => void
+}) {
+  const saved = nameOf(path)
+  const [draft, setDraft] = useState(saved)
+  const busy = useRef(false)
+  // Esc: the blur it ends with keeps the name as it was
+  const kept = useRef(false)
+  useEffect(() => setDraft(saved), [saved])
+  const save = async () => {
+    const next = draft.trim()
+    if (kept.current) {
+      kept.current = false
+      return
+    }
+    if (busy.current || next === saved) return setDraft(saved)
+    if (!next || next.includes('/')) {
+      onProblem(tr('名稱不能有 /'))
+      return setDraft(saved)
+    }
+    busy.current = true
+    try {
+      const x = await renameProjectEntry(teamId, path, next)
+      onProblem('')
+      followEntry(teamId, path, x.path)
+      void loadDir(teamId, parentOf(path))
+      onMoved(x.path)
+    } catch (e) {
+      onProblem((e as Error).message)
+      setDraft(saved)
+    } finally {
+      busy.current = false
+    }
+  }
+  return (
+    <input className="fx-control fx-files-title" aria-label={tr('檔案名稱')} value={draft} spellCheck={false} autoComplete="off" data-esc="box"
+      onChange={(e) => setDraft(e.target.value)} onBlur={() => void save()}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && !composing(e.nativeEvent)) e.currentTarget.blur()
+        if (e.key === 'Escape') {
+          kept.current = true
+          setDraft(saved)
+          onProblem('')
+          // let the next Esc put the sheet away
+          e.currentTarget.blur()
+        }
+      }} />
   )
 }
 

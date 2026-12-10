@@ -129,6 +129,28 @@ export function loadDir(teamId: string, path: string) {
   )
 }
 
+/** `path` is `at` or inside it, when `at` is a folder. */
+export const within = (path: string, at: string) => path === at || path.startsWith(`${at}/`)
+
+/**
+ * After a file or folder was renamed or put in the Trash: what was kept by path at it or inside it follows it to `to`, or
+ * with no `to` goes. Drafts keep their text, unsaved or not; listings are dropped, to be read again where they are now.
+ */
+export function followEntry(teamId: string, at: string, to?: string) {
+  const prefix = `${teamKey(teamId)}\n`
+  const moved = (path: string) => (to === undefined ? undefined : to + path.slice(at.length))
+  const rekey = <T>(kept: Record<string, T>, keep: boolean) => Object.fromEntries(Object.entries(kept).flatMap(([k, v]) => {
+    if (!k.startsWith(prefix) || !within(k.slice(prefix.length), at)) return [[k, v]]
+    const next = moved(k.slice(prefix.length))
+    return keep && next !== undefined ? [[prefix + next, v]] : []
+  }))
+  useFileDrafts.setState((s) => {
+    const v = viewOf(s.views, teamId)
+    const expanded = v.expanded.flatMap((p) => (within(p, at) ? (to === undefined ? [] : [moved(p)!]) : [p]))
+    return { drafts: rekey(s.drafts, true), dirs: rekey(s.dirs, false), views: { ...s.views, [teamKey(teamId)]: { ...v, expanded } } }
+  })
+}
+
 /**
  * Leaving a company (closing its file or going to another): at once without unsaved drafts, or else once the user
  * agrees. The drafts stay either way.

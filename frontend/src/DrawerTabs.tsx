@@ -36,8 +36,8 @@ export const tabOr = (wanted: Tab): Tab => (TABS.some((x) => x.id === wanted) ? 
 interface Opens { teamId: string; open: string | null; onOpen: (x: Item) => void }
 
 /** The terminal is not here: the company file keeps it apart, so it outlasts a change of tab. */
-export function TabBody({ tab, ...p }: Opens & { tab: Exclude<Tab, 'terminal'> }) {
-  if (tab === 'files') return <Files {...p} />
+export function TabBody({ tab, onReplace, ...p }: Opens & { tab: Exclude<Tab, 'terminal'>; onReplace?: (x: Item | null) => void }) {
+  if (tab === 'files') return <Files {...p} onReplace={onReplace} />
   if (tab === 'chats') return <Chats {...p} />
   if (tab === 'crew') return <Crew {...p} />
   if (tab === 'memory') return <TeamMemories {...p} />

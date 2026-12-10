@@ -139,7 +139,8 @@ export function Detail({ item, teamId, depth, covered, above, leaving, onGone, o
           {item.kind === 'look' && <LookSheet title={title} tid={id} />}
           {item.kind === 'file' && (teamId && !MOCK
             ? <FileDetail teamId={teamId} path={item.path} title={title} tid={id} editing={above?.kind === 'fileEdit'}
-                onEdit={() => onPush({ kind: 'fileEdit', path: item.path })} />
+                onEdit={() => onPush({ kind: 'fileEdit', path: item.path })}
+                onMoved={onSwap && ((path) => onSwap({ kind: 'file', path }))} onGone={onDone} />
             : <ProjectFileDetail teamId={teamId} path={item.path} title={title} tid={id} />)}
           {item.kind === 'fileEdit' && <FileEdit teamId={teamId} path={item.path} title={title} tid={id} onDone={onDone} />}
           {item.kind === 'skill' && (
@@ -1658,12 +1659,15 @@ export function PinTool({ chat, className = 'fx-tool fx-hit' }: { chat: Chat; cl
  * One that cannot delete now stays focusable rather than disabled, so the keyboard and a touch reach it too: it says
  * `why` under itself while pointed at or pressed, and a screen reader hears it with the button.
  */
-export function DeleteTool({ what, onConfirm, disabled, why }: {
+export function DeleteTool({ what, onConfirm, disabled, why, className = '' }: {
   what: string
   onConfirm: () => Promise<unknown> | void
   disabled?: boolean
   why?: string
+  /** Added to the button's own, for a bin in a smaller place (a row of the file tree). */
+  className?: string
 }) {
+  const cls = (x: string) => (className ? `${x} ${className}` : x)
   const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
   const [telling, setTelling] = useState(false)
@@ -1671,7 +1675,7 @@ export function DeleteTool({ what, onConfirm, disabled, why }: {
   if (disabled) {
     return (
       <span className="fx-tool-why-at">
-        <button type="button" className="fx-tool fx-tool-off" aria-disabled="true" aria-label={tr('刪除')}
+        <button type="button" className={cls('fx-tool fx-tool-off')} aria-disabled="true" aria-label={tr('刪除')}
           aria-describedby={why ? whyId : undefined} onClick={() => setTelling((x) => !x)} onBlur={() => setTelling(false)}>
           <BinIcon />
         </button>
@@ -1689,10 +1693,10 @@ export function DeleteTool({ what, onConfirm, disabled, why }: {
   }
   if (busy) {
     // stays a focusable button rather than disabled, so the focus is not lost while it waits
-    return <button type="button" className="fx-tool fx-tool-ask" aria-disabled="true" aria-busy="true">{tr('刪除中…')}</button>
+    return <button type="button" className={cls('fx-tool fx-tool-ask')} aria-disabled="true" aria-busy="true">{tr('刪除中…')}</button>
   }
   return (
-    <button type="button" className={asking ? 'fx-tool fx-tool-ask fx-hit' : 'fx-tool fx-hit'}
+    <button type="button" className={cls(asking ? 'fx-tool fx-tool-ask fx-hit' : 'fx-tool fx-hit')}
       onClick={press} onBlur={() => setAsking(false)}
       aria-label={asking ? tr('確定刪除這個{what}', { what }) : tr('刪除')} title={asking ? undefined : tr('刪除')}>
       {asking ? tr('確定刪除') : (

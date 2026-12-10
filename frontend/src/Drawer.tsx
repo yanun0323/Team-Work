@@ -256,7 +256,8 @@ export function Drawer({ teamId, look, leaving, onGone }: {
         {/* keyed, so each tab turns in like a fresh page */}
         {tab !== 'terminal' && (
           <section key={tab} id="fx-panel" className="fx-page" role="tabpanel" aria-labelledby={`fx-tab-${tab}`}>
-            <TabBody tab={tab} teamId={teamId} open={base && !base.leaving ? itemKey(base.item) : null} onOpen={sheets.open} />
+            <TabBody tab={tab} teamId={teamId} open={base && !base.leaving ? itemKey(base.item) : null} onOpen={sheets.open}
+              onReplace={(x) => (x ? sheets.restore([x]) : sheets.back(-1))} />
           </section>
         )}
         {terminalTeam === teamId && (

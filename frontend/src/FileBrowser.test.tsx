@@ -88,10 +88,10 @@ describe('the tab', () => {
     return render(<Level teamId="t" path="" open={open} onOpen={() => {}} expanded={expanded} onToggle={() => {}} />)
   }
 
-  it('has no way to make files or folders, only the tree', () => {
+  it('offers to make something new above the tree', () => {
     const html = render(<Files teamId="t" open={null} onOpen={() => {}} />)
     expect(html).toContain('fx-files-level')
-    expect(html).not.toContain('新增')
+    expect(html.indexOf('＋ 新增')).toBeLessThan(html.indexOf('fx-files-level'))
   })
 
   it('shows a folder being read, an empty one and one that failed', () => {
@@ -155,7 +155,7 @@ describe('the tab', () => {
     const html = level({ '': { status: 'ok', entries: [
       { name: 'src', path: 'src', kind: 'dir' }, { name: 'docs', path: 'docs', kind: 'dir' }, { name: 'a.go', path: 'a.go', kind: 'file' },
     ], truncated: false } })
-    expect(html.match(/class="fx-files-finder"/g)).toHaveLength(2)
+    expect(html.match(/class="fx-files-tool fx-files-finder"/g)).toHaveLength(2)
     const rowOf = (path: string) => html.slice(html.indexOf(`data-path="${path}"`)).split('</li>')[0]
     expect(rowOf('src')).toContain('aria-label="在 Finder 打開"')
     expect(rowOf('a.go')).not.toContain('fx-files-finder')
