@@ -193,13 +193,13 @@ it('says why a folder could not go to the Trash, under its row', async () => {
   const t = tree()
   await show(t.node)
   await settle()
-  refuse = { status: 502, code: 'unavailable', message: '要 macOS 15 以上才能移到垃圾桶' }
+  refuse = { status: 502, code: 'unavailable', message: '移不到垃圾桶' }
   await userEvent.hover(row('docs')!)
   await userEvent.click(toolOf('docs', '刪除'))
   await userEvent.click(toolOf('docs', '確定刪除這個資料夾'))
   await settle()
   expect(row('docs')).not.toBeNull()
-  expect(document.querySelector('[role="alert"]')?.textContent).toBe('要 macOS 15 以上才能移到垃圾桶')
+  expect(document.querySelector('[role="alert"]')?.textContent).toBe('移不到垃圾桶')
 })
 
 const head = { title: createRef<HTMLHeadingElement>(), tid: 'h' }

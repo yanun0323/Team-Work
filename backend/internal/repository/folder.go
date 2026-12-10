@@ -48,9 +48,6 @@ func (p FolderPicker) OpenFolder(ctx context.Context, path string) error {
 	return nil
 }
 
-// trashTool is macOS's own way to move to the Trash, from macOS 15; the Finder can put back what it moved.
-const trashTool = "/usr/bin/trash"
-
 // Trash moves a file or folder to the Trash, never deleting it outright.
 func (p FolderPicker) Trash(ctx context.Context, path string) error {
 	if _, err := os.Lstat(path); err != nil {
@@ -61,10 +58,8 @@ func (p FolderPicker) Trash(ctx context.Context, path string) error {
 		if runtime.GOOS != "darwin" {
 			return model.Errorf(model.CodeInvalid, "這個系統還不能移到垃圾桶")
 		}
-		if _, err := os.Stat(trashTool); err != nil {
-			return model.Errorf(model.CodeUnavailable, "要 macOS 15 以上才能移到垃圾桶")
-		}
-		command = []string{trashTool, "-s"}
+		// macOS's own, which the Finder can put back from
+		command = []string{"/usr/bin/trash", "-s"}
 	}
 	err := exec.CommandContext(ctx, command[0], append(slices.Clone(command[1:]), path)...).Run()
 	if _, gone := os.Lstat(path); err != nil || gone == nil {
