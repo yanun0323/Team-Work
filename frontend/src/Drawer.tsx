@@ -9,7 +9,7 @@ import { GhostOwner } from './Ghost'
 import { tr } from './core/i18n'
 import { openFolder } from './core/ops'
 import { MOCK } from './core/mode'
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { usePaste } from './paste'
 import { useUnderWide, WideCover } from './WideSheets'
 import { create } from 'zustand'
@@ -19,7 +19,8 @@ import { useStore } from './core/store'
 import { paletteOf } from './Building'
 import { BranchIcon, Detail, itemKey, type Item } from './DrawerDetail'
 import { TabBody, TABS, tabOr, type Tab } from './DrawerTabs'
-import { usePrefs } from './prefs'
+import { LAST_PAGE, usePrefs } from './prefs'
+import { keepLeftOn, leftOn, sheetsStill } from './leftOn'
 import { fmtBytes, useProjectBytes } from './projectSize'
 import type { BuildingLook } from './layout'
 import type { Team } from './core/domain/types'
@@ -129,6 +130,18 @@ export function CompanyTitle({ team, look, canOpenFolder, bytes = 0, children }:
   )
 }
 
+/**
+ * What a company's file opens on: a chat waiting on the user first while 自動切換預設頁面 is on, then 預設公司頁面, which with
+ * 關閉前頁面 is the tab and sheets it was left on (the chats the first time).
+ */
+function startOf(teamId: string): { tab: Tab; sheets: Item[] } {
+  const { autoTab, defaultTab } = usePrefs.getState()
+  const w = useStore.getState().world
+  const left = defaultTab === LAST_PAGE ? leftOn(`team:${teamId}`) : null
+  const tab = autoTab !== 'off' && chatWaiting(w, teamId) ? 'chats' : tabOr((left?.page ?? defaultTab) as Tab)
+  return { tab, sheets: left ? sheetsStill(w, left.sheets) : [] }
+}
+
 function TerminalPrereqs({ teamId }: { teamId: string }) {
   return <Prereqs list={usePrereqs(teamId, 'terminal')} />
 }
@@ -146,35 +159,47 @@ export function Drawer({ teamId, look, leaving, onGone }: {
   const last = useRef(live)
   if (live) last.current = live
   const team = live ?? (last.current?.id === teamId ? last.current : undefined)
-  const startTab = () => {
-    const { autoTab, defaultTab } = usePrefs.getState()
-    return tabOr(autoTab !== 'off' && chatWaiting(useStore.getState().world, teamId) ? 'chats' : defaultTab)
-  }
-  const [tab, setTab] = useState<Tab>(startTab)
+  const [first] = useState(() => startOf(teamId))
+  const [tab, setTab] = useState<Tab>(first.tab)
+  // the company the tab and sheets on screen are for, which they are kept under, for 關閉前頁面
+  const [shownTeam, setShownTeam] = useState(teamId)
+  const shownFor = useRef(teamId)
   // the company whose terminal has been opened: its shell then runs until the file closes or changes company
   const [terminalTeam, setTerminalTeam] = useState<string | null>(tab === 'terminal' ? teamId : null)
   const [terminalFocus, setTerminalFocus] = useState(0)
   const title = useRef<HTMLHeadingElement>(null)
   const tabs = useRef<Array<HTMLButtonElement | null>>([])
-  const sheets = useSheets()
-  const { back } = sheets
+  const sheets = useSheets(first.sheets)
+  const { back, restore } = sheets
   useMapClickSheets(sheets, leaving)
   const under = useUnderWide(sheets.top >= 0 && !leaving)
   // a ghost company: the friend it belongs to, and its size as asked of their computer, kept under the ghost's id
   const ghostId = useIsland((s) => (s.island?.ghost?.teamId === teamId ? s.island.ghost.id : ''))
   const ghostPeer = useIsland((s) => (s.island?.ghost?.teamId === teamId ? s.island.id : ''))
   const bytes = useProjectBytes((b) => b[ghostId || teamId] ?? 0)
-  // a new company: move focus to its name, and put away the last company's sheet
+  // a new company: move focus to its name, and put away the last company's sheets for those this one was left with
   useEffect(() => {
     title.current?.focus({ preventScroll: true })
-    back(-1, false)
-    const start = startTab()
-    setTab(start)
-    if (start === 'terminal') {
+    let start = first
+    if (shownFor.current !== teamId) {
+      shownFor.current = teamId
+      start = startOf(teamId)
+      setTab(start.tab)
+      setShownTeam(teamId)
+      if (start.sheets.length) restore(start.sheets)
+      else back(-1, false)
+    }
+    if (start.tab === 'terminal') {
       setTerminalTeam(teamId)
       setTerminalFocus((n) => n + 1)
     }
-  }, [teamId, back])
+    // `first` is what it opened on, for the first company only
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [teamId, back, restore])
+  // what is on screen is what the file is left on; not while it goes, so closing keeps it
+  useEffect(() => {
+    if (!leaving) keepLeftOn(`team:${shownTeam}`, tab, sheets.kept)
+  }, [leaving, shownTeam, tab, sheets.kept])
   // after the opening effect above, so the asked-for tab wins over the one it starts on
   useOpenedFromNotice(teamId, leaving, (x) => {
     setTab('chats')
@@ -195,6 +220,7 @@ export function Drawer({ teamId, look, leaving, onGone }: {
   }
   // the detail sheets stay open across tabs, until the company closes
   const pick = (next: Tab) => {
+    sheets.settle()
     if (next === 'terminal') setTerminalTeam(teamId)
     setTab(next)
   }
@@ -268,22 +294,28 @@ const MAX_SHEETS = 4
 
 export type Sheets = ReturnType<typeof useSheets>
 
-export function useSheets() {
-  const [layers, setLayers] = useState<Layer[]>([])
+export function useSheets(initial: Item[] = []) {
+  // a drawer opened again where it was left starts with the sheets it had (see leftOn)
+  const [layers, setLayers] = useState<Layer[]>(() => initial.map((item) => ({ item, leaving: false, from: null })))
   // focus to restore once the sheet under it is no longer covered (inert) and can take it
   const refocus = useRef<HTMLElement | null>(null)
   useEffect(() => {
     refocus.current?.focus({ preventScroll: true })
     refocus.current = null
   }, [layers])
+  // the sheets as they were before Esc or a click on the map put them away, while nothing else has been done since: a
+  // drawer closed next is left with them, for 關閉前頁面 (see `kept`)
+  const [stash, setStash] = useState<Item[] | null>(null)
   const drop = (ls: Layer[], from: number) => (calm ? ls.slice(0, from) : ls.map((l, i) => (i >= from ? { ...l, leaving: true } : l)))
   const open = useCallback((x: Item) => {
     const from = document.activeElement as HTMLElement | null
+    setStash(null)
     setLayers((ls) => (ls[0] && !ls[0].leaving && itemKey(ls[0].item) === itemKey(x) ? drop(ls, 0)
       : [{ item: x, leaving: false, from }]))
   }, [])
   const push = useCallback((x: Item) => {
     const from = document.activeElement as HTMLElement | null
+    setStash(null)
     setLayers((ls) => {
       const live = ls.filter((l) => !l.leaving)
       if (live.length < MAX_SHEETS) return [...live, { item: x, leaving: false, from }]
@@ -291,6 +323,7 @@ export function useSheets() {
     })
   }, [])
   const swap = useCallback((x: Item) => {
+    setStash(null)
     setLayers((ls) => {
       const live = ls.filter((l) => !l.leaving)
       const top = live[live.length - 1]
@@ -298,13 +331,32 @@ export function useSheets() {
       return [...live.slice(0, -1), { ...top, item: x, key: top.key ?? itemKey(top.item) }]
     })
   }, [])
-  const back = useCallback((depth: number, restore = true) => {
+  const putAway = useCallback((depth: number, restore: boolean) => {
     setLayers((ls) => {
       if (restore) refocus.current = ls[depth + 1]?.from ?? document.getElementById(`fx-detail-title-${depth}`)
       return drop(ls, depth + 1)
     })
   }, [])
+  const back = useCallback((depth: number, restore = true) => {
+    setStash(null)
+    putAway(depth, restore)
+  }, [putAway])
+  const live = useMemo(() => layers.filter((l) => !l.leaving).map((l) => l.item), [layers])
+  /** As `back`, for Esc and a click on the map: what they put away is still what the drawer is left with. */
+  const dismiss = useCallback((depth: number) => {
+    setStash((s) => s ?? live)
+    putAway(depth, true)
+  }, [live, putAway])
+  /** Something else was done in the drawer (another tab): what Esc or the map put away is no longer kept. */
+  const settle = useCallback(() => setStash(null), [])
+  /** The sheets the drawer is left with if it closes now. */
+  const kept = stash ?? live
   const gone = useCallback((depth: number) => setLayers((ls) => (ls[depth]?.leaving ? ls.slice(0, depth) : ls)), [])
+  /** Puts these sheets out in place of those there, as they were left (another company opened in the same file). */
+  const restore = useCallback((xs: Item[]) => {
+    setStash(null)
+    setLayers(xs.map((item) => ({ item, leaving: false, from: null })))
+  }, [])
   // for the keyboard, Esc puts away the top sheet, then the drawer; this runs before the map's own Esc handler
   const top = layers.filter((l) => !l.leaving).length - 1
   useEffect(() => {
@@ -314,12 +366,12 @@ export function useSheets() {
       // an open drop-down list, a floating menu such as the hand-off one, or a box with a draft in it takes Esc for itself
       if (keepsEscape(e.target)) return
       e.stopPropagation()
-      back(top - 1)
+      dismiss(top - 1)
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [top, back])
-  return { layers, top, open, push, swap, back, gone }
+  }, [top, dismiss])
+  return { layers, top, open, push, swap, back, dismiss, settle, kept, gone, restore }
 }
 
 // what a click on the map calls first while the open company or airport has detail sheets
@@ -334,9 +386,9 @@ export function holdSheets(away: () => void) {
 }
 
 /** While the drawer is open with sheets on it, a click on the map may put them away (see putAwaySheets). */
-export function useMapClickSheets({ top, back }: Sheets, leaving: boolean) {
+export function useMapClickSheets({ top, dismiss }: Sheets, leaving: boolean) {
   const open = top >= 0 && !leaving
-  useEffect(() => (open ? holdSheets(() => back(-1)) : undefined), [open, back])
+  useEffect(() => (open ? holdSheets(() => dismiss(-1)) : undefined), [open, dismiss])
 }
 
 /**

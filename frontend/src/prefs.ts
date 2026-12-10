@@ -19,9 +19,13 @@ export const AIRPORT_TABS = [
 ] as const
 export type AirportTab = (typeof AIRPORT_TABS)[number]['id']
 
-/** The tab asked for, or the first one if the app no longer has it. */
-export const airportTabOr = (wanted: AirportTab): AirportTab =>
-  (wanted as string) === 'sound' ? 'prefs' : AIRPORT_TABS.some((x) => x.id === wanted) ? wanted : 'providers'
+/** The tab asked for, or the first one if the app no longer has it (or none was kept for 關閉前頁面 yet). */
+export const airportTabOr = (wanted: string): AirportTab =>
+  wanted === 'sound' ? 'prefs' : AIRPORT_TABS.find((x) => x.id === wanted)?.id ?? 'providers'
+
+/** For a company, the airport or its staff to open on whatever it showed when it was last put away (see leftOn). */
+export const LAST_PAGE = 'last'
+export const LAST_PAGE_LABEL = '關閉前頁面'
 
 export const MUSIC_STYLES = [
   { id: 'bossa', label: '輕快波莎' },
@@ -46,7 +50,7 @@ export const MAP_CLICKS = { home: '直接回到主畫面', sheets: '先關閉頁
 export type MapClick = keyof typeof MAP_CLICKS
 
 /** What the airport staff's desk opens on: wherever it was left when last closed, a new chat, or its chats. */
-export const DESK_PAGES = { last: '關閉前頁面', new: '新對話', list: '對話列表' } as const
+export const DESK_PAGES = { [LAST_PAGE]: LAST_PAGE_LABEL, new: '新對話', list: '對話列表' } as const
 export type DeskPage = keyof typeof DESK_PAGES
 
 export const AUTO_TABS = { off: '關#switch', chats: '開：未讀對話優先' } as const
@@ -114,10 +118,10 @@ export interface Prefs {
   idleFollowTarget: IdleFollowTarget
   /** Typed into each terminal as it starts; empty runs nothing. */
   terminalCommand: string
-  /** The tab a company's file opens on. */
-  defaultTab: Tab
-  /** The tab the airport opens on. */
-  defaultAirportTab: AirportTab
+  /** The tab a company's file opens on, or where it was left. */
+  defaultTab: Tab | typeof LAST_PAGE
+  /** The tab the airport opens on, or where it was left. */
+  defaultAirportTab: AirportTab | typeof LAST_PAGE
   /** What the airport staff's desk opens on. */
   defaultDeskPage: DeskPage
   /** On opening, a tab with something waiting comes before the default tab. */
@@ -148,7 +152,7 @@ export interface Prefs {
 export const COMPACT_DEFAULTS = { compact1M: 40, compact256K: 90, compact128K: 95, compactSmall: 95 } satisfies Partial<Prefs>
 export const COMPACT_SHARE = { min: 10, max: 100 }
 
-export const DEFAULT_PREFS: Prefs = { muteInBackground: true, systemNotices: true, musicStyle: 'bossa', soundNotice: true, soundOpenTeam: true, soundOpenAirport: true, soundOpenTower: true, soundOpenStaffing: true, soundWaves: true, musicVolume: 50, effectsVolume: 100, musicMuted: false, effectsMuted: false, soundTakeoff: true, soundLanding: true, soundFlyover: true, soundUI: true, detail: true, shadows: true, crowd: true, planes: true, clouds: true, daylight: 'minecraft', keepTerminals: false, debug: false, wideSheets: false, mapClick: 'sheets', autoView: 'panZoom', busyAnimation: 'money', zoomSensitivity: 100, idleFollow: 15, idleFollowTarget: 'map', terminalCommand: '', defaultTab: 'chats', defaultAirportTab: 'providers', defaultDeskPage: 'last', autoTab: 'chats', chatTitleModel: '', chatTitleEffort: '', imageProvider: '', imageModel: '', codexSkills: true, claudeSkills: true, hiddenBlueprints: [], ...COMPACT_DEFAULTS, semanticSearch: false, codeMode: true }
+export const DEFAULT_PREFS: Prefs = { muteInBackground: true, systemNotices: true, musicStyle: 'bossa', soundNotice: true, soundOpenTeam: true, soundOpenAirport: true, soundOpenTower: true, soundOpenStaffing: true, soundWaves: true, musicVolume: 50, effectsVolume: 100, musicMuted: false, effectsMuted: false, soundTakeoff: true, soundLanding: true, soundFlyover: true, soundUI: true, detail: true, shadows: true, crowd: true, planes: true, clouds: true, daylight: 'minecraft', keepTerminals: false, debug: false, wideSheets: false, mapClick: 'sheets', autoView: 'panZoom', busyAnimation: 'money', zoomSensitivity: 100, idleFollow: 15, idleFollowTarget: 'map', terminalCommand: '', defaultTab: 'last', defaultAirportTab: 'last', defaultDeskPage: 'last', autoTab: 'chats', chatTitleModel: '', chatTitleEffort: '', imageProvider: '', imageModel: '', codexSkills: true, claudeSkills: true, hiddenBlueprints: [], ...COMPACT_DEFAULTS, semanticSearch: false, codeMode: true }
 
 /** The debug strip shows in dev builds, and elsewhere once the `debug` preference turns it on. */
 export const showDebug = (on: boolean) => import.meta.env.DEV || on

@@ -1,5 +1,5 @@
-// The airport staff's drawer: a chat picked from the list opens in the drawer in its place, and Esc or the way back
-// returns to the list before the drawer itself goes.
+// The airport staff's drawer: a chat picked from the list opens in the drawer in its place, the way back returns to the
+// list, and Esc or a click on the map puts the drawer away with the chat on it.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -25,7 +25,7 @@ beforeEach(() => {
   useStore.setState({ world: w })
   // these start from the list; what it opens on by default is checked on its own
   usePrefs.setState({ defaultDeskPage: 'list' })
-  localStorage.removeItem('team-work.desk-left')
+  localStorage.removeItem('team-work.left-on.desk')
 })
 
 afterEach(async () => {
@@ -62,18 +62,14 @@ it('opens a picked chat in the drawer, and goes back to the list by its back but
   expect(row()).not.toBeNull()
 })
 
-it('goes back to the list on Esc or a click on the map, before the drawer closes', async () => {
+it('leaves the chat on screen on Esc or a click on the map, for the drawer to close with it', async () => {
   await open()
   await act(async () => row().click())
   await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })))
-  expect(inChat()).toBe(false)
-  await act(async () => row().click())
-  let held = false
-  await act(async () => { held = putAwaySheets() })
-  expect(held).toBe(true)
-  expect(inChat()).toBe(false)
-  // back on the list, nothing holds the click: the drawer closes
+  expect(inChat()).toBe(true)
+  // nothing holds the click: the drawer closes
   expect(putAwaySheets()).toBe(false)
+  expect(inChat()).toBe(true)
 })
 
 it('goes to another chat from the clock among its tools, which lists them by name with the one on screen marked', async () => {

@@ -25,7 +25,7 @@ it('is a drawer headed as the airport, its model providers listed under the firs
 })
 
 it('starts with every preference on and the newest log line first', () => {
-  expect(DEFAULT_PREFS).toEqual({ muteInBackground: true, systemNotices: true, musicStyle: 'bossa', soundNotice: true, soundOpenTeam: true, soundOpenAirport: true, soundOpenTower: true, soundOpenStaffing: true, soundWaves: true, musicVolume: 50, effectsVolume: 100, musicMuted: false, effectsMuted: false, soundTakeoff: true, soundLanding: true, soundFlyover: true, soundUI: true, detail: true, shadows: true, crowd: true, planes: true, clouds: true, daylight: 'minecraft', keepTerminals: false, debug: false, wideSheets: false, mapClick: 'sheets', autoView: 'panZoom', busyAnimation: 'money', zoomSensitivity: 100, idleFollow: 15, idleFollowTarget: 'map', terminalCommand: '', defaultTab: 'chats', defaultAirportTab: 'providers', defaultDeskPage: 'last', autoTab: 'chats', chatTitleModel: '', chatTitleEffort: '', imageProvider: '', imageModel: '', codexSkills: true, claudeSkills: true, hiddenBlueprints: [], compact1M: 40, compact256K: 90, compact128K: 95, compactSmall: 95, semanticSearch: false, codeMode: true })
+  expect(DEFAULT_PREFS).toEqual({ muteInBackground: true, systemNotices: true, musicStyle: 'bossa', soundNotice: true, soundOpenTeam: true, soundOpenAirport: true, soundOpenTower: true, soundOpenStaffing: true, soundWaves: true, musicVolume: 50, effectsVolume: 100, musicMuted: false, effectsMuted: false, soundTakeoff: true, soundLanding: true, soundFlyover: true, soundUI: true, detail: true, shadows: true, crowd: true, planes: true, clouds: true, daylight: 'minecraft', keepTerminals: false, debug: false, wideSheets: false, mapClick: 'sheets', autoView: 'panZoom', busyAnimation: 'money', zoomSensitivity: 100, idleFollow: 15, idleFollowTarget: 'map', terminalCommand: '', defaultTab: 'last', defaultAirportTab: 'last', defaultDeskPage: 'last', autoTab: 'chats', chatTitleModel: '', chatTitleEffort: '', imageProvider: '', imageModel: '', codexSkills: true, claudeSkills: true, hiddenBlueprints: [], compact1M: 40, compact256K: 90, compact128K: 95, compactSmall: 95, semanticSearch: false, codeMode: true })
 })
 
 it("enables the script tool by default as the island's own setting", () => {
@@ -196,7 +196,7 @@ it('fades a hidden blueprint in its place, with an eye on each row to hide or sh
     expect(after.match(/aria-pressed="true" aria-label="隱藏"/g)).toHaveLength(1)
     expect(after.replace(/ fx-hidden-item/, '').replace(/aria-pressed="true"/, 'aria-pressed="false"').replace(/title="取消隱藏"/, 'title="隱藏"').replace('<path d="M2.5 13.5l11-11" stroke="currentColor" stroke-width="1.5"></path>', '')).toBe(shown)
   } finally {
-    set({ defaultAirportTab: 'providers', autoTab: 'chats', hiddenBlueprints: [] })
+    set({ defaultAirportTab: DEFAULT_PREFS.defaultAirportTab, autoTab: 'chats', hiddenBlueprints: [] })
   }
 })
 

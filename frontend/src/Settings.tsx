@@ -23,7 +23,8 @@ import { Select, Toggle, useAutoGrow } from './Controls'
 import { hideBlueprint, refreshStaleModels, remoteWindowReason, setLanguage } from './core/ops'
 import { useRemote } from './core/island'
 import { TABS as COMPANY_TABS, tabOr, type Tab as CompanyTab } from './DrawerTabs'
-import { airportTabOr, AIRPORT_TABS, AUTO_TABS, DESK_PAGES, type DeskPage, AUTO_VIEWS, BUSY_ANIMATIONS, DAYLIGHTS, DEFAULT_PREFS, IDLE_FOLLOW_TARGETS, type IdleFollowTarget, IDLE_FOLLOWS, MAP_CLICKS, type AirportTab, type AutoTab, type AutoView, type MapClick, type BusyAnimation, usePrefs, type Prefs, ZOOM_SENSITIVITY, COMPACT_DEFAULTS, COMPACT_SHARE } from './prefs'
+import { keepLeftOn, leftOn, sheetsStill } from './leftOn'
+import { airportTabOr, AIRPORT_TABS, LAST_PAGE, LAST_PAGE_LABEL, AUTO_TABS, DESK_PAGES, type DeskPage, AUTO_VIEWS, BUSY_ANIMATIONS, DAYLIGHTS, DEFAULT_PREFS, IDLE_FOLLOW_TARGETS, type IdleFollowTarget, IDLE_FOLLOWS, MAP_CLICKS, type AirportTab, type AutoTab, type AutoView, type MapClick, type BusyAnimation, usePrefs, type Prefs, ZOOM_SENSITIVITY, COMPACT_DEFAULTS, COMPACT_SHARE } from './prefs'
 import { request } from './core/backend'
 import { MusicSection, Volume } from './SoundPage'
 import { MOCK } from './core/mode'
@@ -64,14 +65,24 @@ export function Settings({ leaving, onGone }: {
   onGone: () => void
 }) {
   const paste = usePaste(leaving, onGone)
-  const [tab, setTab] = useState<AirportTab>(() => airportTabOr(usePrefs.getState().defaultAirportTab))
+  // with 關閉前頁面, the tab and sheets it was left on (the first tab the first time)
+  const [first] = useState(() => {
+    const page = usePrefs.getState().defaultAirportTab
+    const left = page === LAST_PAGE ? leftOn('airport') : null
+    return { tab: airportTabOr(left?.page ?? page), sheets: left ? sheetsStill(useStore.getState().world, left.sheets) : [] }
+  })
+  const [tab, setTab] = useState<AirportTab>(first.tab)
   // the shell at home starts the first time its tab shows, and then runs until the airport closes
   const [terminalOpened, setTerminalOpened] = useState(tab === 'terminal')
   const [terminalFocus, setTerminalFocus] = useState(0)
   const title = useRef<HTMLHeadingElement>(null)
   const tabs = useRef<Array<HTMLButtonElement | null>>([])
-  const sheets = useSheets()
+  const sheets = useSheets(first.sheets)
   useMapClickSheets(sheets, leaving)
+  // what is on screen is what the airport is left on; not while it goes, so closing keeps it
+  useEffect(() => {
+    if (!leaving) keepLeftOn('airport', tab, sheets.kept)
+  }, [leaving, tab, sheets.kept])
   const under = useUnderWide(sheets.top >= 0 && !leaving)
   useEffect(() => {
     title.current?.focus({ preventScroll: true })
@@ -84,6 +95,7 @@ export function Settings({ leaving, onGone }: {
 
   // the detail sheets stay open across tabs, until the airport closes
   const pick = (next: AirportTab) => {
+    sheets.settle()
     if (next === 'terminal') setTerminalOpened(true)
     setTab(next)
   }
@@ -475,12 +487,16 @@ export function PrefsPage() {
           <Select label={tr('語言')} value={language} options={[...LANGUAGES]} labelOf={(l) => LANGUAGE_NAMES[l as Locale]}
             onChange={(l) => act((x) => void setLanguage(x, l as Locale))} />
           {own(<>
-          <Select label={tr('預設機場頁面')} value={airportTabOr(prefs.defaultAirportTab)} options={AIRPORT_TABS.map((x) => x.id)}
-            labelOf={(id) => tr(AIRPORT_TABS.find((x) => x.id === id)!.label)} onChange={(v) => prefs.set({ defaultAirportTab: v as AirportTab })} />
+          <Select label={tr('預設機場頁面')} value={prefs.defaultAirportTab === LAST_PAGE ? LAST_PAGE : airportTabOr(prefs.defaultAirportTab)}
+            options={[LAST_PAGE, ...AIRPORT_TABS.map((x) => x.id)]}
+            labelOf={(id) => tr(id === LAST_PAGE ? LAST_PAGE_LABEL : AIRPORT_TABS.find((x) => x.id === id)!.label)}
+            onChange={(v) => prefs.set({ defaultAirportTab: v as AirportTab | typeof LAST_PAGE })} />
           <Select label={tr('預設服務人員頁面')} value={prefs.defaultDeskPage} options={Object.keys(DESK_PAGES)} labelOf={(o) => tr(DESK_PAGES[o as DeskPage])}
             onChange={(v) => prefs.set({ defaultDeskPage: v as DeskPage })} />
-          <Select label={tr('預設公司頁面')} value={tabOr(prefs.defaultTab)} options={COMPANY_TABS.filter((x) => x.id !== 'files').map((x) => x.id)}
-            labelOf={(id) => tr(COMPANY_TABS.find((x) => x.id === id)!.label)} onChange={(v) => prefs.set({ defaultTab: v as CompanyTab })} />
+          <Select label={tr('預設公司頁面')} value={prefs.defaultTab === LAST_PAGE ? LAST_PAGE : tabOr(prefs.defaultTab)}
+            options={[LAST_PAGE, ...COMPANY_TABS.filter((x) => x.id !== 'files').map((x) => x.id)]}
+            labelOf={(id) => tr(id === LAST_PAGE ? LAST_PAGE_LABEL : COMPANY_TABS.find((x) => x.id === id)!.label)}
+            onChange={(v) => prefs.set({ defaultTab: v as CompanyTab | typeof LAST_PAGE })} />
           <Select label={tr('自動切換預設頁面')} value={prefs.autoTab} options={Object.keys(AUTO_TABS)} labelOf={(o) => tr(AUTO_TABS[o as AutoTab])}
             onChange={(v) => prefs.set({ autoTab: v as AutoTab })} />
           </>)}

@@ -57,20 +57,22 @@ it('opens on a new chat, the list, or wherever it was left, as 預設服務人�
     messages: [{ from: 'user' as const, at: 1, text: id }] })
   w.chats.seen = chat('seen', '')
   w.chats.company = chat('company', 't')
-  expect(deskStart(w, 'new', 'chat:seen')).toEqual({ kind: 'newChat' })
-  expect(deskStart(w, 'list', 'chat:seen')).toEqual({ kind: 'list' })
-  // left on a chat, the list or a new chat: that again
-  expect(deskStart(w, 'last', 'chat:seen')).toEqual({ kind: 'chat', id: 'seen' })
-  expect(deskStart(w, 'last', 'list')).toEqual({ kind: 'list' })
-  expect(deskStart(w, 'last', 'newChat')).toEqual({ kind: 'newChat' })
+  const file = { kind: 'file' as const, path: 'a.md' }
+  const left = (page: string) => ({ page, sheets: [file] })
+  expect(deskStart(w, 'new', left('chat:seen'))).toEqual({ view: { kind: 'newChat' }, sheets: [] })
+  expect(deskStart(w, 'list', left('chat:seen'))).toEqual({ view: { kind: 'list' }, sheets: [] })
+  // left on a chat with a sheet over it, the list or a new chat: that again
+  expect(deskStart(w, 'last', left('chat:seen'))).toEqual({ view: { kind: 'chat', id: 'seen' }, sheets: [file] })
+  expect(deskStart(w, 'last', left('list'))).toEqual({ view: { kind: 'list' }, sheets: [] })
+  expect(deskStart(w, 'last', left('newChat'))).toEqual({ view: { kind: 'newChat' }, sheets: [file] })
   // never opened: a new chat
-  expect(deskStart(w, 'last', null)).toEqual({ kind: 'newChat' })
+  expect(deskStart(w, 'last', null)).toEqual({ view: { kind: 'newChat' }, sheets: [] })
   // a chat deleted since, or not the airport's: the list
-  expect(deskStart(w, 'last', 'chat:gone')).toEqual({ kind: 'list' })
-  expect(deskStart(w, 'last', 'chat:company')).toEqual({ kind: 'list' })
+  expect(deskStart(w, 'last', left('chat:gone'))).toEqual({ view: { kind: 'list' }, sheets: [] })
+  expect(deskStart(w, 'last', left('chat:company'))).toEqual({ view: { kind: 'list' }, sheets: [] })
 })
 
 it('opens where it was left when nothing says otherwise, on a new chat the first time', () => {
   expect(DEFAULT_PREFS.defaultDeskPage).toBe('last')
-  expect(deskStart(emptyWorld(), DEFAULT_PREFS.defaultDeskPage, null)).toEqual({ kind: 'newChat' })
+  expect(deskStart(emptyWorld(), DEFAULT_PREFS.defaultDeskPage, null).view).toEqual({ kind: 'newChat' })
 })

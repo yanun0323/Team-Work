@@ -172,9 +172,6 @@ func TestTaskPreferencesFromOldFilesStillLoad(t *testing.T) {
 	if p.DefaultTab != "chats" || p.AutoTab != "chats" || p.DefaultAirportTab != "blueprints" {
 		t.Fatalf("%+v", p)
 	}
-	if DefaultPreferences().DefaultTab != "chats" {
-		t.Fatal(DefaultPreferences().DefaultTab)
-	}
 	for key, value := range map[string]string{"defaultTab": `"tasks"`, "autoTab": `"tasks"`, "defaultAirportTab": `"flows"`, "logOrder": `"newestLast"`, "hiddenWorkflows": `[]`} {
 		if _, err := MergePreferences(DefaultPreferences(), map[string]json.RawMessage{key: json.RawMessage(value)}); err == nil {
 			t.Errorf("%s %s accepted in a patch", key, value)
@@ -382,5 +379,23 @@ func TestDefaultDeskPage(t *testing.T) {
 	}
 	if _, err := MergePreferences(p, map[string]json.RawMessage{"defaultDeskPage": json.RawMessage(`"chats"`)}); err == nil {
 		t.Fatal("an unknown page accepted")
+	}
+}
+
+// A company and the airport open where they were left unless told otherwise, and every tab the screen offers can be picked.
+func TestDefaultTabsOpenWhereLeft(t *testing.T) {
+	var p Preferences
+	if err := json.Unmarshal([]byte(`{"shadows":false}`), &p); err != nil || p.DefaultTab != "last" || p.DefaultAirportTab != "last" {
+		t.Fatalf("a file from before these choices should open where it was left: %v %q %q", err, p.DefaultTab, p.DefaultAirportTab)
+	}
+	for _, tab := range []string{"last", "chats", "crew", "memory", "terminal", "settings"} {
+		if next, err := MergePreferences(p, map[string]json.RawMessage{"defaultTab": json.RawMessage(`"` + tab + `"`)}); err != nil || next.DefaultTab != tab {
+			t.Errorf("defaultTab %s: %v", tab, err)
+		}
+	}
+	for _, tab := range []string{"last", "providers", "blueprints", "sources", "stats", "terminal", "prefs"} {
+		if next, err := MergePreferences(p, map[string]json.RawMessage{"defaultAirportTab": json.RawMessage(`"` + tab + `"`)}); err != nil || next.DefaultAirportTab != tab {
+			t.Errorf("defaultAirportTab %s: %v", tab, err)
+		}
 	}
 }
