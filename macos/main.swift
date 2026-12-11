@@ -24,7 +24,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     // A restart the page asked for is under way: a new instance opens once this one has quit.
     private var restarting = false
     private var startupTimer: Timer?
-    private let origin = URL(string: "http://127.0.0.1:18787")!
+    private var port: UInt16 = 18787
+    private var origin: URL { URL(string: "http://127.0.0.1:\(port)")! }
     private let smoke = CommandLine.arguments.contains("--smoke-test")
     // The task or chat of a clicked notification, kept until the app's page can open it.
     private var asked: [String: String]?
@@ -211,6 +212,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                 fail("Smoke test requires MHO_DESKTOP_TEST_DIR")
                 return
             }
+            if let value = ProcessInfo.processInfo.environment["MHO_DESKTOP_TEST_PORT"] {
+                guard let testPort = UInt16(value), testPort > 0 else {
+                    fail("MHO_DESKTOP_TEST_PORT must be between 1 and 65535")
+                    return
+                }
+                port = testPort
+            }
             data = URL(fileURLWithPath: path, isDirectory: true)
         } else {
             if let path = ProcessInfo.processInfo.environment["TEAM_WORK_HOME"], path.hasPrefix("/") {
@@ -235,7 +243,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         env["PATH"] = "\(home)/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:" + (env["PATH"] ?? "")
         env["TEAM_WORK_HOST"] = "127.0.0.1"
-        env["TEAM_WORK_PORT"] = "18787"
+        env["TEAM_WORK_PORT"] = String(port)
         env["TEAM_WORK_HOME"] = data.path
         env["TEAM_WORK_ALLOWED_ORIGINS"] = origin.absoluteString
         env["TEAM_WORK_DEBUG"] = "false"
@@ -247,6 +255,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             DispatchQueue.main.async {
                 guard let self else { return }
                 if self.stopping { NSApp.reply(toApplicationShouldTerminate: true) }
+                else if self.smoke { self.fail("Backend stopped on port \(self.port). See \(logURL.path)") }
                 else { self.fail(self.say("後端已停止。請查看 \(logURL.path)。若連接埠 18787 已被使用，請先關閉另一個 Team Work。", "The backend stopped. See \(logURL.path). If port 18787 is in use, quit the other Team Work first.", "后端已停止。请查看 \(logURL.path)。若端口 18787 已被占用，请先关闭另一个 Team Work。", "バックエンドが停止しました。\(logURL.path) を確認してください。ポート 18787 が使用中なら、先にもう一つの Team Work を終了してください。", "백엔드가 멈췄습니다. \(logURL.path)을(를) 확인하세요. 포트 18787이 사용 중이면 다른 Team Work를 먼저 종료하세요.")) }
             }
         }
@@ -290,7 +299,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         switch message.name {
         case "language":
-            if let language = message.body as? String, language != UserDefaults.standard.string(forKey: "language") {
+            if !smoke, let language = message.body as? String, language != UserDefaults.standard.string(forKey: "language") {
                 UserDefaults.standard.set(language, forKey: "language")
                 buildMenu()
             }
@@ -529,7 +538,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         guard smoke, ready, webView.url?.host == origin.host else { return }
         let js = """
         const world = await (await fetch('/api/v1/world')).json();
-        if (!world.workflows) throw new Error('No world');
+        if (!world.teams || !world.chats) throw new Error('Missing teams or chats in world');
         await new Promise((resolve, reject) => {
           const s = new WebSocket('ws://' + location.host + '/api/v1/events');
           const timer = setTimeout(() => { s.close(); reject(new Error('WebSocket timeout')); }, 5000);
