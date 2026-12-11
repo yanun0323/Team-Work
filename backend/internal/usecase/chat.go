@@ -428,10 +428,11 @@ func (e *Engine) HandOffChat(id string, index int, replicaID string, version ...
 	return out, err
 }
 
-// saidAt finds the user's nth message in a conversation, where tool results also come as the user's; -1 if it has none.
+// saidAt finds the user's nth message, or -1 if absent. Tool results, background reports and private notes
+// also use the user role but do not count as user messages in the chat.
 func saidAt(conv []model.Message, nth int) int {
 	for i, m := range conv {
-		if m.Role != enum.RoleUser || noteOnly(m) || (len(m.Content) > 0 && m.Content[0].Type == enum.BlockToolResult) {
+		if m.Role != enum.RoleUser || noteOnly(m) || isJobsMessage(m) || (len(m.Content) > 0 && m.Content[0].Type == enum.BlockToolResult) {
 			continue
 		}
 		if nth == 0 {

@@ -126,6 +126,37 @@ func TestIdleConversationsReleaseAndReloadOnlyWhenNeeded(t *testing.T) {
 	}
 }
 
+func TestHandOffAndRewindPastBackgroundReportKeepHistoryAndSummary(t *testing.T) {
+	t.Parallel()
+	e, _ := storageEngine(t)
+	e.dataDir = t.TempDir()
+	e.store = &conversationDisk{rows: map[string][]byte{}}
+	summary := &model.ChatCompact{Upto: 2, Summary: "earlier work"}
+	e.w.Chats["c"] = &model.Chat{ID: "c", Compact: summary, Messages: []model.ChatMessage{
+		{From: "user", Text: "start"}, {From: "tool", Text: "run_command"},
+		{From: "agent", Text: "done"}, {From: "user", Text: "follow up"},
+	}}
+	conv := []model.Message{
+		userText("start"), userText(jobsHeader + "\nBackground command job-1 (true) exited with code 0."),
+		{Role: "assistant", Content: []model.Block{{Type: "text", Text: "done"}}}, userText("follow up"),
+	}
+	e.w.Conversations["c"] = conv
+	e.dirty["c"] = true
+	fork, err := e.HandOffChat("c", 3, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(e.Conversation(fork.ID), conv) || !reflect.DeepEqual(fork.Compact, summary) {
+		t.Error("handoff did not include the follow-up and summary")
+	}
+	if err := e.RewindChat("c", 3); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(e.Conversation("c"), conv[:3]) || !reflect.DeepEqual(e.w.Chats["c"].Compact, summary) {
+		t.Error("rewind lost the background report, reply or summary before the follow-up")
+	}
+}
+
 func TestFailedColdRewindDoesNotSaveNullOnNextUnrelatedChange(t *testing.T) {
 	t.Parallel()
 	e, _ := storageEngine(t)
