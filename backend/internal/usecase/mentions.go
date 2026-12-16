@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -275,11 +276,17 @@ func scoreFile(query, rel string) (int, bool) {
 	return 3, len(rest) == 0
 }
 
+// Match the quoted file choices in mentions.ts before splitting on whitespace.
+var quotedChatFile = regexp.MustCompile(`(?:^|[\s\p{Z}])#"(?:[^"\\\n]|\\.)*"`)
+
 // mentionedSkills finds the skills the user's words name with "$name" and returns their instructions, so the employee
 // has them without having to read the files. A skill the employee does not have is left out.
 func mentionedSkills(text string, skills []skill) []string {
 	var out []string
 	seen := map[string]bool{}
+	if strings.Contains(text, `#"`) {
+		text = quotedChatFile.ReplaceAllString(text, " #file")
+	}
 	for _, word := range strings.Fields(text) {
 		name, ok := strings.CutPrefix(word, "$")
 		if !ok {

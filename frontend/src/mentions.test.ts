@@ -91,6 +91,15 @@ describe('saidParts', () => {
     expect(saidParts(text, people).map((p) => p.text).join('')).toBe(text)
   })
 
+  it('keeps names and skills inside file choices out of the recipients and chips', () => {
+    const files = ['src/@Ada.ts', 'docs/" @All $test notes.md', '@小貝/plan.txt']
+    const refs = fileChoices(files.map((path) => ({ path, dir: false }))).map((f) => f.text).join('')
+    const text = refs + '@小貝 $go'
+    expect(mentionedPeople(text, [ALL, ...people])).toEqual(['b'])
+    const parts = saidParts(text, [ALL, ...people]).filter((p) => p.kind)
+    expect(parts.map((p) => p.path ?? p.text)).toEqual([...files, '@小貝', '$go'])
+  })
+
   it('leaves prices, words running into a sign and unknown names alone', () => {
     expect(marked('花了 $100，a#b x$y @Bob a@Ada.com')).toEqual([])
   })

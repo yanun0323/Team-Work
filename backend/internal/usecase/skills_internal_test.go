@@ -85,6 +85,9 @@ func TestSkillsMarkedUserOnlyStayOutOfThePromptButAnswerToTheirName(t *testing.T
 	if got := mentionedSkills("請用 $release 發布", skills); len(got) != 1 || !strings.Contains(got[0], "Publish it.") {
 		t.Fatalf("$release = %q, want its instructions", got)
 	}
+	if got := mentionedSkills(`看 #"docs/\" $release notes.md" 再用 $guide`, skills); len(got) != 1 || !strings.Contains(got[0], "Set disable-model-invocation") {
+		t.Fatalf("skill names inside file references should not count: %q", got)
+	}
 	at := slices.IndexFunc(skills, func(s skill) bool { return s.name == "release" })
 	if got := skillsPrompt(skills[at : at+1]); got != "" {
 		t.Fatalf("prompt with only user-only skills = %q, want none", got)

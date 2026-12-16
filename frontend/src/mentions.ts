@@ -87,7 +87,8 @@ export function personChoices(query: string, people: Person[]): MentionChoice[] 
  * side, as in an email address (Chinese runs on with no space), and the longest first, so "@Ada Lovelace" is not also "@Ada".
  */
 export function mentionedPeople(text: string, people: Person[]): string[] {
-  return [...new Set(peopleAt(text, people).map((x) => x.id))]
+  if (!text.includes('@')) return []
+  return [...new Set(saidParts(text, people).flatMap((part) => part.id ? [part.id] : []))]
 }
 
 /** Where each "@name" of people is in a text, in order, as mentionedPeople counts them. */
@@ -134,7 +135,7 @@ function pathOf(word: string) {
  * letter only.
  */
 export function saidParts(text: string, people: Person[], signs: string = '@#$'): SaidPart[] {
-  const found: ({ at: number; end: number; kind: NonNullable<SaidPart['kind']> } & Pick<SaidPart, 'id'>)[] = signs.includes('@') ? peopleAt(text, people).map((x) => ({ ...x, kind: '@' as const })) : []
+  const found: ({ at: number; end: number; kind: NonNullable<SaidPart['kind']> } & Pick<SaidPart, 'id'>)[] = []
   const words = [signs.includes('#') && /#(?:"(?:[^"\\\n]|\\.)*"|[^\s#"，。；：！？、（）「」]+)/g, signs.includes('$') && /\$[A-Za-z][\w.:-]*/g].filter((x): x is RegExp => !!x)
   for (const re of words) {
     for (const m of text.matchAll(re)) {
@@ -143,6 +144,12 @@ export function saidParts(text: string, people: Person[], signs: string = '@#$')
       const at = m.index, end = at + word.length
       if (word.length < 2 || (at > 0 && !isSpace(text[at - 1])) || found.some((x) => at < x.end && end > x.at)) continue
       found.push({ at, end, kind: word[0] as Mention['kind'] })
+    }
+  }
+  // A path is one reference, even if a filename contains an employee's name or @All.
+  if (signs.includes('@')) {
+    for (const person of peopleAt(text, people)) {
+      if (!found.some((x) => person.at < x.end && person.end > x.at)) found.push({ ...person, kind: '@' })
     }
   }
   found.sort((a, b) => a.at - b.at)
@@ -170,7 +177,7 @@ export function fileChoices(files: FileInfo[]): MentionChoice[] {
 }
 
 function mentionText(path: string, complete: boolean) {
-  if (/[\s"\\]/.test(path)) {
+  if (/[\s#"\\，。；：！？、（）「」]/.test(path) || /[,.;:!?)\]]$/.test(path)) {
     const quoted = JSON.stringify(path)
     return complete ? `#${quoted} ` : `#${quoted.slice(0, -1)}`
   }
