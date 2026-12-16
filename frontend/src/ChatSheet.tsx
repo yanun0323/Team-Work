@@ -319,7 +319,8 @@ export function ChatSheet({ id: given, pick, teamId, crewOpen, onCrew, onFile, o
   // who a new chat is with: one, or with 多人對話 on, several, the first chairing
   const [picks, setPicks] = useState(() => [crew.find((r) => r.id === pick)?.id ?? lastChatReplica(w, teamId) ?? crew[0]?.id].filter((x): x is string => !!x))
   const [several, setSeveral] = useState(false)
-  const { text, setText, images, setImages } = useChatDraft(draftKey(chat?.id, teamId))
+  const composer = useChatDraft(draftKey(id, teamId))
+  const { text, setText, images, setImages, busy } = composer
   // a new company chat with "@" in it is with those it mentions, the first chairing, in place of the picks in the bar
   const tagged = chat || airport ? [] : mentionedPeople(text, crew.map((r) => ({ id: r.id, name: r.name }))).slice(0, MAX_CHAT_PEOPLE)
   const chosen = tagged.length ? tagged : picks
@@ -327,11 +328,10 @@ export function ChatSheet({ id: given, pick, teamId, crewOpen, onCrew, onFile, o
   // what a new chat needs may go while this is open; one under way says so when it fails
   const needs = usePrereqs(teamId, airport ? 'airportChats' : 'chats').filter((x) => !chat && x.blocks)
   const replica = w.replicas[chat?.replicaId ?? replicaId]
-  const [reading, setReading] = useState(false)
+  const [confirmEdit, setConfirmEdit] = useState<ChatMessage | null>(null)
   const [readFailed, setReadFailed] = useState(false)
   const [refused, setRefused] = useState(false)
   const box = useRef<HTMLTextAreaElement>(null)
-  const [sending, setSending] = useState(false)
   const [handingOff, setHandingOff] = useState(false)
   const [uncommitted, setUncommitted] = useState(false)
   // the question whose options are folded away; a new one, or another chat, opens again
@@ -421,7 +421,8 @@ export function ChatSheet({ id: given, pick, teamId, crewOpen, onCrew, onFile, o
   // "@" offers those in the chat first, then the company, who join when mentioned, while there is room
   const full = people.length >= MAX_CHAT_PEOPLE
   const inChat = (id: string) => people.some((x) => x.id === id)
-  const mentionable = airport ? [] : [...meeting ? [ALL] : [], ...[...crew.filter((r) => inChat(r.id)), ...crew.filter((r) => !full && !inChat(r.id))].map((r) => ({ id: r.id, name: r.name }))]
+  const candidates = airport ? [] : [...meeting ? [ALL] : [], ...crew.filter((r) => inChat(r.id)), ...crew.filter((r) => !inChat(r.id))]
+  const mentionable = full ? candidates.filter((r) => r.id === ALL.id || inChat(r.id)) : candidates
   const present = people.filter((x) => w.replicas[x.id])
   const mentionRow = (id: string) => id === ALL.id ? (
     <>
@@ -437,7 +438,9 @@ export function ChatSheet({ id: given, pick, teamId, crewOpen, onCrew, onFile, o
   // who "@" names in the user's notes, and whom a pass calls: anyone in the chat, with those who have left, and the company
   const named = [...meeting ? [ALL] : [], ...[...people, ...crew.filter((r) => !inChat(r.id))].map((x) => ({ id: x.id, name: x.name }))]
   const chair = people[0]?.id ?? replicaId
-  const mentionsIn = (words: string) => answerMentions(withAll(mentionedPeople(words, mentionable), people.slice(1).map((x) => x.id), chair), asker)
+  // Even when the menu is full, pasted or typed invitations must not be silently dropped.
+  const mentions = answerMentions(withAll(mentionedPeople(text.trim(), candidates), people.slice(1).map((x) => x.id), chair), asker)
+  const tooMany = people.length + mentions.filter((x) => !inChat(x)).length > MAX_CHAT_PEOPLE
   // who the message goes to as it is typed: those it mentions, or else the chair
   // who a sent message was for: those it mentions, or else who took it up, the chair of the time
   const sentTo = (i: number) => {
@@ -446,7 +449,7 @@ export function ChatSheet({ id: given, pick, teamId, crewOpen, onCrew, onFile, o
     const ids = m.length ? m : [took?.from === 'agent' && took.by ? took.by : chat!.replicaId]
     return ids.flatMap((id) => people.filter((x) => x.id === id))
   }
-  const sendingTo = airport ? [] : sendTo(mentionsIn(text), people.map((x) => x.id), chair).flatMap((id) => (w.replicas[id] ? [w.replicas[id]] : []))
+  const sendingTo = airport ? [] : sendTo(mentions, people.map((x) => x.id), chair).flatMap((id) => (w.replicas[id] ? [w.replicas[id]] : []))
   const guests = chat ? people.slice(1).flatMap((x) => (w.replicas[x.id] ? [w.replicas[x.id]] : [])) : []
   // each employee writes on their provider's colour; the airport staff on the plain note
   const colors = chat && !airport ? noteColors(w, chatModels(w, chat)) : {}
@@ -462,7 +465,7 @@ export function ChatSheet({ id: given, pick, teamId, crewOpen, onCrew, onFile, o
   const mindEffort = levels.includes(wantedEffort) ? wantedEffort : DEFAULT_EFFORT
   const drafted = !!text.trim() || images.length > 0
   // said while a reply is being written, it waits in the queue
-  const ready = drafted && !reading && !sending && !left && !!(chat || (airport ? pickedModel : replica)) && !blocked(needs)
+  const ready = drafted && !busy && !tooMany && !left && !!(chat || (airport ? pickedModel : replica)) && !blocked(needs)
   const changeMind = (model: string, effort: string) => {
     const level = effortsOf(w, model).includes(effort) ? effort : DEFAULT_EFFORT
     if (chat) act((x) => setChatMind(x, chat.id, model, level))
@@ -476,59 +479,51 @@ export function ChatSheet({ id: given, pick, teamId, crewOpen, onCrew, onFile, o
     if (!ready) return
     const words = text.trim()
     const attachments = splitAttachments(images)
-    const mentions = mentionsIn(words)
     pin()
-    if (chat) {
-      act((x) => sayInChat(x, chat.id, words, attachments.images, attachments.files, mentions))
-      setText('')
-      setImages([])
-      return
-    }
-    setSending(true)
-    const made = airport
-      ? await startAirportChat(act, { model: pickedModel, effort: mindEffort, text: words, ...attachments })
-      : await startChat(act, { teamId, replicaId, ...(chosen.length > 1 ? { guests: chosen.slice(1) } : {}), ...(mentions.length ? { mentions } : {}), text: words, ...attachments })
-    setSending(false)
-    if (made) {
+    const made = await composer.send(() => {
+      if (chat) return sayInChat(act, chat.id, words, attachments.images, attachments.files, mentions)
+      if (airport) return startAirportChat(act, { model: pickedModel, effort: mindEffort, text: words, ...attachments })
+      return startChat(act, { teamId, replicaId, ...(chosen.length > 1 ? { guests: chosen.slice(1) } : {}), ...(mentions.length ? { mentions } : {}), text: words, ...attachments })
+    })
+    if (made && box.current) {
       setStarted(made)
       onStarted?.(made.id)
-      setText('')
-      setImages([])
     }
   }
-  const attach = async (files: File[]) => {
-    if (reading) return
+  const attach = (files: File[]) => composer.attach(async () => {
     const { fit, refused } = attachable(files, MAX_ATTACHMENTS - images.length)
     setRefused(refused)
     setReadFailed(false)
-    setReading(true)
     try {
       const { added, refused: tooLarge } = await readAttachments(fit)
       if (tooLarge) setRefused(true)
       setImages((now) => [...now, ...added].slice(0, MAX_ATTACHMENTS))
     } catch { setReadFailed(true) }
-    finally { setReading(false) }
-  }
+  })
 
   // back to the box, after whatever is being written there, and out of the queue
-  const unqueue = (q: QueuedMessage) => {
+  const unqueue = async (q: QueuedMessage) => {
     if (!chat) return
-    act((x) => unqueueChat(x, chat.id, q.id))
-    setText((now) => [now.trim(), q.text].filter(Boolean).join('\n'))
-    setImages((now) => [...now, ...(q.images ?? []), ...(q.files ?? [])].slice(0, MAX_ATTACHMENTS))
-    setRefused(false)
-    box.current?.focus()
+    const merged = [...images, ...(q.images ?? []), ...(q.files ?? [])]
+    if (merged.length > MAX_ATTACHMENTS) return setRefused(true)
+    const next = { text: [text, q.text].filter(Boolean).join('\n'), images: merged }
+    if (await composer.take(next, () => unqueueChat(act, chat.id, q.id))) {
+      setRefused(false)
+      box.current?.focus()
+    }
   }
 
-  // back to the box, as it was when sent; what came after it is gone
-  const edit = (index: number) => {
+  const edit = async (index: number) => {
     if (!chat) return
-    const { text, images, files } = chat.messages[index]
-    act((x) => rewindChat(x, chat.id, index + (chat.history ? pages.start : 0), chat.history?.version))
-    setText(text)
-    setImages([...(images ?? []), ...(files ?? [])])
-    setRefused(false)
-    box.current?.focus()
+    const m = chat.messages[index]
+    if ((text || images.length) && confirmEdit !== m) return setConfirmEdit(m)
+    setConfirmEdit(null)
+    const next = { text: m.text, images: [...(m.images ?? []), ...(m.files ?? [])] }
+    const at = index + (chat.history ? pages.start : 0)
+    if (await composer.take(next, () => rewindChat(act, chat.id, at, chat.history?.version))) {
+      setRefused(false)
+      box.current?.focus()
+    }
   }
   const handOff = async (index: number, to: string) => {
     if (!chat) return
@@ -693,11 +688,13 @@ export function ChatSheet({ id: given, pick, teamId, crewOpen, onCrew, onFile, o
                     <time>{fmtClock(m.at)}</time>
                     {m.text && <CopyButton text={m.text} />}
                     {!left && (
-                      <button type="button" className="fx-chat-edit fx-hit" aria-label={tr('編輯這則訊息')} title={tr('編輯')} disabled={sending || reading || !pages.ready} onClick={() => edit(i)}>
-                        <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+                      <button type="button" className={confirmEdit === m ? 'fx-chat-act fx-hit' : 'fx-chat-edit fx-hit'}
+                        aria-label={confirmEdit === m ? tr('確定取代草稿') : tr('編輯這則訊息')} title={tr('編輯')} disabled={!!busy || !pages.ready}
+                        onBlur={() => setConfirmEdit(null)} onClick={(e) => { e.currentTarget.focus(); void edit(i) }}>
+                        {confirmEdit === m ? tr('確定取代草稿') : <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
                           <path d="M2.5 13.5l.6-3L10.6 3l2.4 2.4-7.5 7.5z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
                           <path d="M9 4.6l2.4 2.4" stroke="currentColor" strokeWidth="1.5" />
-                        </svg>
+                        </svg>}
                       </button>
                     )}
                     {handOffButton(i, true)}
@@ -739,7 +736,7 @@ export function ChatSheet({ id: given, pick, teamId, crewOpen, onCrew, onFile, o
       {!left && !writing && !!chat?.question?.options.length && (
         <AskBox to={askerFace} options={chat.question.options} folded={foldedAsk === askKey}
           onFold={() => setFoldedAsk(foldedAsk === askKey ? '' : askKey)}
-          onPick={(o) => act((x) => sayInChat(x, chat.id, o, [], [], answerMentions([], asker)))}
+          onPick={(o) => void sayInChat(act, chat.id, o, [], [], answerMentions([], asker))}
           onSkip={() => act((x) => skipChatQuestion(x, chat.id))} />
       )}
       {!left && !writing && chat?.change && (
@@ -761,15 +758,15 @@ export function ChatSheet({ id: given, pick, teamId, crewOpen, onCrew, onFile, o
               <span className="fx-room-queue-kind">{tr(q.steer ? '插話' : '排隊')}</span>
               <span className="fx-room-queue-text">{q.text || [...(q.images ?? []), ...(q.files ?? [])].map((f) => f.name).join(', ')}</span>
               {!q.steer && (
-                <button type="button" className="fx-tool fx-tool-text fx-hit" onClick={() => act((x) => steerChat(x, chat.id, q.id))}>{tr('插話')}</button>
+                <button type="button" className="fx-tool fx-tool-text fx-hit" disabled={busy === 'take'} onClick={() => act((x) => steerChat(x, chat.id, q.id))}>{tr('插話')}</button>
               )}
-              <button type="button" className="fx-chat-edit fx-hit" aria-label={tr('編輯排隊的訊息')} title={tr('編輯')} disabled={reading} onClick={() => unqueue(q)}>
+              <button type="button" className="fx-chat-edit fx-hit" aria-label={tr('編輯排隊的訊息')} title={tr('編輯')} disabled={!!busy} onClick={() => void unqueue(q)}>
                 <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
                   <path d="M2.5 13.5l.6-3L10.6 3l2.4 2.4-7.5 7.5z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
                   <path d="M9 4.6l2.4 2.4" stroke="currentColor" strokeWidth="1.5" />
                 </svg>
               </button>
-              <button type="button" className="fx-chat-edit fx-hit" aria-label={tr('刪除排隊的訊息')} title={tr('刪除')} onClick={() => act((x) => unqueueChat(x, chat.id, q.id))}>
+              <button type="button" className="fx-chat-edit fx-hit" aria-label={tr('刪除排隊的訊息')} title={tr('刪除')} disabled={busy === 'take'} onClick={() => void unqueueChat(act, chat.id, q.id)}>
                 <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
                   <path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.8 9h6.4l.8-9" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
                 </svg>
@@ -778,10 +775,20 @@ export function ChatSheet({ id: given, pick, teamId, crewOpen, onCrew, onFile, o
           ))}
         </ol>
       )}
+      {composer.saved.length > 0 && (
+        <ul className="fx-room-queue">
+          {composer.saved.map((draft, i) => (
+            <li key={i}>
+              <span className="fx-room-queue-text">{draft.text || draft.images.map((f) => f.name).join(', ')}</span>
+              <button type="button" className="fx-chat-act fx-hit" disabled={!!busy} onClick={() => { composer.restore(i); box.current?.focus() }}>{tr('取回草稿')}</button>
+            </li>
+          ))}
+        </ul>
+      )}
       {left
         ? <p className="fx-d-muted">{tr('{name} 已經離開公司', { name })}</p>
         : (
-          <form className="fx-room-say" onSubmit={(e) => { e.preventDefault(); void send() }}
+          <form className="fx-room-say" inert={busy === 'take' || undefined} onSubmit={(e) => { e.preventDefault(); void send() }}
             onPaste={(e) => {
               // a screenshot comes in as a picture; text pastes as usual
               const files = [...e.clipboardData.files]
@@ -789,6 +796,8 @@ export function ChatSheet({ id: given, pick, teamId, crewOpen, onCrew, onFile, o
               e.preventDefault()
               void attach(files)
             }}>
+            {tooMany && <p className="fx-room-warn fx-room-say-wide" role="alert">{tr('一個對話最多 6 位員工')}</p>}
+            {busy === 'send' && <span role="status" className="fx-room-queue-text">{tr('送出中…')}</span>}
             {refused && <p className="fx-room-warn fx-room-say-wide" role="status">{tr('附件每個最大 25MB，最多 6 個')}</p>}
             {readFailed && <p className="fx-room-warn fx-room-say-wide" role="alert">{tr('讀取附件失敗，請重試')}</p>}
             {/* one card: what goes with the message, the text, then a bar with the attach button, what an airport chat runs on and the send button */}
@@ -817,7 +826,7 @@ export function ChatSheet({ id: given, pick, teamId, crewOpen, onCrew, onFile, o
               <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
                 <path d="M13 7.5 8 12.5a3 3 0 0 1-4.3-4.2l5.4-5.4a2 2 0 0 1 2.9 2.8l-5.4 5.4a1 1 0 0 1-1.4-1.4L10 5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
-              <input type="file" disabled={reading} multiple className="fx-sr" aria-label={tr('加入附件')}
+              <input type="file" disabled={composer.uploading} multiple className="fx-sr" aria-label={tr('加入附件')}
                 onChange={(e) => { void attach([...(e.target.files ?? [])]); e.target.value = '' }} />
             </label>
             {airport && <MindPicks model={mindModel} effort={mindEffort} levels={levels} disabled={writing} onChange={changeMind} />}

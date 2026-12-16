@@ -60,20 +60,38 @@ function simulate<T>(act: (fn: (w: World) => void) => void, fn: (w: World) => T)
 
 // ---------- chats ----------
 
-export const sayInChat = pick('sayInChat', (_w: World, id: string, text: string, images: Attachment[] = [], files: Attachment[] = [], mentions: string[] = []) => fire_('POST', `/chats/${id}/say`, { text, images, files, mentions }))
+type ChatAct = (fn: (w: World) => void) => void
+
+// A 204 response has no body. Return a positive acknowledgement so the draft can distinguish it from failure.
+export function sayInChat(act: ChatAct, id: string, text: string, images: Attachment[] = [], files: Attachment[] = [], mentions: string[] = []) {
+  return attempt(async () => {
+    if (MOCK) act((w) => sim.sayInChat(w, id, text, images, files, mentions))
+    else await request('POST', `/chats/${id}/say`, { text, images, files, mentions })
+    return true
+  })
+}
 export const setChatChair = pick('setChatChair', (_w: World, id: string, replicaId: string) => fire_('PATCH', `/chats/${id}/chair`, { replicaId }))
 export const setChatMind = pick('setChatMind', (_w: World, id: string, model: string, effort: string) => fire_('PATCH', `/chats/${id}/mind`, { model, effort }))
 export const renameChat = pick('renameChat', (_w: World, id: string, title: string) => fire_('PATCH', `/chats/${id}/title`, { title }))
 export const pinChat = pick('pinChat', (_w: World, id: string, pinned: boolean) => fire_('PATCH', `/chats/${id}/pin`, { pinned }))
-export function rewindChat(w: World, id: string, index: number, version?: string) {
-  if (MOCK) return sim.rewindChat(w, id, index)
-  fire_('POST', `/chats/${id}/rewind`, { index, version })
+export function rewindChat(act: ChatAct, id: string, index: number, version?: string) {
+  return attempt(async () => {
+    if (MOCK) act((w) => sim.rewindChat(w, id, index))
+    else await request('POST', `/chats/${id}/rewind`, { index, version })
+    return true
+  })
 }
 export const resolveChatChange = pick('resolveChatChange', (_w: World, id: string, approve: boolean) => fire_('POST', `/chats/${id}/change`, { approve }))
 export const retryChat = pick('retryChat', (_w: World, id: string) => fire_('POST', `/chats/${id}/retry`))
 export const stopChat = pick('stopChat', (_w: World, id: string) => fire_('POST', `/chats/${id}/stop`))
 export const steerChat = pick('steerChat', (_w: World, id: string, queued: string) => fire_('POST', `/chats/${id}/queue/${queued}/steer`))
-export const unqueueChat = pick('unqueueChat', (_w: World, id: string, queued: string) => fire_('DELETE', `/chats/${id}/queue/${queued}`))
+export function unqueueChat(act: ChatAct, id: string, queued: string) {
+  return attempt(async () => {
+    if (MOCK) act((w) => sim.unqueueChat(w, id, queued))
+    else await request('DELETE', `/chats/${id}/queue/${queued}`)
+    return true
+  })
+}
 // A visitor only looks: unread marks are left for the island's own user (the island ignores them from visitors too).
 // A ghost company's chat is the user's own reading, though: it is kept read on this computer, and said so to the
 // company's computer, which clears its own mark only for a computer it lets operate there.
@@ -90,22 +108,12 @@ export const skipChatQuestion = pick('skipChatQuestion', (_w: World, id: string)
 export const deleteChat = pick('deleteChat', (_w: World, id: string) => fire_('DELETE', `/chats/${id}`))
 
 /** Starts a chat with its first message. Its sheet waits for this, to go on as that chat. */
-export function startChat(act: (fn: (w: World) => void) => void, input: sim.NewChat): Promise<Chat | undefined> {
-  if (MOCK) {
-    let made: Chat | undefined
-    act((w) => { made = JSON.parse(JSON.stringify(sim.createChat(w, input))) as Chat })
-    return Promise.resolve(made)
-  }
-  return attempt(() => request<Chat>('POST', '/chats?chats=paged', input))
+export function startChat(act: ChatAct, input: sim.NewChat): Promise<Chat | undefined> {
+  return attempt(() => MOCK ? simulate(act, (w) => sim.createChat(w, input)) : request<Chat>('POST', '/chats?chats=paged', input))
 }
 
-export function startAirportChat(act: (fn: (w: World) => void) => void, input: sim.NewAirportChat): Promise<Chat | undefined> {
-  if (MOCK) {
-    let made: Chat | undefined
-    act((w) => { made = JSON.parse(JSON.stringify(sim.createAirportChat(w, input))) as Chat })
-    return Promise.resolve(made)
-  }
-  return attempt(() => request<Chat>('POST', '/airport/chats?chats=paged', input))
+export function startAirportChat(act: ChatAct, input: sim.NewAirportChat): Promise<Chat | undefined> {
+  return attempt(() => MOCK ? simulate(act, (w) => sim.createAirportChat(w, input)) : request<Chat>('POST', '/airport/chats?chats=paged', input))
 }
 
 /** Copies a chat up to a message, for an employee of the company to go on with. The answer can arrive ahead of the change to the world, and the copy opens at once. */
