@@ -39,7 +39,7 @@ export function DeskButton({ away, open = false, buttonRef, onClick }: { away: b
   )
 }
 
-/** What the drawer shows: the list, or one chat (`newChat` until it is sent). */
+/** What the drawer shows: the list, a chat started here (`newChat`), or a saved chat. */
 export type View = { kind: 'list' } | { kind: 'newChat' } | { kind: 'chat'; id: string }
 const LIST: View = { kind: 'list' }
 
@@ -71,6 +71,8 @@ export function DeskDrawer({ leaving, onGone }: {
   const page = useRef<HTMLDivElement>(null)
   const [first] = useState(() => deskStart(useStore.getState().world, usePrefs.getState().defaultDeskPage))
   const [view, setView] = useState<View>(first.view)
+  // Sending keeps the same newChat page; pressing + again needs a fresh ChatSheet.
+  const [newChatKey, setNewChatKey] = useState(0)
   // a new chat, once sent: kept as that chat, though it stays on screen as it was
   const [made, setMade] = useState<string | null>(null)
   const sheets = useSheets(first.sheets)
@@ -80,6 +82,7 @@ export function DeskDrawer({ leaving, onGone }: {
   const turn = (next: View) => {
     back(-1, false)
     setMade(null)
+    if (next.kind === 'newChat') setNewChatKey((key) => key + 1)
     setView(next)
   }
   const w = useStore((s) => s.world)
@@ -100,7 +103,7 @@ export function DeskDrawer({ leaving, onGone }: {
   useMapClickSheets(sheets, leaving)
   // the list, on opening and on coming back to it: the focus goes to the first thing that can be done there (a chat takes
   // it into its own box)
-  const viewKey = pageOf(view)
+  const viewKey = view.kind === 'newChat' ? newChatKey : pageOf(view)
   useEffect(() => {
     if (view.kind === 'list') page.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus({ preventScroll: true })
   }, [viewKey])

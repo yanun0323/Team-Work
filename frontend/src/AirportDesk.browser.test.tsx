@@ -3,10 +3,12 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { userEvent } from 'vitest/browser'
 import './fusion.css'
 import { DeskDrawer } from './AirportDesk'
 import { putAwaySheets } from './Drawer'
 import { emptyWorld } from './core/backend'
+import { seedWorld } from './core/data/seed'
 import { AIRPORT_STAFF_LOOK } from './core/domain/sim'
 import { useStore } from './core/store'
 import { DEFAULT_PREFS, usePrefs } from './prefs'
@@ -99,6 +101,23 @@ it('starts a new chat in place of the one on screen from the plus before the clo
   // already a new one: only the clock, to go back to one of the chats
   expect(desk().querySelector('.fx-tools button[aria-label="新對話"]')).toBeNull()
   expect(desk().querySelector('.fx-tools button[aria-label="對話紀錄"]')).not.toBeNull()
+})
+
+it('starts another chat from the plus right after sending the first message, keeping the original in history', async () => {
+  useStore.setState({ world: seedWorld() })
+  usePrefs.setState({ defaultDeskPage: 'new' })
+  await open()
+  await act(async () => { await userEvent.fill(desk().querySelector('textarea')!, '查詢航班') })
+  await act(async () => desk().querySelector<HTMLButtonElement>('.fx-room-send')!.click())
+  expect(desk().querySelector('.fx-room-log')?.textContent).toContain('查詢航班')
+  await act(async () => desk().querySelector<HTMLButtonElement>('button[aria-label="新對話"]')!.click())
+  expect(desk().querySelector('.fx-room-new')?.textContent).toBe('新對話')
+  expect(desk().querySelector('.fx-room-log')?.textContent).not.toContain('查詢航班')
+  expect(document.activeElement).toBe(desk().querySelector('textarea'))
+  await act(async () => desk().querySelector<HTMLButtonElement>('button[aria-label="對話紀錄"]')!.click())
+  const original = [...document.querySelectorAll<HTMLButtonElement>('.fx-handoff-menu [role="menuitem"]')].find((x) => x.textContent === '查詢航班')!
+  await act(async () => original.click())
+  expect(desk().querySelector('.fx-room-log')?.textContent).toContain('查詢航班')
 })
 
 it('picks the model by provider and then its thinking level from the bar of the box', async () => {
