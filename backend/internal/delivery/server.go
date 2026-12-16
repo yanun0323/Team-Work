@@ -1146,7 +1146,7 @@ func (s *Server) unqueueChat(c echo.Context) error {
 }
 
 func (s *Server) readChat(c echo.Context) error {
-	return done(c, s.engine.ReadChat(c.Param("id")))
+	return done(c, s.engine.ReadChat(c.Param("id"), c.QueryParam("version")))
 }
 
 func (s *Server) skipChatQuestion(c echo.Context) error {

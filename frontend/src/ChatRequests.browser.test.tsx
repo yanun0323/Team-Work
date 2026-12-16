@@ -45,8 +45,8 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 const noop = () => {}
-const show = async (current = id, teamId = '') => act(async () => root.render(
-  <ChatSheet key={current} id={current || undefined} teamId={teamId} title={createRef()} tid="chat" crewOpen={false} image={null} chat={null} made={null}
+const show = async (current = id, teamId = '', inactive = false) => act(async () => root.render(
+  <ChatSheet key={current} inactive={inactive} id={current || undefined} teamId={teamId} title={createRef()} tid="chat" crewOpen={false} image={null} chat={null} made={null}
     onCrew={noop} onFile={noop} onSkill={noop} onImage={noop} onHandOff={noop} onOpenChat={noop}
     onOpenMade={noop} onProvider={noop} onGoneChat={noop} />,
 ))
@@ -172,4 +172,38 @@ it('rejects a meeting over capacity before sending, including multiple invitatio
   expect(button('發送').disabled).toBe(true)
   expect(box.textContent).toContain('最多 6 位員工')
   expect(held).toHaveLength(0)
+})
+
+it('keeps a covered chat unread until it is in front again', async () => {
+  vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+  useStore.getState().act((w) => { w.chats[id].unread = true })
+  await show(id, '', true)
+  expect(held).toHaveLength(0)
+  await show()
+  expect(held.map((x) => x.path)).toEqual([`/api/v1/chats/${id}/read`])
+  await reply(204)
+})
+
+it('only acknowledges a visible, loaded version at the bottom, not a failed page or a background tab', async () => {
+  const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+  const messages = Array.from({ length: 30 }, (_, i) => ({ at: i, from: 'agent', text: `reply ${i}` }))
+  const history = (version: string) => ({ version, count: messages.length, changedFrom: 0, preview: '', sortAt: 0 })
+  useStore.getState().act((w) => { Object.assign(w.chats[id], { unread: true, history: history('a'), messages: [] }) })
+  await show()
+  expect(held).toHaveLength(1)
+  await reply(503)
+  expect(held).toHaveLength(0)
+  await click('重試')
+  focus.mockReturnValue(false)
+  await reply(200, { version: 'a', messages, total: 30, start: 0 })
+  expect(held).toHaveLength(0)
+  const log = box.querySelector<HTMLElement>('.fx-room-log')!
+  const scroll = (top: number) => act(async () => { log.scrollTop = top; log.dispatchEvent(new Event('scroll')) })
+  await scroll(0)
+  focus.mockReturnValue(true)
+  await act(async () => { window.dispatchEvent(new Event('focus')) })
+  expect(held).toHaveLength(0)
+  await scroll(log.scrollHeight)
+  expect(held.map((x) => x.path)).toEqual([`/api/v1/chats/${id}/read?version=a`])
+  await reply(204)
 })

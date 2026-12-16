@@ -97,12 +97,16 @@ export function unqueueChat(act: ChatAct, id: string, queued: string) {
 // company's computer, which clears its own mark only for a computer it lets operate there.
 export const readChat = pick('readChat', (w: World, id: string) => {
   const island = remoteIsland()
-  if (!island) return fire_('POST', `/chats/${id}/read`)
   const chat = w.chats[id]
-  if (!island.ghost || !chat) return
-  markSeen(island.id, chat)
-  chat.unread = false
-  fire_('POST', `/chats/${id}/read?mine=1`)
+  const query = new URLSearchParams()
+  if (island) {
+    if (!island.ghost || !chat) return
+    markSeen(island.id, chat)
+    chat.unread = false
+    query.set('mine', '1')
+  }
+  if (chat?.history?.version) query.set('version', chat.history.version)
+  fire_('POST', `/chats/${id}/read${query.size ? `?${query}` : ''}`)
 })
 export const skipChatQuestion = pick('skipChatQuestion', (_w: World, id: string) => fire_('POST', `/chats/${id}/question/skip`))
 export const deleteChat = pick('deleteChat', (_w: World, id: string) => fire_('DELETE', `/chats/${id}`))

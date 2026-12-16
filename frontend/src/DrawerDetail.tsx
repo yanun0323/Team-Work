@@ -194,7 +194,7 @@ export function Detail({ item, teamId, depth, covered, above, leaving, onGone, o
           {item.kind === 'copyHome' && <CopyHomeSheet id={item.id} title={title} tid={id} />}
           {item.kind === 'blueprintDelete' && <BlueprintDelete id={item.id} teamId={teamId} title={title} tid={id} onDone={onClear} />}
           {(item.kind === 'chat' || item.kind === 'newChat') && (
-            <ChatSheet id={item.kind === 'chat' ? item.id : undefined} pick={item.kind === 'newChat' ? item.with : undefined} teamId={teamId} title={title} tid={id}
+            <ChatSheet inactive={covered || leaving} id={item.kind === 'chat' ? item.id : undefined} pick={item.kind === 'newChat' ? item.with : undefined} teamId={teamId} title={title} tid={id}
               crewOpen={above?.kind === 'crew'} onCrew={(x) => onPush({ kind: 'crew', id: x })}
               onFile={(path) => onPush({ kind: 'file', path })} onSkill={(chat, name) => onPush({ kind: 'skill', chat, name })}
               image={above?.kind === 'image' ? above.key : null} onImage={(key, image, chat) => (above?.kind === 'image' && onSwap ? onSwap : onPush)({ kind: 'image', key, image, chat })}

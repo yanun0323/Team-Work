@@ -29,7 +29,7 @@ func TestChatMessagePagesHTTP(t *testing.T) {
 		t.Fatal(err)
 	}
 	initial.Close()
-	c := model.Chat{ID: "c", Messages: []model.ChatMessage{}}
+	c := model.Chat{ID: "c", Unread: true, Messages: []model.ChatMessage{}}
 	for i := 0; i < 201; i++ {
 		c.Messages = append(c.Messages, model.ChatMessage{From: "user", Text: fmt.Sprint(i)})
 	}
@@ -53,6 +53,17 @@ func TestChatMessagePagesHTTP(t *testing.T) {
 		t.Fatal("summary has messages")
 	}
 	version := chat["history"].(map[string]any)["version"].(string)
+	for _, seen := range []string{"older", version} {
+		status, _ = send(t, "POST", srv.URL+"/api/v1/chats/c/read?version="+seen, "", "Origin", origin)
+		if status != 204 {
+			t.Fatalf("read: %d", status)
+		}
+		_, world := send(t, "GET", srv.URL+"/api/v1/world?chats=paged", "")
+		unread, _ := world["chats"].(map[string]any)["c"].(map[string]any)["unread"].(bool)
+		if unread != (seen != version) {
+			t.Fatalf("read version %q, current %q: unread = %v", seen, version, unread)
+		}
+	}
 	conn, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(srv.URL, "http")+"/api/v1/events?chats=paged", http.Header{"Origin": []string{origin}})
 	if err != nil {
 		t.Fatal(err)

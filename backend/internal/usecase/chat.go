@@ -513,11 +513,15 @@ func (e *Engine) RetryChat(id string) error {
 }
 
 // ReadChat records that the user has seen what the employee said.
-func (e *Engine) ReadChat(id string) error {
+func (e *Engine) ReadChat(id string, version ...string) error {
 	return e.do(func() error {
 		c := e.w.Chats[id]
 		if c == nil {
 			return model.Errorf(model.CodeNotFound, "找不到對話")
+		}
+		// A newer reply may have arrived while the acknowledgement was in flight.
+		if len(version) > 0 && version[0] != "" && e.chatSummary(c).History.Version != version[0] {
+			return nil
 		}
 		c.Unread = false
 		return nil

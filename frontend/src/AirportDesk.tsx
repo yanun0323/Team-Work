@@ -118,7 +118,7 @@ export function DeskDrawer({ leaving, onGone }: {
           {view.kind === 'list'
             ? <Chats teamId="" open={null} onOpen={(x: Item) => turn(x.kind === 'chat' ? { kind: 'chat', id: x.id } : { kind: 'newChat' })} />
             : (
-              <ChatSheet id={view.kind === 'chat' ? view.id : undefined} teamId="" title={title} tid="fx-desk-chat"
+              <ChatSheet inactive={top >= 0 || leaving} id={view.kind === 'chat' ? view.id : undefined} teamId="" title={title} tid="fx-desk-chat"
                 onBack={() => turn(LIST)} onPickChat={(x) => turn({ kind: 'chat', id: x })}
                 onNewChat={() => turn({ kind: 'newChat' })} onStarted={setMade}
                 crewOpen={shown?.kind === 'crew'} onCrew={(x) => push({ kind: 'crew', id: x })}

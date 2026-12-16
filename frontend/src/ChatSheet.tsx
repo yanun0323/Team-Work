@@ -269,7 +269,9 @@ export function HandoffLine({ handoff: h, to, gone, open, onOpen }: { handoff: C
   )
 }
 
-export function ChatSheet({ id: given, pick, teamId, crewOpen, onCrew, onFile, onSkill, image, onImage, onHandOff, chat: chatOpen, onOpenChat, made: madeOpen, onOpenMade, onProvider, onGoneChat, onBack, onPickChat, onNewChat, onStarted, ...h }: Head & {
+export function ChatSheet({ id: given, pick, teamId, crewOpen, onCrew, onFile, onSkill, image, onImage, onHandOff, chat: chatOpen, onOpenChat, made: madeOpen, onOpenMade, onProvider, onGoneChat, onBack, onPickChat, onNewChat, onStarted, inactive, ...h }: Head & {
+  /** A sheet covered by another or on its way out cannot acknowledge a reply. */
+  inactive?: boolean
   /** The chat to open; none starts a new one. */
   id?: string
   /** Who a new one starts with, picked in its bar, when they can work here; else whoever the last chat here was with. */
@@ -370,15 +372,29 @@ export function ChatSheet({ id: given, pick, teamId, crewOpen, onCrew, onFile, o
   if (written.current.id !== id || (!live && shown >= told)) written.current = { id, text: '', by: undefined, told }
   else if (live) written.current = { id, text: live, by: chat?.speaker, told }
   const ending = !live && written.current.text && told > written.current.told ? written.current : null
-  const readId = chat?.unread ? chat.id : undefined
-  const said = chat?.history?.count ?? chat?.messages.length
+  const readId = chat?.unread && pages.ready && length && atBottom && !inactive ? chat.id : undefined
+  const readVersion = chat?.history?.version
   const openId = chat?.id
   useEffect(() => (openId ? watchChat(openId) : undefined), [openId])
   // a fresh sheet: straight to the box, to write (the sheet leaves the title alone then)
   useEffect(() => box.current?.focus({ preventScroll: true }), [])
   useEffect(() => {
-    if (readId) act((x) => readChat(x, readId))
-  }, [act, readId, said])
+    if (!readId) return
+    const acknowledge = () => {
+      const el = log.current
+      if (document.hidden || !document.hasFocus() || !el?.clientHeight || el.scrollHeight - el.scrollTop - el.clientHeight >= 24) return
+      act((x) => {
+        if (x.chats[readId]?.unread && x.chats[readId].history?.version === readVersion) readChat(x, readId)
+      })
+    }
+    acknowledge()
+    window.addEventListener('focus', acknowledge)
+    document.addEventListener('visibilitychange', acknowledge)
+    return () => {
+      window.removeEventListener('focus', acknowledge)
+      document.removeEventListener('visibilitychange', acknowledge)
+    }
+  }, [act, readId, readVersion, length, log])
 
   useEffect(() => {
     if (given || airport) return
