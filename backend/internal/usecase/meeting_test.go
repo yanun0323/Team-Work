@@ -37,7 +37,12 @@ func TestMeetingSkillComesFromWhoeverHasIt(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte("---\nname: tdd\ndescription: d\n---\n先寫測試"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	r := newRig(t, func(model.ModelRequest) (model.ModelReply, error) { return say("好"), nil })
+	r := newRig(t, func(req model.ModelRequest) (model.ModelReply, error) {
+		if strings.Contains(wordsOf(req.Messages), "Review the now shared") {
+			return say("MEETING_DONE"), nil
+		}
+		return say("好"), nil
+	})
 	bp, err := r.e.CreateBlueprint(model.Blueprint{Name: "Tester", Skills: []model.SkillPack{{Source: &model.BlueprintSource{Kind: "local", Path: root}}}})
 	if err != nil {
 		t.Fatal(err)
@@ -53,7 +58,8 @@ func TestMeetingSkillComesFromWhoeverHasIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.wait("both", chatDone(c.ID))
-	if len(r.fake.seen) != 2 {
+	// Both independent replies and the decision use the same expansion.
+	if len(r.fake.seen) != 3 {
 		t.Fatalf("%d replies", len(r.fake.seen))
 	}
 	for i, req := range r.fake.seen {
@@ -86,7 +92,7 @@ func TestMeetingRepliesInTurn(t *testing.T) {
 	bea, cy := hire("Bea"), hire("Cy")
 	beaID = bea.ID
 
-	c, err := r.e.CreateChat(usecase.NewChat{TeamID: r.team.ID, ReplicaID: r.owner.ID, Guests: []string{bea.ID, cy.ID}, Text: "@All 大家怎麼看", Mentions: []string{bea.ID, cy.ID, r.owner.ID}})
+	c, err := r.e.CreateChat(usecase.NewChat{TeamID: r.team.ID, ReplicaID: r.owner.ID, Guests: []string{bea.ID, cy.ID}, Text: "@All 依序回答，大家怎麼看", Mentions: []string{bea.ID, cy.ID, r.owner.ID}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -321,6 +327,9 @@ func TestMeetingGoesOnAfterARestart(t *testing.T) {
 			<-release
 			return model.ModelReply{}, context.Canceled // as a provider does when the server stops
 		}
+		if strings.Contains(wordsOf(req.Messages), "Review the now shared") {
+			return say("MEETING_DONE"), nil
+		}
 		name, _, _ := strings.Cut(strings.SplitN(req.System+"you are Ada.", "you are ", 2)[1], ".")
 		return say(name + " 的意見"), nil
 	})
@@ -421,12 +430,12 @@ func TestMeetingNoteStaysWhereItWasSent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := r.e.CreateChat(usecase.NewChat{TeamID: r.team.ID, ReplicaID: r.owner.ID, Guests: []string{bea.ID}, Text: "@All 第一輪", Mentions: []string{bea.ID, r.owner.ID}})
+	c, err := r.e.CreateChat(usecase.NewChat{TeamID: r.team.ID, ReplicaID: r.owner.ID, Guests: []string{bea.ID}, Text: "@All 依序回答第一輪", Mentions: []string{bea.ID, r.owner.ID}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	r.wait("first round", chatDone(c.ID))
-	if err := r.e.SayInChatTo(c.ID, "@All 第二輪", nil, nil, []string{bea.ID, r.owner.ID}); err != nil {
+	if err := r.e.SayInChatTo(c.ID, "@All 依序回答第二輪", nil, nil, []string{bea.ID, r.owner.ID}); err != nil {
 		t.Fatal(err)
 	}
 	r.wait("second round", func(w *model.World) bool { return w.Chats[c.ID].ReplyAt == nil && len(w.Chats[c.ID].Messages) == 6 })
@@ -537,7 +546,7 @@ func TestInvitingEmployeesPreservesRequestPrefix(t *testing.T) {
 			t.Fatal("previous answer changed")
 		}
 	}
-	if err := r.e.SayInChatTo(c.ID, "加入 Bea", nil, nil, []string{bea, ada}); err != nil {
+	if err := r.e.SayInChatTo(c.ID, "依序回答，加入 Bea", nil, nil, []string{bea, ada}); err != nil {
 		t.Fatal(err)
 	}
 	two := last()

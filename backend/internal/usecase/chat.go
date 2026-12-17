@@ -232,6 +232,14 @@ func (e *Engine) SteerChat(id, queuedID string) error {
 		q := c.Queue[at]
 		q.Steer = true
 		rest := slices.Delete(slices.Clone(c.Queue), at, at+1)
+		// Never inject a new question into one participant's snapshot.
+		if conv := e.w.Conversations[id]; c.ReplyAt != nil && len(conv) > 0 && (conv[len(conv)-1].Poll != 0 || conv[len(conv)-1].Review) {
+			if err := e.beginRound(c, q.Text, q.Images, q.Files, q.Mentions); err != nil {
+				return err
+			}
+			c.Queue = rest
+			return nil
+		}
 		if c.ReplyAt == nil {
 			if err := e.loadConversation(c.ID); err != nil {
 				return err
@@ -405,18 +413,27 @@ func (e *Engine) HandOffChat(id string, index int, replicaID string, version ...
 		// the copy may read only its own attachments and command output, so what the model was told has to point there
 		from, to := e.attachmentRoot(c.ID), e.attachmentRoot(fork.ID)
 		fromOut, toOut := e.outputRoot(c.ID), e.outputRoot(fork.ID)
-		if err := os.CopyFS(toOut, os.DirFS(fromOut)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		copied := clone(conv[:end])
+		if c.Compact != nil && end >= c.Compact.Upto && (len(c.Guests) == 0 || c.Compact.Public) {
+			fork.Compact = clone(c.Compact)
+			fork.Compact.Summary = strings.ReplaceAll(strings.ReplaceAll(c.Compact.Summary, from, to), fromOut, toOut)
+		}
+		if len(c.Guests) > 0 {
+			if fork.Compact != nil {
+				fork.Compact.Upto = len(publishedHistory(copied[:fork.Compact.Upto], replicaID))
+			}
+			copied = publishedHistory(copied, replicaID)
+			if err := copyMeetingOutputs(fromOut, toOut, copied); err != nil {
+				return err
+			}
+		} else if err := os.CopyFS(toOut, os.DirFS(fromOut)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
-		copied := clone(conv[:end])
 		for _, m := range copied {
 			for i := range m.Content {
 				m.Content[i].Text = strings.ReplaceAll(strings.ReplaceAll(m.Content[i].Text, from, to), fromOut, toOut)
 				m.Content[i].Args = bytes.ReplaceAll(bytes.ReplaceAll(m.Content[i].Args, []byte(from), []byte(to)), []byte(fromOut), []byte(toOut))
 			}
-		}
-		if c.Compact != nil && end >= c.Compact.Upto {
-			fork.Compact = &model.ChatCompact{Upto: c.Compact.Upto, Summary: strings.ReplaceAll(strings.ReplaceAll(c.Compact.Summary, from, to), fromOut, toOut)}
 		}
 		fork.Context = tokensOf(chatView(copied, fork.Compact))
 		e.w.Chats[fork.ID] = fork
@@ -707,7 +724,15 @@ func (e *Engine) chatSpec(c *model.Chat, speaker string) (agentSpec, error) {
 func chatHandoffRule(c *model.Chat) string {
 	// a chat handed to the same employee it had changed hands nowhere
 	var handoffs []model.ChatHandoff
+	before := 0
 	for i, h := range c.Handoffs {
+		end := min(h.Before, len(c.Messages))
+		if end > before && slices.ContainsFunc(c.Messages[before:end], func(m model.ChatMessage) bool {
+			return m.From == "agent" && m.By != "" && m.By != h.ReplicaID
+		}) {
+			return "This chat was handed over from a meeting. Earlier replies may be by different employees; names in brackets identify their authors. Continue as yourself.\n"
+		}
+		before = end
 		next := c.ReplicaID
 		if i+1 < len(c.Handoffs) {
 			next = c.Handoffs[i+1].ReplicaID
@@ -845,6 +870,8 @@ type chatRun struct {
 	// note is what changes from round to round in a meeting, put at the end of the user's latest words
 	note    string
 	meeting bool
+	poll    int // public snapshot through the user question; zero outside independent answers
+	review  bool
 	session string
 	names   map[string]string
 }
@@ -892,9 +919,30 @@ func (e *Engine) launchChat(c *model.Chat, speaker string, spec agentSpec) {
 		chair, chairRoom = s, e.windowOf(s.model)
 	}
 	names := e.chatNames(c)
-	go e.runChat(ctx, chatRun{r: r, id: c.ID, spec: spec, conv: slices.Clone(e.w.Conversations[c.ID]), folder: folder, team: c.TeamID, said: said, peers: peers, context: c.Context, compact: clone(c.Compact), memory: !c.AtAirport(),
+	conv := slices.Clone(e.w.Conversations[c.ID])
+	if len(c.Guests) > 0 && c.Compact != nil && !c.Compact.Public {
+		// Legacy and solo summaries may include private tools. Rebuild from the original log.
+		c.Compact = nil
+	}
+	note := chatNote(e.w.Language, e.roundNote(c, speaker))
+	poll, review := 0, false
+	if len(c.Guests) > 0 && len(conv) > 0 {
+		last := conv[len(conv)-1]
+		poll, review = last.Poll, last.Review
+		if poll != 0 {
+			note = chatNote(e.w.Language, independentNote)
+		} else if review {
+			for i := len(conv) - 1; i >= 0 && conv[i].Review; i-- {
+				if v := conv[i].Notes[speaker]; v != "" {
+					note = v
+					break
+				}
+			}
+		}
+	}
+	go e.runChat(ctx, chatRun{r: r, id: c.ID, spec: spec, conv: conv, folder: folder, team: c.TeamID, said: said, peers: peers, context: c.Context, compact: clone(c.Compact), memory: !c.AtAirport(),
 		models: models, room: room, compactAt: at, chair: chair, chairRoom: chairRoom,
-		meeting: len(c.Guests) > 0, speaker: speaker, actor: speaker == roundActor(c), actorName: names[roundActor(c)], note: chatNote(e.w.Language, e.roundNote(c, speaker)), session: session, names: names})
+		meeting: len(c.Guests) > 0, speaker: speaker, actor: speaker == roundActor(c), actorName: names[roundActor(c)], note: note, poll: poll, review: review, session: session, names: names})
 }
 
 // applyChat changes a chat for a run, unless the run was stopped or replaced meanwhile.
@@ -1088,6 +1136,9 @@ func (e *Engine) runChat(ctx context.Context, in chatRun) {
 			}
 			if c := e.w.Chats[in.id]; c != nil {
 				c.ReplyAt, c.Compacting = nil, false
+				if finished && !stopped && in.poll != 0 {
+					e.reviewPoll(c, in)
+				}
 				if finished && pass.to != "" && len(c.Queue) == 0 {
 					c.Next = []string{pass.to}
 				}
@@ -1151,7 +1202,9 @@ func (e *Engine) runChat(ctx context.Context, in chatRun) {
 		}
 	}
 	var i int
-	if in.meeting {
+	if in.poll != 0 {
+		i = pinPollNote(in.conv, in.speaker, in.note)
+	} else if in.meeting {
 		in.conv, i = pinMeetingNote(in.conv, in.speaker, in.note)
 	} else {
 		i = pinNote(in.conv, in.speaker, in.note)
@@ -1192,10 +1245,25 @@ func (e *Engine) runChat(ctx context.Context, in chatRun) {
 			c.Messages = append(c.Messages, model.ChatMessage{At: e.w.Now, From: "tool", Text: text, By: in.speaker})
 		})
 	}
-	servers := e.mcpTools(ctx, in.spec.allowed, notice)
-	list = append(list, servers.direct...)
-	// in a meeting everyone has the same tools every round, so their provider's cache of the request's start holds;
-	// the one who may not act this round is refused at the call instead
+	var servers mcpSet
+	if in.poll != 0 || in.review {
+		// No scripts, terminal, external servers or writes during independent work.
+		// Keep the same tool schema for the decision; gate pass and ask until then.
+		list = slices.DeleteFunc(list, func(tool adapter.Tool) bool {
+			name := tool.Spec().Name
+			return name == "read_terminal" || (!sideBySide[name] && name != toolChatPass && name != toolAskUser)
+		})
+		for i, tool := range list {
+			if tool.Spec().Name == toolReadChat {
+				list[i] = e.readChatThrough(in.id, in.poll)
+			}
+		}
+	} else {
+		servers = e.mcpTools(ctx, in.spec.allowed, notice)
+		list = append(list, servers.direct...)
+	}
+	// Within each phase keep tool definitions stable across actor changes and
+	// refuse disallowed calls at execution time.
 	if !in.actor {
 		for i, tool := range list {
 			if actsOutside(tool.Spec().Name) {
@@ -1214,16 +1282,27 @@ func (e *Engine) runChat(ctx context.Context, in chatRun) {
 		provider: in.spec.provider,
 		req:      model.ModelRequest{Cwd: in.folder, Session: in.session, Model: in.spec.model, Effort: in.spec.effort, System: in.spec.prompt.compose(repoRole, skills), Messages: in.sees(chatView(in.conv, in.compact)), Tools: specs},
 		tools:    byName, cwd: in.folder,
-		onStart:  func() { e.restartLive(in.id, in.r) },
-		onText:   func(text string) { e.addLive(in.id, in.r, text) },
+		onStart: func() { e.restartLive(in.id, in.r) },
+		onText: func(text string) {
+			if !in.review {
+				e.addLive(in.id, in.r, text)
+			}
+		},
 		onOutput: func(text string) { e.setOutput(in.id, in.r, text) },
 		onReply: func(reply model.ModelReply) bool {
 			return e.applyChat(in, func(c *model.Chat) {
 				delete(e.live, c.ID) // now it is a message
 				c.Tokens += tokensUsed(reply.Usage)
 				c.Context = reply.Usage.Input + reply.Usage.Output
-				e.w.Conversations[c.ID] = append(e.w.Conversations[c.ID], model.Message{Role: enum.RoleAssistant, Content: reply.Content, By: in.speaker})
+				msg := model.Message{Role: enum.RoleAssistant, Content: reply.Content, By: in.speaker, Poll: in.poll, Review: in.review}
+				if privateDecision(msg) && maySynthesize(c, in.speaker) && !reviewDone(msg.Content) {
+					msg.Review = false
+				}
+				e.w.Conversations[c.ID] = append(e.w.Conversations[c.ID], msg)
 				e.dirty[c.ID] = true
+				if privateDecision(msg) {
+					return
+				}
 				for _, b := range reply.Content {
 					if b.Type == enum.BlockText && strings.TrimSpace(b.Text) != "" {
 						e.chatSays(c, b.Text)
@@ -1246,7 +1325,7 @@ func (e *Engine) runChat(ctx context.Context, in chatRun) {
 					e.chatShowsLook(in, path, b)
 				}
 			}
-			msg.By = in.speaker
+			msg.By, msg.Poll, msg.Review = in.speaker, in.poll, in.review
 			e.applyChat(in, func(c *model.Chat) {
 				c.Context += tokensAbout(msg)
 				e.w.Conversations[c.ID] = append(e.w.Conversations[c.ID], msg)
@@ -1257,7 +1336,16 @@ func (e *Engine) runChat(ctx context.Context, in chatRun) {
 	t.scriptOnly, t.scriptAbout = servers.scripts, servers.about
 	src := codeModeSource{Kind: "chat", ChatID: in.id, Replica: in.speaker, Scope: in.id}
 	e.hookUp(t, src, notice)
-	e.codeMode(t, src)
+	if in.poll != 0 {
+		t.gate = func(call model.Block) (model.ToolResult, bool) {
+			if !sideBySide[call.Name] || call.Name == "read_terminal" {
+				return toolError("independent answers are read-only; finish your own answer without passing"), false
+			}
+			return model.ToolResult{}, true
+		}
+	} else if !in.review {
+		e.codeMode(t, src)
+	}
 	if ok, err := e.chatHooksAllow(ctx, in, t); err != nil {
 		failed(safeText(err), err)
 		return
@@ -1266,7 +1354,12 @@ func (e *Engine) runChat(ctx context.Context, in chatRun) {
 		return
 	}
 	in.overhead = requestTokens(t.req)
-	t.compact = func(ctx context.Context) ([]model.Message, bool) { return e.compactChat(ctx, in) }
+	t.compact = func(ctx context.Context) ([]model.Message, bool) {
+		if in.meeting {
+			return e.compactWork(ctx, in, t.req.Messages)
+		}
+		return e.compactChat(ctx, in)
+	}
 	t.compactAt = in.compactAt
 	t.exact = e.exactFor(in.spec.provider, in.spec.model)
 	t.measured = func(n int) {
@@ -1275,8 +1368,16 @@ func (e *Engine) runChat(ctx context.Context, in chatRun) {
 	t.remeasure = func(ctx context.Context, force bool) {
 		e.remeasureChat(ctx, &in, force)
 		t.compactAt = in.compactAt
+		if in.meeting {
+			e.mu.Lock()
+			t.compactAt = compactAt(e.windowOf(in.spec.model), e.w.Preferences)
+			e.mu.Unlock()
+		}
 	}
 	t.steer = func() []model.Message {
+		if in.poll != 0 || in.review {
+			return nil
+		}
 		var heard []model.Message
 		e.applyChat(in, func(c *model.Chat) {
 			before := len(e.w.Conversations[c.ID])
@@ -1294,13 +1395,25 @@ func (e *Engine) runChat(ctx context.Context, in chatRun) {
 		return heard
 	}
 	// what ended while the chat waited on the user, or between rounds, comes with what starts this reply
-	e.applyChat(in, func(c *model.Chat) {
-		t.req.Messages = append(t.req.Messages, e.chatJobsHeard(c, in.speaker)...)
-	})
+	if in.poll == 0 && !in.review {
+		e.applyChat(in, func(c *model.Chat) {
+			t.req.Messages = append(t.req.Messages, e.chatJobsHeard(c, in.speaker)...)
+		})
+	}
 	t.remeasure(ctx, false) // before the summing up below; the turn's own look then finds it fresh
 	// what was last read may be another model's count, or leave out the instructions and tools: a chat handed on to
 	// one who reads less is counted again here, as it is sent
-	if rough := max(in.context, in.overhead+tokensOf(t.req.Messages)); t.needsCompacting(ctx, rough) {
+	rough := in.overhead + tokensOf(t.req.Messages)
+	if !in.meeting {
+		rough = max(in.context, rough)
+	} else if in.said != "" && max(in.context, rough) >= in.compactAt {
+		// Only the start of a new question may replace the shared prefix.
+		if shorter, ok := e.compactChat(ctx, in); ok {
+			t.req.Messages = shorter
+			rough = in.overhead + tokensOf(shorter)
+		}
+	}
+	if t.needsCompacting(ctx, rough) {
 		if shorter, ok := t.compact(ctx); ok {
 			t.req.Messages = shorter
 		}

@@ -274,7 +274,7 @@ func closeCallsOf(conv []model.Message, plain string, answer func(model.Block) (
 	if !missing {
 		return conv
 	}
-	return append(slices.Clip(conv[:at+1]), model.Message{Role: enum.RoleUser, Content: results})
+	return append(slices.Clip(conv[:at+1]), model.Message{Role: enum.RoleUser, Content: results, By: conv[at].By, Poll: conv[at].Poll, Review: conv[at].Review})
 }
 
 func interruptedText(string) string {

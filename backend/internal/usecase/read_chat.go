@@ -38,6 +38,10 @@ func (v chatRead) text() string { return v.Text }
 
 // readChatTool reads any chat by its ID, in any company or the airport.
 func (e *Engine) readChatTool() dataTool {
+	return e.readChatThrough("", 0)
+}
+
+func (e *Engine) readChatThrough(chat string, through int) dataTool {
 	return jsonTool(readChatSpec.Name, readChatSpec.Description, string(readChatSpec.Parameters), func(_ context.Context, _ string, raw json.RawMessage) (chatRead, error) {
 		var a struct {
 			ID     string `json:"id"`
@@ -59,6 +63,11 @@ func (e *Engine) readChatTool() dataTool {
 		c := e.w.Chats[id]
 		if c == nil {
 			return chatRead{}, fmt.Errorf("no chat %s", id)
+		}
+		if id == chat && through > 0 {
+			snapshot := *c
+			snapshot.Messages = c.Messages[:min(through, len(c.Messages))]
+			c = &snapshot
 		}
 		return chatRead{c.ID, c.Title, c.TeamID, len(c.Messages), e.chatText(c, a.Offset, a.Limit)}, nil
 	}, showText[chatRead])

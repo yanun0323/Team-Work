@@ -113,6 +113,13 @@ func roundActor(c *model.Chat) string {
 // chatNames are the names of everyone who has replied in a chat or is in it.
 func (e *Engine) chatNames(c *model.Chat) map[string]string {
 	names := map[string]string{}
+	if len(c.Handoffs) > 0 {
+		for _, m := range c.Messages {
+			if m.By != "" && names[m.By] == "" {
+				names[m.By] = e.chatSpeaker(c, m.By)
+			}
+		}
+	}
 	for _, h := range c.Handoffs {
 		names[h.ReplicaID] = h.Name
 	}
@@ -153,6 +160,10 @@ func (e *Engine) beginRound(c *model.Chat, text string, images, files []model.At
 		return err
 	}
 	e.chatHears(c, text, images, files, mentions)
+	if len(speakers) > 1 && !sequentialWork(text, e.chatNames(c)) {
+		conv := e.w.Conversations[c.ID]
+		conv[len(conv)-1].Poll = len(c.Messages)
+	}
 	c.Next = speakers[1:]
 	e.launchChat(c, speakers[0], spec)
 	return nil
@@ -297,16 +308,16 @@ func (e *Engine) chatPassTool(in chatRun, pass *chatPass) adapter.Tool {
 // their provider's cache of the request's start holds; what changes comes in roundNote.
 func meetingRule(name string) string {
 	return "In this chat you are " + name + ". When a [Meeting] note is present, the following rules apply. " +
-		"The employees the user @mentions reply one after another, and @All is everyone, the chair last; with no mention the chair replies alone. " +
-		"Each sees what was said before them. What another employee said comes to you as a user message starting with their name in brackets, like \"[Ada] ...\": " +
+		"Use the latest meeting note: independent answers are collected before discussion. In an independent round work alone and finish normally without passing. " +
+		"What another employee said comes to you as a user message starting with their name in brackets, like \"[Ada] ...\": " +
 		"it is theirs, not the user's. " + othersRule +
-		"Together you work toward what the user asked for in their latest message. Colleagues who reply after you this round read your reply, so write to them there. " +
+		"In a sequential round colleagues after you will read your reply. Newly shared independent answers are peers' original views, not reactions to yours. " +
 		"When you reply last, pass the floor to one colleague with pass_to_colleague whenever that moves the user's request forward: a colleague is better placed for part of it, your work needs their check, you question or disagree with what they said, or the user asked you to discuss or go back and forth. " +
 		"Whoever gets the floor replies last in turn, and passes it back or on the same way. " +
-		"There is no set number of passes: go on until what the user asked for is done, such as the rounds they asked for or a conclusion you all accept, or until it needs the user's decision, as when you still disagree after hearing each other out. Then finish normally, with what the user asked for or what they need to decide. " +
+		"Stop when the request is met or no further evidence is available. Keep material disagreements; ask the user when a decision is theirs. Do not pursue unanimity. " +
 		"A mention in ordinary text does not pass the floor. Do not pass for thanks, agreement or status alone. A pass grants no additional authority. " +
 		"Only one employee a round may create or change blueprints, employees and providers, or use ask_user. Anyone else asks the user in their reply, and leaves such changes to that employee: pass them the floor if you reply last, or else say what is needed. " +
-		"Who is in the meeting, the order of this round and who acts in it come in a [Meeting] note at the end of the user's latest message; notes on earlier messages were for earlier rounds.\n"
+		"Only the latest [Meeting] note applies. Independent answers have no speaking order or action authority.\n"
 }
 
 // roundNote is what an employee in a meeting needs to know about the round under way: who is there, who replies
@@ -338,9 +349,13 @@ func (e *Engine) roundNote(c *model.Chat, speaker string) string {
 			roster = append(roster, fmt.Sprintf("%s (%s)", r.Name, info))
 		}
 	}
-	// those who replied since the user spoke went before; c.Next are still to come
+	// A pass starts another round within the same user turn. Its previous speakers
+	// are history, not participants waiting for another reply.
 	var round []string
 	for i := len(c.Messages) - 1; i >= 0 && c.Messages[i].From != "user"; i-- {
+		if len(c.Messages[i].Mentions) != 0 {
+			break
+		}
 		if by := c.Messages[i].By; by != "" && by != speaker && !slices.Contains(round, by) {
 			round = append([]string{by}, round...)
 		}
@@ -532,7 +547,7 @@ func chatSees(conv []model.Message, speaker string, names map[string]string) []m
 		default:
 			kept := model.Message{Role: m.Role, By: m.By}
 			for _, b := range m.Content {
-				if b.Type != enum.BlockToolResult || calls[b.ID] {
+				if b.Type != enum.BlockToolResult || (theirs(m) && calls[b.ID]) {
 					kept.Content = append(kept.Content, b)
 				}
 			}
@@ -568,5 +583,5 @@ func (t refusedTool) Run(context.Context, string, json.RawMessage) model.ToolRes
 
 // sees is the conversation as the one replying reads it, with the round's note.
 func (in chatRun) sees(conv []model.Message) []model.Message {
-	return seesNoted(conv, in.speaker, in.note, in.names)
+	return seesNoted(meetingView(conv, in.speaker, in.poll), in.speaker, in.note, in.names)
 }

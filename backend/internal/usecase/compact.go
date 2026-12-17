@@ -250,6 +250,20 @@ func (e *Engine) compactChat(ctx context.Context, in chatRun) ([]model.Message, 
 		from, before = prior.Upto, prior.Summary
 	}
 	cut := compactCut(conv, from, in.room)
+	if in.meeting && cut > from {
+		// Never split an independent round or compact the current question.
+		// Advance to a real user message, not a tool result or a review note.
+		boundary := from
+		for i, m := range conv {
+			if i > from && m.Role == enum.RoleUser && m.By == "" && len(m.Content) > 0 && m.Content[0].Type != enum.BlockToolResult && !isJobsMessage(m) {
+				boundary = i
+				if i >= cut {
+					break
+				}
+			}
+		}
+		cut = boundary
+	}
 	if cut <= from {
 		e.mu.Unlock()
 		return nil, false
@@ -258,7 +272,11 @@ func (e *Engine) compactChat(ctx context.Context, in chatRun) ([]model.Message, 
 	c.Compacting = true
 	e.settle()
 	e.mu.Unlock()
-	text, spent, err := e.summarize(ctx, in.chair, in.folder, in.id, in.room, in.chairRoom, rules, before, compactEntries(conv[from:cut], in.names))
+	history := conv[from:cut]
+	if in.meeting {
+		history = publishedHistory(history, "")
+	}
+	text, spent, err := e.summarize(ctx, in.chair, in.folder, in.id, in.room, in.chairRoom, rules, before, compactEntries(history, in.names))
 	if err != nil && ctx.Err() == nil {
 		e.log.Warn().Err(err).Str("chat", in.id).Msg("compact chat")
 	}
@@ -269,12 +287,42 @@ func (e *Engine) compactChat(ctx context.Context, in chatRun) ([]model.Message, 
 		if err != nil || text == "" {
 			return
 		}
-		c.Compact = &model.ChatCompact{Upto: cut, Summary: text}
+		c.Compact = &model.ChatCompact{Upto: cut, Summary: text, Public: in.meeting}
 		c.Messages = append(c.Messages, model.ChatMessage{At: e.w.Now, From: "tool", Text: "auto_compact"})
 		view = in.sees(slices.Clone(chatView(e.w.Conversations[c.ID], c.Compact)))
 		c.Context = in.overhead + tokensOf(view)
 	})
 	return view, kept && view != nil
+}
+
+// compactWork runs on the current speaker's already filtered request. Its
+// summary lives only in that turn; neither the log nor the shared prefix changes.
+func (e *Engine) compactWork(ctx context.Context, in chatRun, visible []model.Message) ([]model.Message, bool) {
+	e.mu.Lock()
+	room := e.windowOf(in.spec.model)
+	lang := e.w.Language
+	e.mu.Unlock()
+	cut := compactCut(visible, 0, room)
+	if cut == 0 {
+		return nil, false
+	}
+	rules := chatCompactRules + fmt.Sprintf(" Keep it under about %d words.", summaryWords(room)) + "\n" + languageRule(lang)
+	text, spent, err := e.summarize(ctx, in.spec, in.folder, in.session, room, room, rules, "", compactEntries(visible[:cut], in.names))
+	var view []model.Message
+	ok := e.applyChat(in, func(c *model.Chat) {
+		c.Tokens += spent
+		if err != nil || text == "" {
+			return
+		}
+		view = chatView(visible, &model.ChatCompact{Upto: cut, Summary: text})
+		if in.note != "" && !slices.ContainsFunc(visible[cut:], func(m model.Message) bool {
+			return slices.ContainsFunc(m.Content, func(b model.Block) bool { return b.Type == enum.BlockText && b.Text == in.note })
+		}) {
+			view[0].Content = append(view[0].Content, model.Block{Type: enum.BlockText, Text: in.note})
+		}
+		c.Context = in.overhead + tokensOf(view)
+	})
+	return view, ok && view != nil
 }
 
 // remeasureChat reads again how much the chat's people and its chair can read, once the servers that may have

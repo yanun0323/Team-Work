@@ -374,6 +374,8 @@ func (c *Chat) AtAirport() bool { return c.TeamID == "" }
 type ChatCompact struct {
 	Upto    int    `json:"upto"`
 	Summary string `json:"summary"`
+	// Public summaries were built only from completed public history, without tool data.
+	Public bool `json:"public,omitempty"`
 }
 
 // ChatQuestion is what an open question offers to answer with; the words of the question are a message in the chat.
@@ -611,6 +613,11 @@ type Message struct {
 	// Notes are the notes each employee was given with these words, by who was given them, shown again where they
 	// were first sent so what came before stays the same for the provider's cache.
 	Notes map[string]string `json:"notes,omitempty"`
+	// Poll is the public message count through the question, shared by its independent
+	// replies and their tool exchanges. Zero preserves the order of older chats.
+	Poll int `json:"poll,omitempty"`
+	// Review marks the private follow-up after all independent replies are in.
+	Review bool `json:"review,omitempty"`
 }
 
 type ToolSpec struct {
