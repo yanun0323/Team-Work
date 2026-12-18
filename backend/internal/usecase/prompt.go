@@ -154,13 +154,22 @@ type promptParts struct {
 	shared string
 	role   string
 	memory string
+	date   string
+}
+
+// dateRule tells the model what day it is, so it does not guess a year from its training data and search the web
+// for "latest" news a year out of date. It goes last of all: it changes once a day, so a new day must not cost the
+// rules, role, skills and memory before it in the provider's prompt cache.
+func dateRule(now time.Time) string {
+	return "\n# Today's date\nToday is " + now.Format("2006-01-02") + " (" + now.Format("Monday") + ", local time). " +
+		"Use this as the current date, not the year your training data assumes: when the user asks about \"latest\", \"recent\" or \"today\", or searches the web, work from this date.\n"
 }
 
 // compose puts the prompt together. repoRole is the role a blueprint keeps in its repo, if it keeps it there.
-// Memory goes last: it is what changes most often, and a provider's prompt cache keeps only the unchanged start,
-// so a new note must not cost the rules, role and skills before it.
+// Memory goes near the last: it is what changes most often, and a provider's prompt cache keeps only the unchanged
+// start, so a new note must not cost the rules, role and skills before it. The date is last, as it changes once a day.
 func (p promptParts) compose(repoRole string, skills []skill) string {
-	return p.rules + p.shared + p.role + repoRole + skillsPrompt(skills) + p.memory
+	return p.rules + p.shared + p.role + repoRole + skillsPrompt(skills) + p.memory + p.date
 }
 
 // rolePart is the role a blueprint has written down.

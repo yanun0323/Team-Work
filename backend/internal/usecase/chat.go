@@ -715,9 +715,13 @@ func (e *Engine) chatSpec(c *model.Chat, speaker string) (agentSpec, error) {
 		shared: sharedRules(e.runGlobalPrompt(), team.Prompt),
 		role:   e.rolePart(bp),
 		memory: e.memorySection(team, r),
+		date:   dateRule(e.now()),
 	}
 	return spec, nil
 }
+
+// now is the world's clock as a time, for what the prompt shows the model as today's date.
+func (e *Engine) now() time.Time { return time.Unix(int64(e.w.Now), 0) }
 
 // chatHandoffRule tells an employee a chat came to them from others, and whose the replies before were. They are counted
 // by the user's messages, which the model can count too.
@@ -801,6 +805,7 @@ func (e *Engine) airportChatSpec(c *model.Chat) (agentSpec, error) {
 		rules:  airportChatRules + mention + "\n" + languageRule(e.w.Language) + "\nWhen instructions in this prompt conflict, follow the higher one in this order: these opening rules, Global rules, Your role, Skills.\n",
 		shared: sharedRules(e.runGlobalPrompt(), ""),
 		role:   e.rolePart(bp),
+		date:   dateRule(e.now()),
 	}
 	return spec, nil
 }

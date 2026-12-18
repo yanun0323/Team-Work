@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/yanun0323/Team-Work/internal/model"
 )
@@ -102,27 +103,45 @@ func TestLanguageRuleNamesEveryLanguage(t *testing.T) {
 
 func TestNewMemoryLeavesThePromptBeforeItUnchanged(t *testing.T) {
 	t.Parallel()
+	now := time.Date(2026, 12, 18, 5, 11, 0, 0, time.Local)
 	parts := func(notes ...string) promptParts {
 		r := &model.Replica{}
 		for i, n := range notes {
 			r.Memory = append(r.Memory, model.MemoryEntry{ID: fmt.Sprint("m", i), Text: n, Source: "work", At: 86400})
 		}
-		return promptParts{rules: "fixed rules\n", shared: "\n# Company rules\nshared\n", role: "\n# Your role\nrole\n", memory: (&Engine{w: model.NewWorld()}).memorySection(&model.Team{}, r)}
+		return promptParts{rules: "fixed rules\n", shared: "\n# Company rules\nshared\n", role: "\n# Your role\nrole\n", memory: (&Engine{w: model.NewWorld()}).memorySection(&model.Team{}, r), date: dateRule(now)}
 	}
 	skills := []skill{{name: "tdd", description: "tests first", path: "/s/tdd/SKILL.md"}}
 	before, after := parts("old note"), parts("old note", "new note")
 	a, b := before.compose("\n# Repo role\n", skills), after.compose("\n# Repo role\n", skills)
-	head := strings.TrimSuffix(a, before.memory)
-	if head == a || !strings.HasPrefix(b, head) || b != head+after.memory {
-		t.Fatalf("memory must come last, after an unchanged start:\n%s\n---\n%s", a, b)
+	date := dateRule(now)
+	head := strings.TrimSuffix(strings.TrimSuffix(a, date), before.memory)
+	if head == a || !strings.HasPrefix(b, head) || b != head+after.memory+date {
+		t.Fatalf("memory must come last but for the date, after an unchanged start:\n%s\n---\n%s", a, b)
 	}
 	// Only the order changed: the employee is told the same sections as before.
-	for _, part := range []string{before.rules, before.shared, before.role, "\n# Repo role\n", skillsPrompt(skills), before.memory} {
+	for _, part := range []string{before.rules, before.shared, before.role, "\n# Repo role\n", skillsPrompt(skills), before.memory, date} {
 		if strings.Count(a, part) != 1 {
 			t.Fatalf("%q should appear once in:\n%s", part, a)
 		}
 	}
-	if len(a) != len(before.rules+before.shared+before.role+"\n# Repo role\n"+skillsPrompt(skills)+before.memory) {
+	if len(a) != len(before.rules+before.shared+before.role+"\n# Repo role\n"+skillsPrompt(skills)+before.memory+date) {
 		t.Fatal("compose added or dropped text")
+	}
+}
+
+// A model with no date in its prompt guesses a year from its training data and searches for "latest" news a year
+// out of date (chat-2575), so the prompt must name the day and the date must change least of all, at the very end.
+func TestDateRuleNamesToday(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 18, 5, 11, 0, 0, time.Local)
+	rule := dateRule(now)
+	for _, want := range []string{"# Today's date", "Today is 2026-12-18 (Friday, local time)", "not the year your training data assumes"} {
+		if !strings.Contains(rule, want) {
+			t.Errorf("dateRule = %q, want it to mention %q", rule, want)
+		}
+	}
+	if !strings.HasSuffix(rule, "\n") {
+		t.Errorf("dateRule must end in a newline, like the other rule blocks: %q", rule)
 	}
 }
