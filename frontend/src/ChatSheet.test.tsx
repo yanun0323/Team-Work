@@ -96,6 +96,31 @@ it('shows whose a note is only when its colour is shared, and reads it out eithe
   expect(renderToStaticMarkup(<NoteName name="Ada" shown />)).toBe('<span class="fx-chat-name">Ada<span class="fx-sr">：</span></span>')
 })
 
+it('names the original speakers on copied meeting notes, not the employee taking over', () => {
+  const w = useStore.getState().world
+  const meeting = Object.values(w.chats).find((c) => c.guests && c.guests.length >= 2)!
+  const [guest, to] = meeting.guests!
+  const id = 'copied-meeting'
+  w.chats[id] = {
+    id, teamId: meeting.teamId, ...to, createdAt: 0, tokens: 0,
+    handoffs: [{ before: 2, replicaId: meeting.replicaId, name: meeting.name, chatId: meeting.id }],
+    messages: [{ at: 0, from: 'agent', by: guest.replicaId, text: '來賓的回答' },
+      { at: 1, from: 'agent', by: meeting.replicaId, text: '主持人的回答' },
+      { at: 2, from: 'agent', by: to.replicaId, text: '接手後的回答' }],
+  }
+  Object.assign(useStore.getInitialState(), useStore.getState())
+  const none = () => {}
+  try {
+    const html = renderToStaticMarkup(
+      <ChatSheet id={id} teamId={meeting.teamId} title={{ current: null }} tid="t" crewOpen={false} onCrew={none} onFile={none} onSkill={none}
+        image={null} onImage={none} onHandOff={none} chat={null} onOpenChat={none} made={null} onOpenMade={none} onProvider={none} onGoneChat={none} />)
+    const labels = [...html.matchAll(/class="fx-chat-bubble"><span class="(fx-chat-name|fx-sr)">([^<：]+)/g)]
+    expect(labels.map((m) => m.slice(1))).toEqual([['fx-chat-name', guest.name], ['fx-chat-name', meeting.name], ['fx-sr', to.name]])
+  } finally {
+    delete w.chats[id]
+  }
+})
+
 it('starts a new chat with the employee it was opened for picked, when they can work there', () => {
   const w = useStore.getState().world
   const team = Object.values(w.teams)[0]

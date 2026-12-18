@@ -471,6 +471,17 @@ export function ChatSheet({ id: given, pick, teamId, crewOpen, onCrew, onFile, o
   const colors = chat && !airport ? noteColors(w, chatModels(w, chat)) : {}
   // when colours come round again in a group, its notes say whose they are
   const shownNames = chat && !airport ? namedNotes(w, chatModels(w, chat)) : new Set<string>()
+  // Copied replies belong to the people in the source chat, not the new roster.
+  const noteName = (i: number, by?: string) => {
+    const from = !airport && chat?.handoffs?.find((h) => i < h.before)
+    if (!from) return <NoteName name={nameOf(by)} shown={shownNames.has(by || chat?.replicaId || '')} />
+    const id = by || from.replicaId
+    const source = from.chatId && w.chats[from.chatId]
+    const author = w.replicas[id]?.name ?? (id === from.replicaId ? from.name : undefined)
+      ?? (source && source.guests?.find((g) => g.replicaId === id)?.name)
+      ?? chat?.joins?.find((j) => j.replicaId === id)?.name ?? id
+    return <NoteName name={author} shown />
+  }
   const noteOf = (id?: string) => {
     const color = colors[id || chat?.replicaId || '']
     return color ? { ['--note' as string]: color } : undefined
@@ -685,7 +696,7 @@ export function ChatSheet({ id: given, pick, teamId, crewOpen, onCrew, onFile, o
               {m.from === 'agent'
                 ? (
                   <div className="fx-chat-said fx-chat-said-agent">
-                    <div className="fx-chat-bubble"><NoteName name={nameOf(m.by)} shown={shownNames.has(m.by || chat?.replicaId || '')} /><Markdown text={m.text} people={passedTo(m, named)} /></div>
+                    <div className="fx-chat-bubble">{noteName(i, m.by)}<Markdown text={m.text} people={passedTo(m, named)} /></div>
                     <div className="fx-chat-foot">
                       <time>{fmtClock(m.at)}</time>
                       {m.text && <CopyButton text={m.text} />}
