@@ -1300,6 +1300,11 @@ func (e *Engine) runChat(ctx context.Context, in chatRun) {
 				c.Tokens += tokensUsed(reply.Usage)
 				c.Context = reply.Usage.Input + reply.Usage.Output
 				msg := model.Message{Role: enum.RoleAssistant, Content: reply.Content, By: in.speaker, Poll: in.poll, Review: in.review}
+				// The pass tool publishes the complete reply with its @mention. Don't
+				// also save its preamble as a second answer in either history.
+				if in.meeting && in.poll == 0 && solePass(msg.Content) != nil {
+					msg.Content = slices.DeleteFunc(slices.Clone(msg.Content), func(b model.Block) bool { return b.Type == enum.BlockText })
+				}
 				if privateDecision(msg) && maySynthesize(c, in.speaker) && !reviewDone(msg.Content) {
 					msg.Review = false
 				}
@@ -1308,7 +1313,7 @@ func (e *Engine) runChat(ctx context.Context, in chatRun) {
 				if privateDecision(msg) {
 					return
 				}
-				for _, b := range reply.Content {
+				for _, b := range msg.Content {
 					if b.Type == enum.BlockText && strings.TrimSpace(b.Text) != "" {
 						e.chatSays(c, b.Text)
 					}

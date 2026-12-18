@@ -84,7 +84,9 @@ func TestMeetingLastMentionPassesAfterReading(t *testing.T) {
 		case 2:
 			return say("第二份"), nil
 		case 3:
-			return call("pass_to_colleague", map[string]string{"replica_id": ada, "message": "核對兩份"}), nil
+			pass := call("pass_to_colleague", map[string]string{"replica_id": ada, "message": "核對兩份"})
+			pass.Content = append(say("準備交棒請 Ada 核對兩份").Content, pass.Content...)
+			return pass, nil
 		}
 		return say("確認完成"), nil
 	})
@@ -102,7 +104,11 @@ func TestMeetingLastMentionPassesAfterReading(t *testing.T) {
 	if len(calls) != 4 || calls[1].Session != calls[2].Session || calls[0].Session != calls[3].Session {
 		t.Fatalf("unexpected calls: %d", len(calls))
 	}
-	if strings.Contains(wordsOf(calls[1].Messages), "第一份") || !strings.Contains(wordsOf(calls[2].Messages), "[Ada] 第一份") || !strings.Contains(wordsOf(calls[3].Messages), "[Bea] @Ada 核對兩份") {
+	msgs := r.world().Chats[c.ID].Messages
+	if len(msgs) != 5 || msgs[3].Text != "@Ada 核對兩份" || !slices.Equal(msgs[3].Mentions, []string{ada}) {
+		t.Errorf("expected one public pass: %+v", msgs)
+	}
+	if strings.Contains(wordsOf(calls[3].Messages), "準備交棒") || strings.Contains(wordsOf(calls[1].Messages), "第一份") || !strings.Contains(wordsOf(calls[2].Messages), "[Ada] 第一份") || !strings.Contains(wordsOf(calls[3].Messages), "[Bea] @Ada 核對兩份") {
 		t.Fatal(wordsOf(calls[3].Messages))
 	}
 }

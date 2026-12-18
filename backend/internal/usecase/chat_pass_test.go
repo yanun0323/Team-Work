@@ -24,7 +24,11 @@ func TestMeetingPassesBackForUnfinishedWork(t *testing.T) {
 			if n%2 == 1 {
 				target = ada
 			}
-			return call("pass_to_colleague", map[string]string{"replica_id": target, "message": "請核對選項"}), nil
+			pass := call("pass_to_colleague", map[string]string{"replica_id": target, "message": "請核對選項"})
+			if n == 2 {
+				pass.Content = append(say("接下來請同事核對選項").Content, pass.Content...)
+			}
+			return pass, nil
 		}
 		return say("選項已核對，謝謝 @Ada"), nil
 	})

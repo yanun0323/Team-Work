@@ -256,6 +256,21 @@ type chatPass struct {
 	steered bool
 }
 
+// A pass is the whole reply only when it is the sole tool call.
+func solePass(content []model.Block) *model.Block {
+	var pass *model.Block
+	for i := range content {
+		if content[i].Type != enum.BlockToolCall {
+			continue
+		}
+		if pass != nil || content[i].Name != toolChatPass {
+			return nil
+		}
+		pass = &content[i]
+	}
+	return pass
+}
+
 func (e *Engine) chatPassTool(in chatRun, pass *chatPass) adapter.Tool {
 	return funcTool{model.ToolSpec{Name: toolChatPass, Description: "End your reply and give one other participant the floor. Call alone. The chat shows @their name followed by message; do not repeat it. Use a participant ID from the latest meeting note.",
 		Parameters: json.RawMessage(`{"type":"object","properties":{"replica_id":{"type":"string","description":"One other participant's ID"},"message":{"type":"string","minLength":1,"description":"Your public reply, ending with what you need from them, without their name"}},"required":["replica_id","message"]}`)},
@@ -279,14 +294,8 @@ func (e *Engine) chatPassTool(in chatRun, pass *chatPass) adapter.Tool {
 					result = toolError("choose one other current participant by ID")
 				default:
 					conv := e.w.Conversations[c.ID]
-					last := conv[len(conv)-1]
-					var calls []model.Block
-					for _, b := range last.Content {
-						if b.Type == enum.BlockToolCall {
-							calls = append(calls, b)
-						}
-					}
-					if len(calls) != 1 || calls[0].Name != toolChatPass {
+					call := solePass(conv[len(conv)-1].Content)
+					if call == nil {
 						result = toolError("call pass_to_colleague alone, after other tools finish")
 						return
 					}
@@ -294,7 +303,7 @@ func (e *Engine) chatPassTool(in chatRun, pass *chatPass) adapter.Tool {
 					// the chat draws a name in a reply as a mention only where it calls someone, as a pass does
 					c.Messages[len(c.Messages)-1].Mentions = []string{a.ID}
 					// Unlike ask_user this call is complete; revisiting the speaker must not ask them to retry it.
-					e.w.Conversations[c.ID] = append(conv, model.Message{Role: enum.RoleUser, By: in.speaker, Content: []model.Block{{Type: enum.BlockToolResult, ID: calls[0].ID, Name: toolChatPass, Text: "Passed to the requested colleague."}}})
+					e.w.Conversations[c.ID] = append(conv, model.Message{Role: enum.RoleUser, By: in.speaker, Content: []model.Block{{Type: enum.BlockToolResult, ID: call.ID, Name: toolChatPass, Text: "Passed to the requested colleague."}}})
 					pass.to = a.ID
 				}
 			}) {
